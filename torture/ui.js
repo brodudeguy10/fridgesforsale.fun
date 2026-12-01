@@ -65,8 +65,8 @@
     '<div class="sec">GRAPHICS</div><div class="opt"><label><input type="checkbox" data-o="quality"> light in the air (dust, the cone)</label><label><input type="checkbox" data-o="blood"> full blood detail (off: about half the drops, for a slow computer)</label></div>' +
     '<div class="sec">GAME</div><div class="opt"><label><input type="checkbox" data-o="inf"> infinite ammo</label><label><input type="checkbox" data-o="dock"> show the palette (T)</label></div>' +
     '<div class="sec">CONTROLS</div><table>' +
-    [['left mouse', 'use the tool'], ['right mouse (hold)', 'the hand, whatever tool you have'], ['shift + click', 'take out the spike, nail, staple or rope under the cursor'], ['mouse wheel', 'rope: longer or shorter · spike: turn it · chainsaw: turn the bar'], ['W / E', 'previous / next tool'], ['S / D', 'previous / next variant'], ['1 to 7', 'tool groups'], ['R', 'reload'], ['T', 'show or hide the palette'], ['F', 'fullscreen'], ['Delete', 'remove what\'s under the cursor'], ['Esc', 'pause, or cancel a rope or staple halfway']].map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('') +
-    '</table><div class="foot">he\'s a dummy: nobody in particular. nothing you do in here leaves this room.<br>some words do things if you type them on this screen.</div></div>';
+    [['left mouse', 'use the tool'], ['right mouse (hold)', 'the hand, whatever tool you have'], ['shift + click', 'take out the spike, nail, staple or rope under the cursor'], ['mouse wheel', 'rope: longer or shorter · spike: turn it · chainsaw: turn the bar'], ['W / E', 'previous / next tool'], ['S / D', 'previous / next variant'], ['1 to 7', 'tool groups'], ['R', 'reload'], ['T', 'show or hide the palette'], ['F', 'fullscreen'], ['Delete', 'remove what\'s under the cursor'], ['H', 'hands up, once the police are in (or on their way in)'], ['Esc', 'pause, or cancel a rope or staple halfway']].map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('') +
+    '</table><div class="foot">he\'s a dummy: nobody in particular. nothing you do in here leaves this room. the noise does: the neighbours can hear the guns, the saw and him, and the meter under the buttons is how much they\'ve heard. it drains while you keep quiet.<br>some words do things if you type them on this screen.</div></div>';
   root.appendChild(pause);
 
   /* ---------------- the buttons */
@@ -249,6 +249,8 @@
     if (/yeehaw$/.test(typed)) { var g = TR.subject; if (g) { g.look.hat = true; g.look.hatCol = '#3a2a1a'; g.hatOn = true; } window.TR_HAT = true; ui.toast('yeehaw'); typed = ''; }
     else if (/dusty$/.test(typed)) { TR.wantDusty = true; ui.toast('the next one\'s already dead (reset)'); typed = ''; }
     else if (/lights$/.test(typed)) { if (TR.room.lamp.state === 'ok') TR.room.breakLamp(TR.room.lampPos().x, TR.room.lampPos().y); else { TR.room.reset(); ui.toast('lights on'); } typed = ''; }
+    /* somebody makes the call for you: the police come the moment you unpause, as many as what you've done earns */
+    else if (/(911|snitch)$/.test(typed)) { if (TR.heat && !(TR.raid && TR.raid.on)) { TR.heat.v = 100; TR.heat.quiet = 0; TR.heat.hold = false; ui.toast('somebody called it in. unpause.'); } typed = ''; }
   }
 
   /* ---------------- going */

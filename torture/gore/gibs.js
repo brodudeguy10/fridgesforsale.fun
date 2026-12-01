@@ -26,7 +26,8 @@ GB.gib = function (type, x, y, vx, vy, r = 3, g) {
   body.plugin = { gib: o };
   M.World.add(G.world, body); gibs.push(o); return o;
 };
-function removeGib(o) { const i = gibs.indexOf(o); if (i >= 0) gibs.splice(i, 1); try { M.World.remove(G.world, o.body); } catch (e) {} if (o.tether) { try { M.World.remove(G.world, o.tether); } catch (e) {} o.tether = null; } }
+function unpin(o) { if (o.pins) { for (const c of o.pins) { try { M.World.remove(G.world, c); } catch (e) {} } o.pins = null; } o.attached = false; }
+function removeGib(o) { const i = gibs.indexOf(o); if (i >= 0) gibs.splice(i, 1); try { M.World.remove(G.world, o.body); } catch (e) {} if (o.tether) { try { M.World.remove(G.world, o.tether); } catch (e) {} o.tether = null; } unpin(o); }
 GB.remove = removeGib;
 GB.burst = function (x, y, n, sp, kinds, g) { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = rnd(2, sp); GB.gib(G.pick(kinds), x + rnd(-4, 4), y + rnd(-4, 4), Math.cos(a) * v, Math.sin(a) * v - 2, rnd(1.6, 3.4), g); } };
 
@@ -78,12 +79,8 @@ G.on('headGone', (g, why, o) => {
   const h = g.parts.head, p = h.body.position;
   if (g.dusty) GB.burst(p.x, p.y, 9, 7, ['skull', 'bone', 'tooth'], g);
   else {
-    /* the head comes apart: pieces of it with his face on them, and the bits */
     if (window.TR && TR.tools && TR.tools.dropGrabOn) TR.tools.dropGrabOn(h.body);
-    GB.fragment(g, h, { n: 5, dir: o && o.dir, speed: (o && o.speed) || 7 });
-    GB.burst(p.x, p.y, 3, 8, ['skull'], g); GB.burst(p.x, p.y, 3, 7, ['brain'], g); GB.burst(p.x, p.y, 2, 6, ['meat'], g); GB.burst(p.x, p.y, 2, 7, ['tooth'], g);
-    g.eyeOut = g.eyeOut || [0, 0];
-    for (let e = 0; e < 2; e++) if (!g.eyeOut[e]) { g.eyeOut[e] = 1; GB.gib('eye', p.x + (e ? 4 : -4), p.y, rnd(-6, 6), rnd(-8, -3), 2.3, g); }
+    GB.headBurst(g, h, { dir: o && o.dir, speed: (o && o.speed) || 7 });
   }
   for (const o of gibs) if (o.from && o.from.part === h && o.tether) { try { M.World.remove(G.world, o.tether); } catch (e) {} o.tether = null; }
   if (g.hatOn && g.look.hat) { g.hatOn = false; GB.gib('hat', p.x, p.y - 8, rnd(-4, 4), -9, 6, g); }
@@ -135,30 +132,80 @@ function snapshot(g, p) {
   try { if (G.rend && G.rend.drawPart) G.rend.drawPart(x, g, p); } catch (e) {}
   return { cv, k, ext };
 }
+/* the part's outline in its own frame (no more than n points) */
+function outline(b, n) {
+  const a0 = b.angle, c0 = Math.cos(-a0), s0 = Math.sin(-a0);
+  let poly = b.vertices.map(v => { const dx = v.x - b.position.x, dy = v.y - b.position.y; return { x: dx * c0 - dy * s0, y: dx * s0 + dy * c0, cut: false }; });
+  if (poly.length > n) { const st = poly.length / n; poly = Array.from({ length: n }, (_, i) => poly[Math.floor(i * st)]); }
+  return poly;
+}
+/* room for k more pieces: the oldest go */
+function roomFor(k) {
+  const chunks = gibs.filter(q => q.type === 'chunk' && !q.attached); while (chunks.length + k > CHUNKS && chunks.length) removeGib(chunks.shift());
+  while (gibs.length + k > T.maxGibs) { const old = gibs.find(q => !q.attached) || gibs[0]; removeGib(old); }
+}
+/* one piece of a part as a real body: q is its outline in the part's frame (as it was at a0), it weighs its share
+   (dens), it's drawn from the picture of the part, and it goes off at vel(where it is) */
+function makeChunk(g, p, b, a0, snap, q, dens, vel, spin) {
+  const c = centroid(q), at = { position: b.position, angle: a0 }, wc = G.toWorld(at, c.x, c.y);
+  const verts = q.map(v => { const w = G.toWorld(at, v.x, v.y); return { x: w.x, y: w.y }; });
+  let body;
+  try { body = M.Bodies.fromVertices(wc.x, wc.y, [verts], { collisionFilter: G.filterGib(), frictionAir: 0.012, friction: 0.85, restitution: 0.08, render: { visible: false }, label: 'chunk' }); } catch (e) { body = null; }
+  if (!body) return null;
+  B.setDensity(body, dens);
+  B.setVelocity(body, vel(wc)); B.setAngularVelocity(body, spin);
+  /* the piece's shape, in its own frame: where it sat in the part (c), and its outline about that */
+  const ob = { type: 'chunk', body, r: Math.sqrt(polyArea(q)) / 2, born: G.t, seed: Math.random(), dust: g.dusty, tether: null, from: null, snap, a0, c, poly: q.map(v => ({ x: v.x - c.x, y: v.y - c.y, cut: v.cut })), kind: p.kind, bloody: !g.dusty, g };
+  body.plugin = { gib: ob };
+  M.World.add(G.world, body); gibs.push(ob);
+  return ob;
+}
+/* thrown off the way it was going: away from the middle of the part, plus the blow */
+const thrown = (b, dir, sp) => wc => { const dm = Math.hypot(dir.x, dir.y) || 1, pv = G.pointVel(b, wc.x, wc.y), rx = wc.x - b.position.x, ry = wc.y - b.position.y, rl = Math.hypot(rx, ry) || 1, kk = rnd(0.5, 1.1); return { x: pv.x + dir.x / dm * sp * kk + rx / rl * sp * 0.35, y: pv.y + dir.y / dm * sp * kk + ry / rl * sp * 0.35 - 1 }; };
 GB.fragment = function (g, p, o = {}) {
   if (!p || p.gone || p.removed) return [];
-  const b = p.body, snap = snapshot(g, p), a0 = b.angle, c0 = Math.cos(-a0), s0 = Math.sin(-a0);
-  let poly = b.vertices.map(v => { const dx = v.x - b.position.x, dy = v.y - b.position.y; return { x: dx * c0 - dy * s0, y: dx * s0 + dy * c0, cut: false }; });
-  if (poly.length > 16) { const st = poly.length / 16; poly = Array.from({ length: 16 }, (_, i) => poly[Math.floor(i * st)]); }
+  const b = p.body, snap = snapshot(g, p), a0 = b.angle, poly = outline(b, 16);
   const pieces = shatter(poly, o.n || 4), area = pieces.reduce((s, q) => s + polyArea(q), 0) || 1, dens = b.mass / area * 0.9;
-  const dir = o.dir || { x: 0, y: -1 }, dm = Math.hypot(dir.x, dir.y) || 1, sp = o.speed || 6, out = [];
-  const chunks = gibs.filter(q => q.type === 'chunk'); while (chunks.length + pieces.length > CHUNKS && chunks.length) removeGib(chunks.shift());
-  while (gibs.length + pieces.length > T.maxGibs) removeGib(gibs[0]);
-  for (const q of pieces) {
-    const c = centroid(q), wc = G.toWorld({ position: b.position, angle: a0 }, c.x, c.y);
-    const verts = q.map(v => { const w = G.toWorld({ position: b.position, angle: a0 }, v.x, v.y); return { x: w.x, y: w.y }; });
-    let body;
-    try { body = M.Bodies.fromVertices(wc.x, wc.y, [verts], { collisionFilter: G.filterGib(), frictionAir: 0.012, friction: 0.85, restitution: 0.08, render: { visible: false }, label: 'chunk' }); } catch (e) { body = null; }
-    if (!body) continue;
-    B.setDensity(body, dens);
-    const pv = G.pointVel(b, wc.x, wc.y), rx = wc.x - b.position.x, ry = wc.y - b.position.y, rl = Math.hypot(rx, ry) || 1, kk = rnd(0.5, 1.1);
-    B.setVelocity(body, { x: pv.x + dir.x / dm * sp * kk + rx / rl * sp * 0.35, y: pv.y + dir.y / dm * sp * kk + ry / rl * sp * 0.35 - 1 });
-    B.setAngularVelocity(body, b.angularVelocity + rnd(-0.25, 0.25));
-    /* the piece's shape, in its own frame: where it sat in the part (c), and its outline about that */
-    const ob = { type: 'chunk', body, r: Math.sqrt(polyArea(q)) / 2, born: G.t, seed: Math.random(), dust: g.dusty, tether: null, from: null, snap, a0, c, poly: q.map(v => ({ x: v.x - c.x, y: v.y - c.y, cut: v.cut })), kind: p.kind, bloody: !g.dusty };
-    body.plugin = { gib: ob };
-    M.World.add(G.world, body); gibs.push(ob); out.push(ob);
+  roomFor(pieces.length);
+  const out = [], v = thrown(b, o.dir || { x: 0, y: -1 }, o.speed || 6);
+  for (const q of pieces) { const ob = makeChunk(g, p, b, a0, snap, q, dens, v, b.angularVelocity + rnd(-0.25, 0.25)); if (ob) out.push(ob); }
+  return out;
+};
+/* the head bursting, the way a skull does: from where the round went in. the vault (the top and back of the skull,
+   and more on the side it went out of) blows out the way it was going, in a few big pieces with his scalp and his
+   face on them, and the brain with them. the lower jaw and the mouth stay on him, hanging off the neck: pinned where
+   the neck was, held loosely the way they were, so they swing when he's moved and come away if he's dragged by them */
+GB.headBurst = function (g, h, o = {}) {
+  if (!h || h.gone || h.removed) return [];
+  const b = h.body, snap = snapshot(g, h), a0 = b.angle, r = h.def.r * S, poly = outline(b, 20);
+  const dir = o.dir || { x: 0, y: -1 }, dl = Math.hypot(dir.x, dir.y) || 1, dx = dir.x / dl, dy = dir.y / dl;
+  /* the line it breaks along, in the head's own frame: under the nose, lower on the side the round went out of */
+  const ldx = dx * Math.cos(-a0) - dy * Math.sin(-a0), al = Math.max(-1, Math.min(1, ldx)) * 0.3;
+  const nx = Math.sin(al), ny = -Math.cos(al), d = ny * r * 0.3;
+  const jawQ = clipPoly(poly, nx, ny, d), topQ = clipPoly(poly, -nx, -ny, -d);
+  const area = polyArea(poly) || 1, dens = b.mass / area;
+  const pieces = topQ.length >= 3 && polyArea(topQ) > 4 ? shatter(topQ, o.n || 4) : [];
+  roomFor(pieces.length + 1);
+  const out = [], v = thrown(b, dir, (o.speed || 7) * 0.8);
+  for (const q of pieces) { const ob = makeChunk(g, h, b, a0, snap, q, dens * 0.85, v, b.angularVelocity + rnd(-0.3, 0.3)); if (ob) out.push(ob); }
+  let jaw = null;
+  if (jawQ.length >= 3 && polyArea(jawQ) > 4) {
+    jaw = makeChunk(g, h, b, a0, snap, jawQ, dens, wc => G.pointVel(b, wc.x, wc.y), b.angularVelocity);
+    const nk = g.jointById && g.jointById.neck, ch = nk && nk.a;
+    if (jaw && nk && !nk.broken && nk.c && ch && !ch.gone && ch.attached) {
+      const pv = G.body.pivot(nk), jb = jaw.body, cb = ch.body, jc = { x: jb.position.x, y: jb.position.y };
+      const pin = M.Constraint.create({ bodyA: cb, pointA: { x: pv.x - cb.position.x, y: pv.y - cb.position.y }, bodyB: jb, pointB: { x: pv.x - jc.x, y: pv.y - jc.y }, length: 0, stiffness: 0.9, damping: 0.08, render: { visible: false } });
+      const hold = M.Constraint.create({ bodyA: cb, pointA: { x: jc.x - cb.position.x, y: jc.y - cb.position.y }, bodyB: jb, pointB: { x: 0, y: 0 }, length: 0, stiffness: 0.12, damping: 0.05, render: { visible: false } });
+      M.World.add(G.world, [pin, hold]);
+      jaw.pins = [pin, hold]; jaw.attached = true; jaw.on = ch;
+    }
+    if (jaw) out.push(jaw);
   }
+  /* what was in it: brain, bits of the skull, a little meat, sometimes an eye, all the way the round was going */
+  const p = b.position, cone = (type, n, sp, rr) => { for (let i = 0; i < n; i++) { const a = Math.atan2(dy, dx) + rnd(-0.7, 0.7), s = rnd(sp * 0.4, sp); GB.gib(type, p.x + rnd(-3, 3), p.y - r * 0.3 + rnd(-3, 3), Math.cos(a) * s, Math.sin(a) * s - 1.5, rr * rnd(0.8, 1.2), g); } };
+  cone('brain', 3, 7, 2.4); cone('skull', 2, 8, 2.2); cone('meat', 1, 6, 2.2);
+  g.eyeOut = g.eyeOut || [0, 0];
+  if (Math.random() < 0.25) { const e = Math.random() < 0.5 ? 0 : 1; if (!g.eyeOut[e]) { g.eyeOut[e] = 1; cone('eye', 1, 6, 2.3); } }
   return out;
 };
 function drawChunk(ctx, o) {
@@ -167,8 +214,10 @@ function drawChunk(ctx, o) {
   ctx.beginPath(); P.forEach((v, i) => ctx[i ? 'lineTo' : 'moveTo'](v.x, v.y)); ctx.closePath();
   ctx.save(); ctx.clip();
   ctx.drawImage(o.snap.cv, -o.c.x - o.snap.cv.width / (2 * o.snap.k), -o.c.y - o.snap.cv.height / (2 * o.snap.k), o.snap.cv.width / o.snap.k, o.snap.cv.height / o.snap.k);
-  /* older, it darkens and dries */
+  /* older, it darkens and dries; his, and he's been dead a while, it goes the way the rest of him does */
   const age = G.t - o.born; if (age > 20) { ctx.fillStyle = `rgba(40,12,8,${Math.min(0.35, (age - 20) / 400).toFixed(3)})`; ctx.fill(); }
+  const dk = o.g && !o.dust && G.flesh && G.flesh.decay ? G.flesh.decay(o.g) : 0;
+  if (dk > 0.01) { ctx.fillStyle = `rgba(86,104,60,${(Math.min(1, dk * 1.5) * 0.4).toFixed(3)})`; ctx.fill(); }
   ctx.restore();
   ctx.strokeStyle = 'rgba(14,8,6,0.6)'; ctx.lineWidth = 0.6; ctx.stroke();
   /* the torn edges: raw meat, a fringe of it, the bone splintered where a tear crosses it */
@@ -241,6 +290,20 @@ GB.step = function (h) {
     const o = gibs[i];
     if (o.type === 'chunk' && o.bloody && now - o.born < 5 && G.blood && Math.random() < 0.15) { const b = o.body; G.blood.spray(b.position.x, b.position.y + 1, b.velocity.x * 0.2, 1, 1, 0.6, 1.2, 1.1, null); }
     if (o.tether && o.from) { const a = G.toWorld(o.from.part.body, o.from.x, o.from.y), b = o.body.position; if (o.from.part.removed || Math.hypot(a.x - b.x, a.y - b.y) > 30 * S) { try { M.World.remove(G.world, o.tether); } catch (e) {} o.tether = null; G.emit('sfx', 'squish', { x: b.x, k: 0.5 }); } }
+    /* the jaw on the neck: what holds it is what's left of the neck, not a joint. pulled by the hand for a moment (it
+       would be carrying all of him), or wrenched far off the neck, it tears away */
+    if (o.pins && o.on) {
+      const c = o.pins[0], ax = c.bodyA.position.x + c.pointA.x, ay = c.bodyA.position.y + c.pointA.y, bx = o.body.position.x + c.pointB.x, by = o.body.position.y + c.pointB.y;
+      const mc = G.mouse && G.mouse(), hc = mc && mc.constraint;
+      if (hc && hc.bodyB === o.body && hc.pointA) {
+        const gx = o.body.position.x + (hc.pointB ? hc.pointB.x : 0), gy = o.body.position.y + (hc.pointB ? hc.pointB.y : 0);
+        /* the hand trails it by a few pixels once it's taking his weight (lifting him, dragging him); held while he
+           lies there, it doesn't */
+        const pull = Math.hypot(hc.pointA.x - gx, hc.pointA.y - gy), k = Math.min(1, h / 0.15);
+        o.pullE = (o.pullE || 0) * (1 - k) + pull * k; o.heldT = (o.heldT || 0) + h;
+      } else { o.pullE = 0; o.heldT = 0; }
+      if (o.on.gone || o.on.removed || (o.heldT > 0.25 && o.pullE > 1.5 * S) || Math.hypot(ax - bx, ay - by) > 9 * S) { unpin(o); G.emit('sfx', 'squish', { x: bx, k: 0.8 }); if (G.blood && !o.dust) G.blood.spray(bx, by, 0, 1, 16, 2.5, Math.PI * 1.4, 1.5, o.g); }
+    }
     if (now - o.born > T.gibLife) removeGib(o);
   }
   for (let i = loose.length - 1; i >= 0; i--) if (now - loose[i].t > T.looseLife) dropLoose(loose[i]);
@@ -261,11 +324,15 @@ G.M.Events.on(G.engine, 'collisionStart', ev => {
 const gutsInFront = gt => !!(gt.g.look && gt.g.look.style === 'dummy');
 GB.draw = function (ctx) {
   for (const gt of guts) if (!gutsInFront(gt)) drawGuts(ctx, gt);
-  for (const o of gibs) drawGib(ctx, o);
+  for (const o of gibs) if (!o.attached) drawGib(ctx, o);
   for (const L of loose) { const fade = Math.min(1, (T.looseLife - (G.t - L.t)) / 4); ctx.globalAlpha = Math.max(0, fade); if (G.rend) G.rend.drawPart(ctx, L.g, L.p); ctx.globalAlpha = 1; }
 };
 /* close up, what comes out of his belly comes out toward you: drawn over him, not behind */
 GB.drawFront = function (ctx) { for (const gt of guts) if (gutsInFront(gt)) drawGuts(ctx, gt); };
+/* what's still hanging on him at a point, for the hand to take hold of */
+GB.attachedAt = (x, y) => { for (const o of gibs) if (o.attached && M.Query.point([o.body], { x, y }).length) return o.body; return null; };
+/* what's still hanging on him (the jaw on his neck), drawn with him, where his head was */
+GB.drawOn = function (ctx, g) { for (const o of gibs) if (o.attached && o.g === g) drawGib(ctx, o); };
 function drawGib(ctx, o) {
   const b = o.body, r = o.r, R = G.srand(o.seed);
   ctx.save(); ctx.translate(b.position.x, b.position.y); ctx.rotate(b.angle);

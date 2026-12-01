@@ -172,10 +172,17 @@ G.on('torn', (g, j, out) => {
 });
 G.on('artery', (g, p, a) => { const w = G.toWorld(p.body, a.lx, a.ly); BL.spray(w.x, w.y, 0, -1, 30, 7, 0.8, 1.8, g, { wall: 7 }); });
 G.on('ooze', (g, x, y) => { if (!g.dusty) BL.spray(x, y, 0, 1, 2, 1.5, Math.PI * 2, 1.2, g); });
-G.on('headGone', (g, why) => {
+/* the head bursting: it goes out the far side, the way the shot was going, a cone of blood and brain across the wall
+   behind him, and a little every other way */
+G.on('headGone', (g, why, o) => {
   const h = g.parts.head, p = h.body.position, v = h.body.velocity;
   if (g.dusty) { BL.dustPuff(p.x, p.y, 80, g); return; }
-  BL.spray(p.x, p.y, v.x, v.y - 1, 180, 10, Math.PI * 2, 2.6, g, { wall: 5 }); BL.splat(p.x, p.y, 46 * S);
+  const d = o && o.dir, dl = d ? Math.hypot(d.x, d.y) : 0, dx = dl ? d.x / dl : 0, dy = dl ? d.y / dl : -1, r = h.def.r * S;
+  BL.exitSpray(p.x + dx * r * 0.8, p.y + dy * r * 0.8 - r * 0.35, dx, dy - 0.15, 44 * S / 1.9);
+  BL.spray(p.x + dx * r * 0.5, p.y - r * 0.35, dx, dy - 0.2, 120, 10, 1.0, 2.4, g, { wall: 5 });
+  BL.spray(p.x, p.y, v.x, v.y - 1, 40, 5, Math.PI * 2, 2, g);
+  BL.splat(p.x + dx * r * 1.6, p.y - r * 0.3, 24 * S);
+  BL.splat(p.x + dx * r * 2.2, p.y - r * 0.4, 12 * S, '#b06a72', 14);
 });
 
 /* ------------------------------------------------------------ stains on the fridges, in the fridge's own frame */

@@ -79,10 +79,16 @@
     }
     /* a rope in the way parts; a chain sparks */
     if (TR.ropeApi) { var rs = TR.ropes; for (var i = 0; i < rs.length; i++) { var r = rs[i], Pp = r.pts; for (var j = 0; j < Pp.length - 1; j++) { var a = Pp[j], b = Pp[j + 1], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = clamp(((x - a.x) * dx + (y - a.y) * dy) / l2, 0, 1); if (Math.hypot(a.x + dx * t - x, a.y + dy * t - y) < 1.6) { if (r.kind === 'rope') { TR.ropeRemove(r, true); } else { TR.room.sparkAt(x, y, 8); if (TR.sfx) TR.sfx.ricochet(x, true); } return; } } } }
+    /* a riot shield in the way, or the dark of an open doorway (torture/cops.js) */
+    if (TR.cops && TR.cops.block && TR.cops.block(x, y, dir, L, kind)) return;
     /* him, or a piece of him that came off: whichever part is in front at that point */
     var p = T.partAt(x, y);
     if (p) {
       var g = p.guy, l = T.loc(p, x, y);
+      /* an officer's vest and helmet stop some of it (torture/cops.js) */
+      var ar = g.cop && TR.cops && TR.cops.armor ? TR.cops.armor(g, p, l, L, kind, x, y, dir) : null;
+      if (ar && ar.stop) { push(p, dir, L.dv * (ar.push || 0.5)); return; }
+      if (ar && ar.L) L = ar.L;
       if (g.dm && !g.cleared) G.dmg.shot(g, p, { lx: l.x, ly: l.y, wx: x, wy: y, dir: dir, size: L.size, energy: L.energy, exit: !L.pellets, src: L.src, srcKind: L.pellets ? 'pellet' : 'bullet', what: L.what,
         painK: L.painK || (L.tiny ? 0.4 : 1), bleedK: L.tiny ? 0.35 : 1, boneK: L.tiny ? 0 : L.pellets ? 0.45 : 1, quiet: !first, powder: dl < 34 });
       push(p, dir, L.dv);

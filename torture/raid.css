@@ -1,0 +1,108 @@
+/* TORTURE ROOM: the street outside and the police. the heat meter, who's talking, the raid panel, the white flash
+   and the booking. same frame as the rest of the room: dark panels, thin lines, monospace, small caps */
+
+/* ---------- the heat meter: under the buttons, top right. clicks go through it (only HANDS UP takes them) */
+#tr-ui > #tr-heat { position: absolute; right: 10px; top: 46px; width: 178px; background: rgba(12,13,14,0.86); border: 1px solid var(--line); padding: 7px 9px 7px; font-size: 10px; line-height: 1.35; backdrop-filter: blur(2px); pointer-events: none; transition: opacity .18s, border-color .3s; box-sizing: border-box; }
+#tr-ui > #tr-heat.under { opacity: 0.16; }
+#tr-heat .hl { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+#tr-heat .hl b { font-weight: 700; letter-spacing: 2px; color: var(--ink2); font-size: 9px; }
+#tr-heat .hw { color: var(--ink); letter-spacing: 1.5px; font-size: 9px; white-space: nowrap; }
+#tr-heat .hb { display: block; height: 5px; background: #232527; margin: 5px 0 4px; position: relative; overflow: hidden; }
+#tr-heat .hb::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--v, 0%); background: var(--c, #6c6b66); transition: width .3s, background .6s; }
+#tr-heat .hx { font-size: 9px; color: var(--ink3); min-height: 12px; letter-spacing: .4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tr-heat.bump .hb { filter: brightness(1.7); }
+#tr-heat.hot { animation: tr-lightbar 0.9s steps(1) infinite; }
+#tr-heat.hot .hw { color: var(--red2); }
+/* the frame picks up the lights outside: red, red, blue, blue */
+@keyframes tr-lightbar { 0% { border-color: #6a1d16; } 25% { border-color: #2c2e30; } 50% { border-color: #1d2f6a; } 75% { border-color: #2c2e30; } }
+
+/* ---------- the raid: the same box, taken over */
+#tr-ui > #tr-heat.raid { width: 228px; border-color: #6a1d16; animation: tr-lightbar 0.6s steps(1) infinite; background: rgba(10,10,11,0.92); }
+#tr-heat .rd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+#tr-heat .rd b { color: var(--red2); letter-spacing: 3px; font-size: 10px; }
+#tr-heat .rd b::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--red2); margin-right: 6px; vertical-align: 1px; animation: tr-blink 0.6s steps(1) infinite; }
+@keyframes tr-blink { 50% { background: #2f5bff; } }
+#tr-heat .rt { font-size: 8px; letter-spacing: 1.2px; color: var(--ink2); text-align: right; }
+#tr-heat .yr { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 7px; margin: 7px 0 6px; }
+#tr-heat .yr span { font-size: 8px; letter-spacing: 1.6px; color: var(--ink3); }
+#tr-heat .yb { display: block; height: 5px; background: #232527; position: relative; overflow: hidden; }
+#tr-heat .yb::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--v, 100%); background: var(--c, #c9c5b8); transition: width .2s, background .4s; }
+#tr-heat .ys { font-style: normal; font-size: 9px; color: var(--ink); white-space: nowrap; min-width: 54px; text-align: right; }
+#tr-heat .cr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#tr-heat .cc { font-size: 8px; letter-spacing: 1.2px; color: var(--ink2); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#tr-heat .hu { flex: none; }
+#tr-heat .hu { pointer-events: auto; background: #2a0d0b; color: #f3d7d2; border: 1px solid var(--red); font-family: var(--mono); font-size: 9px; letter-spacing: 1.6px; padding: 4px 7px; cursor: pointer; white-space: nowrap; }
+#tr-heat .hu:hover:not(:disabled) { background: #4a1510; color: #fff; }
+#tr-heat .hu:disabled { background: var(--panel); color: var(--ink3); border-color: var(--line); cursor: default; }
+#tr-heat .hu kbd { font-family: var(--mono); font-size: 8px; border: 1px solid currentColor; padding: 0 3px; margin-left: 4px; opacity: .7; }
+#tr-ui > #tr-heat.raid.under { opacity: 1; }
+
+/* ---------- who's talking: bottom centre, above the palette and the toast line (heat.js moves it with the palette) */
+#tr-ui > #tr-subs { position: absolute; left: 50%; transform: translateX(-50%); bottom: 160px; width: min(680px, 92vw); display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; z-index: 25; }
+#tr-subs .ln { background: rgba(8,8,9,0.84); border-left: 2px solid var(--line2); padding: 3px 10px 4px 8px; font-size: 12px; line-height: 1.4; color: var(--ink); letter-spacing: .2px; max-width: 100%; box-sizing: border-box; animation: tr-subin .18s ease-out; transition: opacity .4s; text-shadow: 0 1px 0 #000; }
+#tr-subs .ln b { font-size: 9px; letter-spacing: 1.8px; color: var(--hot); margin-right: 9px; font-weight: 700; white-space: nowrap; }
+#tr-subs .ln.shout span { font-weight: 700; }
+#tr-subs .ln.out { border-left-color: #5a1a14; color: #c9c5b8; }
+#tr-subs .ln.out b { color: #c9785c; }
+#tr-subs .ln.radio { border-left-color: #24485a; color: #b7c9cf; font-size: 11px; }
+#tr-subs .ln.radio b { color: #6a9ab0; }
+#tr-subs .ln.radio b::before { content: '◂▸ '; letter-spacing: 0; opacity: .7; }
+#tr-subs .ln.fade { opacity: 0; }
+@keyframes tr-subin { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ---------- the white flash */
+#tr-ui > #tr-flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 60; transition: opacity .1s ease-out; }
+#tr-ui > #tr-flash.on { opacity: 1; }
+#tr-ui > #tr-flash.on.out { opacity: 0; transition: opacity 2.2s ease-in; }
+
+/* ---------- booked: the placeholder for the interrogation room */
+#tr-ui > #tr-arrest { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; z-index: 55; background: radial-gradient(ellipse at 50% 30%, #15171a 0%, #08090a 70%, #030303 100%); }
+#tr-ui > #tr-arrest.on { display: flex; }
+#tr-arrest .box { width: min(780px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto; background: #0e0f10; border: 1px solid var(--line2); padding: 14px 18px 14px; box-sizing: border-box; box-shadow: 0 0 0 1px #000, 0 20px 60px rgba(0,0,0,0.6); }
+#tr-arrest .hd { display: flex; justify-content: space-between; gap: 12px; font-size: 9px; letter-spacing: 2px; color: var(--ink3); border-bottom: 1px solid #1c1d1f; padding-bottom: 6px; }
+#tr-arrest .hd b { color: var(--hot); font-weight: 400; }
+#tr-arrest .top { display: flex; gap: 16px; align-items: flex-start; margin: 12px 0 12px; }
+#tr-arrest h2 { margin: 2px 0 6px; font-size: 15px; letter-spacing: 6px; color: var(--ink); font-weight: 700; }
+#tr-arrest .soon { font-size: 10px; color: var(--ink2); line-height: 1.55; margin: 0; max-width: 520px; }
+#tr-arrest .tally { margin-top: 8px; font-size: 9px; letter-spacing: 1.4px; color: var(--ink3); }
+#tr-arrest .tally b { color: var(--red2); font-weight: 400; }
+/* the mugshot: the height chart, a placard, and you, who the camera never sees */
+#tr-arrest .mug { width: 92px; height: 116px; flex: none; position: relative; overflow: hidden; border: 1px solid var(--line2);
+  background: repeating-linear-gradient(180deg, transparent 0 9px, rgba(20,20,20,0.28) 9px 10px), linear-gradient(180deg, #cfcabd, #a9a497); }
+#tr-arrest .mug::before { content: '6\'  5\'6  5\'  4\'6'; position: absolute; left: 3px; top: 4px; width: 10px; font-size: 6px; line-height: 19px; color: rgba(20,20,20,0.6); white-space: pre-wrap; word-spacing: 30px; }
+#tr-arrest .mug .sil { position: absolute; left: 50%; bottom: 0; width: 76px; height: 100px; transform: translateX(-50%);
+  background: radial-gradient(circle at 50% 30%, #0b0b0c 0 17px, transparent 18px), radial-gradient(38px 30px at 50% 100%, #0b0b0c 0 97%, transparent 100%), linear-gradient(#0b0b0c, #0b0b0c) 50% 58% / 14px 14px no-repeat; }
+#tr-arrest .mug .pl { position: absolute; left: 50%; bottom: 7px; transform: translateX(-50%); width: 72px; background: #101112; color: #e9e5da; border: 1px solid #2c2e30; font-size: 6.5px; line-height: 1.35; letter-spacing: .8px; text-align: center; padding: 2px 0 3px; }
+#tr-arrest .mug .fl { position: absolute; inset: 0; background: radial-gradient(circle at 50% 35%, rgba(255,255,255,0.22), transparent 60%); pointer-events: none; }
+#tr-arrest .cols { display: grid; grid-template-columns: 1fr 1.25fr 1.05fr; gap: 16px; }
+#tr-arrest h3 { margin: 0 0 6px; font-size: 9px; letter-spacing: 2px; color: var(--ink3); font-weight: 400; border-bottom: 1px solid #1c1d1f; padding-bottom: 3px; }
+#tr-arrest ul { list-style: none; margin: 0; padding: 0; font-size: 10px; color: var(--ink2); line-height: 1.45; }
+#tr-arrest li { position: relative; padding: 2px 0 2px 11px; }
+#tr-arrest li::before { content: '–'; position: absolute; left: 0; color: var(--ink3); }
+#tr-arrest li i { font-style: normal; color: var(--ink3); }
+#tr-arrest ul.ch li { color: #ece7da; }
+#tr-arrest ul.ch li::before { content: '▪'; color: var(--red2); }
+#tr-arrest li.k { color: var(--red2); }
+#tr-arrest .ft { margin-top: 14px; font-size: 9px; letter-spacing: 1.6px; color: var(--ink3); border-top: 1px solid #1c1d1f; padding-top: 8px; line-height: 1.6; }
+#tr-arrest .bt { margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px; }
+#tr-arrest .bt button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line2); padding: 8px 14px; font-size: 10px; letter-spacing: 2px; cursor: pointer; }
+#tr-arrest .bt button:hover, #tr-arrest .bt button:focus-visible { border-color: var(--hot); color: var(--hot); outline: none; }
+
+/* ---------- small screens */
+@media (max-width: 760px) {
+  #tr-ui > #tr-heat { width: 150px; top: 42px; padding: 6px 7px; }
+  #tr-ui > #tr-heat.raid { width: 176px; }
+  #tr-heat .rt { display: none; }
+  #tr-subs .ln { font-size: 11px; }
+  #tr-arrest .cols { grid-template-columns: 1fr; gap: 10px; }
+  #tr-arrest .mug { width: 70px; height: 90px; }
+  #tr-arrest .mug .sil { transform: translateX(-50%) scale(.78); transform-origin: 50% 100%; }
+  #tr-arrest .mug .pl { width: 60px; font-size: 5.5px; }
+}
+@media (max-height: 520px) {
+  #tr-ui > #tr-heat { transform: scale(0.84); transform-origin: top right; }
+}
+/* fingers: a bigger HANDS UP */
+@media (pointer: coarse) {
+  #tr-heat .hu { padding: 7px 10px; font-size: 10px; }
+}

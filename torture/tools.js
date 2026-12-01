@@ -68,7 +68,9 @@
     /* a flap of his skin hanging loose: take hold of that, not the part (skin.js peels it) */
     var fl = G.skin && G.skin.pick(x, y);
     if (fl) { flap = fl; G.skin.grab(fl, x, y); if (TR.sfx) TR.sfx.play('cloth', { x: x, gain: 0.2, rate: 1.3 }); return true; }
-    var p = T.partAt(x, y, 3), body = p ? p.body : T.thingAt(x, y);
+    /* what's left of his head hanging on his neck (the jaw): it sits over him, so it's what the hand takes there */
+    var on = G.gibs && G.gibs.attachedAt ? G.gibs.attachedAt(x, y) : null;
+    var p = on ? null : T.partAt(x, y, 3), body = on || (p ? p.body : T.thingAt(x, y));
     if (!body || body.isStatic) { if (TR.sfx) TR.sfx.play('whoosh', { x: x, gain: 0.08, rate: 1.6 }); return false; }
     var off = { x: x - body.position.x, y: y - body.position.y };
     var c = M.Constraint.create({ pointA: { x: x, y: y }, bodyB: body, pointB: off, length: 0, stiffness: T.grabK(p, strong), damping: strong ? 0.08 : 0.02, render: { visible: false } });
@@ -101,6 +103,8 @@
     }
   }
   T.holding = function () { return grab; };
+  /* let go of everything at once: the raid's taser and the arrest (torture/raid.js) */
+  T.letGo = function () { handUp(); P.right = false; P.down = false; activeBtn = -1; };
   T.dropGrabOn = function (body) { if (grab && grab.body === body) handUp(); };
   T.add({
     id: 'hand', group: 'hand', name: 'HAND',
@@ -134,6 +138,8 @@
   view.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   view.addEventListener('pointerdown', function (e) {
     if (TR.paused) return;
+    /* tased, or face down on the floor with a knee in your back: your hands don't work (torture/raid.js) */
+    if (TR.stunned && TR.stunned()) { e.preventDefault(); return; }
     try { window.ensureAudioContext(); } catch (er) {}
     var p = pt(e); track(p.x, p.y); P.shift = e.shiftKey;
     try { view.setPointerCapture(e.pointerId); } catch (er) {}
@@ -147,6 +153,7 @@
   view.addEventListener('pointermove', function (e) {
     var p = pt(e); track(p.x, p.y); P.over = true; P.shift = e.shiftKey;
     if (TR.paused) return;
+    if (TR.stunned && TR.stunned()) return;
     if (activeBtn === 2) { handMove(p.x, p.y); return; }
     if (T.cur && T.cur.move) T.cur.move(p, e, P.down);
   });

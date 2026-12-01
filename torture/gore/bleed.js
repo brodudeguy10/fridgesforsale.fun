@@ -123,6 +123,18 @@ G.on('torn', (g, j, out) => {
   }
 });
 
+/* the head burst on him: the neck is an open end now, under what's left of the jaw, and the blood that was in the
+   head went with it. (a head that had already come off took its blood when it did) */
+G.on('headGone', g => {
+  if (!g.dm || g.dusty) return;
+  const j = g.jointById && g.jointById.neck, h = g.parts.head;
+  if (!j || j.broken || !j.a || j.a.gone || !j.a.attached) return;
+  const l = j.la, m = Math.hypot(l.x, l.y) || 1;
+  BLD.add(g, j.a, { kind: 'stump', rate: STUMP.neck, lx: l.x, ly: l.y, dir: { x: l.x / m, y: l.y / m }, region: A.regionAt(j.a.id, l.x / S, l.y / S), name: 'neck' });
+  const held = (h.def.mass || 0.08) * T.bloodMl * 0.6;
+  g.dm.blood = Math.max(0, g.dm.blood - held); g.dm.lost += held; g.dm.lostExt = (g.dm.lostExt || 0) + held;
+});
+
 /* a limb that broke in two: whatever was bleeding below the break is on the lower piece now (same frame, same place) */
 G.on('split', (g, p, p2, ys) => { for (const v of list(g)) { if (v.part === p && !v.int && v.ly > ys) v.part = p2; if (v.int && v.vent && v.vent.part === p && v.vent.ly > ys) v.vent.part = p2; } });
 

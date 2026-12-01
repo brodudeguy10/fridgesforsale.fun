@@ -95,19 +95,31 @@
     var sx = 0, sy = 0;
     if (cam.shake > 0) { sx = (Math.random() - 0.5) * cam.shake; sy = (Math.random() - 0.5) * cam.shake; cam.shake *= 0.8; if (cam.shake < 0.05) cam.shake = 0; }
     var k = cam.z * cam.dpr;
-    ctx.setTransform(k, 0, 0, k, (cam.ox + sx) * cam.dpr, (cam.oy + sy) * cam.dpr);
+    if (cam.tilt) {
+      /* going down: the picture tips over and drops toward the floor */
+      var tc = view.width / 2, tm = view.height / 2, tk = 1 + cam.tilt * 0.4;
+      ctx.translate(tc, tm + cam.tilt * view.height * 0.35); ctx.rotate(cam.tilt); ctx.scale(tk, tk); ctx.translate(-tc, -tm);
+      ctx.transform(k, 0, 0, k, (cam.ox + sx) * cam.dpr, (cam.oy + sy) * cam.dpr);
+    } else ctx.setTransform(k, 0, 0, k, (cam.ox + sx) * cam.dpr, (cam.oy + sy) * cam.dpr);
     ctx.save(); ctx.beginPath(); ctx.rect(room.VX0, room.VY0, room.VW, room.VH); ctx.clip();
     room.drawBack(ctx);
     ctx.drawImage(dried, room.VX0, room.VY0, room.VW, room.VH);
     puddles(ctx);
     room.drawFixtures(ctx, TR.tools ? TR.tools.hotAnchor : null);
+    /* the door when it's been forced, the hole in the wall, the shapes coming through, what they dropped */
+    if (TR.raid) { ctx.save(); try { TR.raid.drawBack(ctx); } catch (e) { G.err('raid.back', e); } ctx.restore(); }
     if (TR.tools) TR.tools.drawBack(ctx);
     try { G.draw(ctx); } catch (e) { G.err('draw', e); }
     if (TR.tools) TR.tools.drawFront(ctx);
     room.drawFx(ctx);
     room.drawLight(ctx, TR.quality);
+    /* light from outside: red and blue under the door, their flashlights, muzzle flashes, smoke */
+    if (TR.heat) { ctx.save(); try { TR.heat.draw(ctx); } catch (e) { G.err('heat.draw', e); } ctx.restore(); }
+    if (TR.raid) { ctx.save(); try { TR.raid.drawLit(ctx); } catch (e) { G.err('raid.lit', e); } ctx.restore(); }
     if (TR.tools) TR.tools.drawOver(ctx);
     ctx.restore();
+    /* what's happening to you, over the whole picture */
+    if (TR.raid) { ctx.save(); try { TR.raid.drawScreen(ctx, view.width, view.height); } catch (e) { G.err('raid.screen', e); } ctx.restore(); }
   }
   TR.draw = draw;
 
@@ -121,8 +133,15 @@
     if (g) { G.wake(g); TR.subject = g; if (window.TR_HAT || G.hatsForAll) { g.look.hat = true; g.look.hatCol = '#3a2a1a'; } }
     return g;
   };
-  /* everything back the way it was: him, the blood, the bits, the ropes and spikes, the light */
+  /* everything back the way it was: him, the blood, the bits, the ropes and spikes, the light. not while the police
+     are in the room; and the man on the hooks goes on the record before he goes */
   TR.reset = function () {
+    if (TR.raid && TR.raid.blockReset && TR.raid.blockReset()) return false;
+    if (TR.raid && TR.raid.noteSubject) TR.raid.noteSubject();
+    TR.resetRoom();
+    return true;
+  };
+  TR.resetRoom = function () {
     if (TR.tools) TR.tools.reset();
     for (var i = G.guys.length - 1; i >= 0; i--) G.body.destroy(G.guys[i]);
     if (G.gibs && G.gibs.reset) G.gibs.reset();
@@ -149,6 +168,9 @@
     } else acc = 0;
     /* paused, the tools hold still too: no auto-fire, no saw running down, no timers */
     if (TR.tools) TR.tools.frame(running ? dt / 1000 : 0);
+    /* the neighbours, the street outside, and the police when they come: their clocks stop with the room's */
+    if (TR.heat) try { TR.heat.tick(running ? dt / 1000 : 0); } catch (e) { G.err('heat', e); }
+    if (TR.raid) try { TR.raid.tick(running ? dt / 1000 : 0); } catch (e) { G.err('raid', e); }
     if (!TR.frozen) draw();
     if (TR.ui) TR.ui.frame(dt / 1000);
   }

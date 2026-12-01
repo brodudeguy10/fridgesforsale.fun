@@ -76,6 +76,8 @@ function drawPart(ctx, g, p) {
   if (t) for (const e of t.ends) (dummy(g) ? drawEndReal : drawEnd)(ctx, e, g, p);
   if (p.kind === 'head') { if (dummy(g)) drawFaceReal(ctx, g, p); else drawFace(ctx, g, p); if (t && t.over) blit(ctx, t.over); if (g.hatOn && g.look.hat) drawHat(ctx, d.r * S, g.look.hatCol); }
   if (p.kind === 'hand') drawFingers(ctx, g, p);
+  /* what an officer has on, over the part, in the part's own frame (torture/cops.js) */
+  if (G.gear && g.cop) { try { G.gear(ctx, g, p); } catch (e) { G.err('gear', e); } }
   ctx.restore();
 }
 /* the cut end of a part: skin, fat, muscle in rings, the bone in the middle, the marrow in that *//* the cut end of a part: skin, fat, muscle in rings, the bone in the middle, the marrow in that */
@@ -164,7 +166,7 @@ function drawFaceReal(ctx, g, p) {
   }
   /* the eyes: white, iris, pupil, a wet glint; the upper lid comes down with pain, closes when he's out, sits
      half down and dull when he's dead */
-  const lid = dead ? 0.58 : out ? 1 : clamp(0.22 + k * 0.38 + (br.mode === 'getup' ? 0.1 : 0), 0.2, 0.75);
+  const lid = dead ? 0.58 : out ? 1 : clamp(0.22 + k * 0.38 + (br.mode === 'getup' ? 0.1 : 0) + (g.cop ? 0.12 : 0), 0.2, 0.75);
   for (let e = 0; e < 2; e++) {
     const ex = (e ? 0.36 : -0.36) * r, ey = -0.12 * r, ew = r * 0.17, eh = r * 0.095;
     if (eyeOut[e]) {
@@ -197,7 +199,9 @@ function drawFaceReal(ctx, g, p) {
   /* brows: the inner ends go up and together when it hurts */
   if (!g.dusty) {
     ctx.strokeStyle = 'rgba(58,36,24,0.85)'; ctx.lineCap = 'round'; ctx.lineWidth = 1.1;
-    for (const sd of [-1, 1]) { const inner = { x: sd * r * 0.14, y: -r * 0.36 - k * r * 0.08 }, mid = { x: sd * r * 0.34, y: -r * 0.42 + k * r * 0.02 }, outer = { x: sd * r * 0.55, y: -r * 0.35 + k * r * 0.06 }; ctx.beginPath(); ctx.moveTo(inner.x, inner.y); ctx.quadraticCurveTo(mid.x, mid.y - r * 0.03, outer.x, outer.y); ctx.stroke(); }
+    /* a police officer's come down and in instead, until it hurts enough: he's not scared of you */
+    const hard = g.cop && !dead ? 1 - k : 0;
+    for (const sd of [-1, 1]) { const inner = { x: sd * r * 0.14, y: -r * 0.36 - k * r * 0.08 + hard * r * 0.1 }, mid = { x: sd * r * 0.34, y: -r * 0.42 + k * r * 0.02 + hard * r * 0.01 }, outer = { x: sd * r * 0.55, y: -r * 0.35 + k * r * 0.06 - hard * r * 0.05 }; ctx.beginPath(); ctx.moveTo(inner.x, inner.y); ctx.quadraticCurveTo(mid.x, mid.y - r * 0.03, outer.x, outer.y); ctx.stroke(); }
     if (k > 0.45 && !dead) { ctx.strokeStyle = 'rgba(80,36,26,0.35)'; ctx.lineWidth = 0.45; ctx.beginPath(); ctx.moveTo(-r * 0.04, -r * 0.4); ctx.lineTo(-r * 0.02, -r * 0.3); ctx.moveTo(r * 0.04, -r * 0.4); ctx.lineTo(r * 0.02, -r * 0.3); ctx.stroke(); }
   }
   /* the nose: a bridge in shadow down one side, the tip, the nostrils */
@@ -353,9 +357,12 @@ G.draw = function (ctx) {
       if (layer === 1) drawNeck(ctx, g);
       drawCaps(ctx, g, layer);
       for (const p of g.list) if (!p.gone && !p.removed && p.def.layer === layer) drawPart(ctx, g, p);
+      if (layer === 1 && G.gibs && G.gibs.drawOn) G.gibs.drawOn(ctx, g);
       for (const j of g.joints) if (j.section && !j.broken && j.a.def.layer === layer) drawSection(ctx, g, j);
       if (G.skin) { G.skin.creases(ctx, g, layer); G.skin.draw(ctx, g, layer); }
     }
+    /* and what he's holding in front of him: the gun, the shield (torture/cops.js) */
+    if (G.gearOver && g.cop) { try { G.gearOver(ctx, g); } catch (er) { G.err('gearOver', er); } }
     ctx.globalAlpha = 1;
   }
   if (G.gibs && G.gibs.drawFront) G.gibs.drawFront(ctx);

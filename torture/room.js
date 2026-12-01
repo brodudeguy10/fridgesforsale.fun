@@ -267,7 +267,7 @@
   /* the light pass, over everything in the room: falloff from the fixture, the far corners near black,
      a cold tint, a little glow round the tubes, dust in the cone, muzzle flashes and sparks */
   room.flashes = [];
-  room.flash = function (x, y, k, col) { room.flashes.push({ x: x, y: y, k: k, t: 0, col: col || '255,200,140' }); };
+  room.flash = function (x, y, k, col, rad) { room.flashes.push({ x: x, y: y, k: k, t: 0, col: col || '255,200,140', rad: rad || 260 }); };
   /* the falloff and the vignette, in one small picture that's only redrawn when the light moves or flickers:
      smooth gradients lose nothing at a quarter of the size, and the frame gets one multiply instead of two
      full-screen gradients */
@@ -301,7 +301,7 @@
         ctx.fillStyle = 'rgba(220,230,220,' + (0.35 * lv).toFixed(3) + ')'; for (i = 0; i < motes.length; i++) { var m = motes[i], dd = Math.abs(m.x - p.x) - (m.y - p.y) * 0.85; if (dd > 56) continue; ctx.fillRect(m.x, m.y, m.s, m.s); } }
     }
     ctx.globalCompositeOperation = 'lighter';
-    for (i = room.flashes.length - 1; i >= 0; i--) { var f = room.flashes[i]; f.t++; var a = f.k * Math.max(0, 1 - f.t / 4); if (a <= 0) { room.flashes.splice(i, 1); continue; } var fg = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, 260); fg.addColorStop(0, 'rgba(' + f.col + ',' + (0.5 * a).toFixed(3) + ')'); fg.addColorStop(0.25, 'rgba(' + f.col + ',' + (0.14 * a).toFixed(3) + ')'); fg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = fg; ctx.fillRect(VX0, VY0, VW, VH); }
+    for (i = room.flashes.length - 1; i >= 0; i--) { var f = room.flashes[i]; f.t++; var a = f.k * Math.max(0, 1 - f.t / 4); if (a <= 0) { room.flashes.splice(i, 1); continue; } var fr = f.rad || 260, fg = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, fr); fg.addColorStop(0, 'rgba(' + f.col + ',' + (0.5 * a).toFixed(3) + ')'); fg.addColorStop(0.25, 'rgba(' + f.col + ',' + (0.14 * a).toFixed(3) + ')'); fg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = fg; ctx.fillRect(Math.max(VX0, f.x - fr), Math.max(VY0, f.y - fr), Math.min(VW, fr * 2), Math.min(VH, fr * 2)); }
     for (i = 0; i < sparkL.length; i++) { var s = sparkL[i]; ctx.fillStyle = 'rgba(255,' + Math.round(170 + Math.random() * 70) + ',90,' + Math.min(1, s.life / 12).toFixed(2) + ')'; ctx.fillRect(s.x - 0.6, s.y - 0.6, 1.2, 1.2); }
     ctx.restore();
   };

@@ -341,7 +341,7 @@ function impact(g, p, h) {
   if (h.otherGuy && h.otherGuy !== g && h.otherGuy.alive) { /* nothing: his own side of the collision does his part */ }
   if (alive && h.E > 4) G.emit('voice', g, h.E > 45 ? 'scream' : h.E > 14 ? 'hurt' : 'grunt', clamp(h.E / 40, 0.3, 1.3));
   /* hard enough, concentrated enough, and it doesn't break: it bursts */
-  if (GIB_HIT[p.kind] && h.E * Math.sqrt(c) >= GIB_HIT[p.kind] * (R.frac >= 2 ? 0.7 : 1) && !p.gone) gibPart(g, p, h.dir, ev);
+  if (GIB_HIT[p.kind] && h.E * Math.sqrt(c) >= GIB_HIT[p.kind] * (R.frac >= 2 ? 0.7 : 1) * (1 - 0.4 * Math.min(1, D.burstOf(g))) && !p.gone) gibPart(g, p, h.dir, ev);
   checkDeath(g, ev);
 }
 D.impact = impact;
@@ -422,8 +422,9 @@ D.cut = function (g, p, h) {
   const ev = D.record(g, { kind: 'cut', type: h.cutType || 'incised', region: regId, part: p.id, lx: +ud.x.toFixed(1), ly: +ud.y.toFixed(1), wx: Math.round(h.wx), wy: Math.round(h.wy), src: h.src || 'the knife', srcKind: h.srcKind || 'knife', depth, cm: +cm.toFixed(1), inj, after: snap(R) });
   G.emit('hurt', g, p, h, R, inj, ev);
   if (alive && !h.quiet) G.emit('voice', g, depth >= 3 ? 'scream' : 'hurt', 0.5 + depth * 0.15);
-  /* a chainsaw held in a hand or a foot doesn't cut it off, it grinds it apart */
-  if (h.srcKind === 'chainsaw' && (p.kind === 'hand' || p.kind === 'foot') && G.gibs) { p.shred = (p.shred || 0) + 1; if (p.shred > 16 && !p.gone) { G.gibs.blowApart(g, p, 'cut', { speed: 2.5, src: 'a chainsaw' }); checkDeath(g, ev); return; } }
+  /* a chainsaw held in a hand or a foot chews it up where it is, and in the end the mangled thing comes off at the
+     wrist or the ankle, whole (only the head ever comes apart) */
+  if (h.srcKind === 'chainsaw' && (p.kind === 'hand' || p.kind === 'foot')) { p.shred = (p.shred || 0) + 1; if (p.shred > 16 && !p.gone) { const jw = p.joints.find(j => !j.broken && j.b === p); if (jw) { D.tear(g, jw, 'cut', ev); checkDeath(g, ev); return; } } }
   /* deeper than the muscle at a joint: the capsule and the ligaments round it, a share more with each pass, and it
      only comes off there when they're all cut. along a long bone, away from its joints: through the flesh round the
      bone, into the bone, and through it, and only then, with nothing left holding it, off */
@@ -526,23 +527,31 @@ D.shot = function (g, p, h) {
   /* a long bone shot through: it bends there now; shot through enough times in the same place, there's nothing
      left round it, and it comes off there */
   if (shotSite && (shotSite.frac >= 2 || shotSite.cut >= 1)) section(g, p, R, shotSite, 'shot');
-  /* enough force in one place at once (a slug, a load of buckshot point blank, a rifle at the muzzle): the part comes
-     apart instead of having holes in it. what's delivered in the same instant adds up; it's gone a moment later */
-  if (GIB_AT[p.kind] && !p.gone) {
-    const add = E * hk * (h.powder ? 1 : 0.3);
-    p.blastAcc = (p.blastAcc || 0) * Math.pow(0.02, Math.max(0, G.t - (p.blastT || G.t))) + add; p.blastT = G.t;
-    if (p.blastAcc >= GIB_AT[p.kind] * (p.kind === 'head' && R.frac >= 2 ? 0.7 : 1)) { p.blastAcc = 0; gibPart(g, p, h.dir, ev); }
+  /* the head is the one part that comes apart, and only from what a skull can't hold together through. the damage
+     stays: a skull that's been shot doesn't mend in a second. a slug does it at once. a load of buckshot hitting it
+     does about half or more (two do it). a rifle round does a share, so a couple won't and a long burst will. a
+     pistol round never does it by itself, however many: it puts holes in the skull and cracks it, and a skull shot
+     full of holes takes less to finish afterwards. nails, staples, spikes and blades never do */
+  if (p.kind === 'head' && !p.gone && (sk === 'bullet' || sk === 'pellet')) {
+    const Rc = dm.regions.cranium, b0 = Rc.burst || 0;
+    let add, cap = 9;
+    if (sk === 'pellet') add = 0.1 * Math.pow(Math.min(E, 400) / 230, 2) * (h.powder ? 1.05 : 1);
+    else if (E >= 2200) add = 1.5;
+    else if (E >= 1000) add = 0.15 * (h.powder ? 1.3 : 1);
+    else { add = 0.06 * Math.sqrt(hk); cap = 0.5; }
+    Rc.burst = Math.max(b0, Math.min(cap, b0 + add));
+    if (Rc.burst >= 1) gibPart(g, p, h.dir, ev);
   }
   checkDeath(g, ev);
 };
-/* how much force at once takes a part apart (J, shots) and how hard a blow (J, concentrated) */
-const GIB_AT = { head: 1150, hand: 800, foot: 800, larm: 1400, lleg: 1600 };
-const GIB_HIT = { head: 3000, hand: 1600, foot: 1600, larm: 2600, lleg: 2900 };
+/* how hard a blow has to be to burst the head (J, concentrated): a skull already shot through gives sooner */
+const GIB_HIT = { head: 3000 };
+D.burstOf = g => (g.dm && g.dm.regions.cranium.burst) || 0;
 function gibPart(g, p, dir, ev) {
-  if (!G.gibs || p.gone || p.removed) return;
+  if (!G.gibs || p.gone || p.removed || p.kind !== 'head') return;
   g.lastHeadDir = dir;
-  if (p.kind === 'head') { const R = g.dm.regions.cranium; R.organ = 1.3; R.frac = 3; G.emit('headBlown', g, dir); D.headGone(g, 'shot', ev); }
-  else G.gibs.blowApart(g, p, 'shot', { dir, speed: 7, src: ev && ev.src });
+  const R = g.dm.regions.cranium; R.organ = 1.3; R.frac = 3; R.burst = Math.max(R.burst || 0, 1);
+  G.emit('headBlown', g, dir); D.headGone(g, 'shot', ev);
 }
 D.gibPart = gibPart;
 const probe = document.createElement('canvas').getContext('2d');
@@ -580,7 +589,6 @@ D.blast = function (g, p, h) {
   if (blastSite && blastSite.frac >= 2 && k <= 0.62) section(g, p, R, blastSite, 'blast');
   /* close enough and the limb, or all of him there, goes */
   if (k > 0.62 && A.LIMB.has(p.kind)) { for (const j of p.joints) if (!j.broken && j.b === p) D.tear(g, j, 'blast', ev); }
-  if (k > 0.85 && A.LIMB.has(p.kind)) G.emit('obliterate', g, p);
   if (k > 0.85 && p.kind === 'head') { R.organ = 1.3; D.headGone(g, 'blast', ev); }
   checkDeath(g, ev);
 };
