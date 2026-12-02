@@ -7,4 +7,4 @@
    nothing sent anywhere). the OpenRouter key never goes in this
    file: it lives in Cloudflare, as the worker's secret.
 ============================================================ */
-window.TR_AI = { url: '' };
+window.TR_AI = { url: 'https://interrogation.brodysavedra.workers.dev/' };
