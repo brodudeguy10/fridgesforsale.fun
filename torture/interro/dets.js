@@ -1,0 +1,679 @@
+/* ============================================================
+   INTERROGATION ROOM 2: the detectives.
+   each one is built from parts, the way a person is: a name and
+   an age, the years on the job, where they came up, what's wrong
+   at home, a role in the room (bad cop, good cop, burned-out, by
+   the book, dirty, the one with the true-crime podcast), a
+   temper, a voice and how much it swears, the tactics they reach
+   for, a tell they don't know they have, and what they think of
+   you before you've said a word. all of it goes to whoever is
+   playing them.
+
+   they're the same men as everybody else in this place: the same
+   body and muscles and balance. what's different is the suit (or
+   the rolled sleeves and the shoulder holster), the tie, the
+   hair, the moustache, the glasses, what's in their hands, and
+   what the scene tells them to do: lean on the table, slam it,
+   pace, stare you down, read the file at you, sip their coffee,
+   reach over and switch the tape off.
+
+   the ones you meet are remembered. arrested again, you might get
+   the same one, and he'll remember you.
+============================================================ */
+(function () {
+  'use strict';
+  var G = window.__G3, M = Matter, B = M.Body, R = window.TR_ROOM, room = TR.room, T = TR.table, BR = G.brain, BODY = G.body;
+  var clamp = G.clamp, rnd = G.rnd, S = G.S, pick = G.pick;
+  var W = R.W, H = R.H, BACK = H - R.seam;
+  var D = TR.dets = { list: [], byKey: {} };
+  function pickN(a, n) { var c = a.slice(), o = []; while (o.length < n && c.length) o.push(c.splice(Math.floor(Math.random() * c.length), 1)[0]); return o; }
+  function chance(p) { return Math.random() < p; }
+
+  /* ---------------- who they are */
+  var FIRST_M = ['Frank', 'Ray', 'Lou', 'Walt', 'Gene', 'Marty', 'Dale', 'Hector', 'Victor', 'Sal', 'Benny', 'Curtis', 'Stan', 'Nolan', 'Earl', 'Roy', 'Dom', 'Elias', 'Gus', 'Teddy', 'Mitch', 'Abe', 'Leon', 'Cyrus', 'Wade', 'Ike', 'Boyd', 'Desmond'];
+  var FIRST_F = ['Donna', 'Rita', 'Joan', 'Vera', 'Linda', 'Marisol', 'Carla', 'Ruth', 'Angela', 'Dee', 'Imelda', 'Theresa', 'Nadine', 'Gloria', 'Pam', 'Yvonne', 'Lorraine'];
+  var LAST = ['Kowalczyk', 'Brannigan', 'Delacroix', 'Mancuso', 'Pruett', 'Okonkwo', 'Szymanski', 'Halvorsen', 'Fontaine', 'Barrera', 'Dunphy', 'Kessler', 'Marchetti', 'Tolliver', 'Oduya', 'Grabowski', 'Lindgren', 'Castellanos', 'Raskin', 'Whitcomb', 'Boudreaux', 'Novacek', 'Gallo', 'Ferreira', 'Huxley', 'Albright', 'Mbeki', 'Ostrowski', 'Quintero', 'Vukovich', 'Yablonski', 'McGarrity', 'Sorensen', 'Petrosyan'];
+  var SKINS = [[24, 34, 72], [26, 38, 64], [22, 40, 56], [20, 36, 46], [18, 32, 36], [25, 30, 68], [28, 42, 60], [22, 30, 30], [26, 26, 74]];
+  /* the roles: what they're for in the room. "want" is what a real detective in that seat is after */
+  var ROLES = {
+    bad: { label: 'bad cop', desc: 'the one who leans on people: loud, physical, impatient, threatening, quick to slam the table and get in the suspect\'s face', want: 'a confession, tonight, scared out of him if it has to be', swear: [2, 3], temper: [7, 10], moods: ['annoyed', 'angry'], acts: ['slam', 'lean', 'pace', 'point', 'stare'] },
+    good: { label: 'good cop', desc: 'soft voice, offers coffee, acts like the suspect\'s only friend in the building, says they want to help, never raises their voice (until it suddenly matters)', want: 'for him to trust them enough to tell what happened, in his own words, on tape', swear: [0, 1], temper: [1, 4], moods: ['sympathetic', 'calm'], acts: ['give_coffee', 'coffee', 'file', 'stare'] },
+    burned: { label: 'burned-out', desc: 'twenty years too many: tired, dry, darkly funny, has seen worse than this one, nothing surprises them, wants to go home', want: 'to close this the easy way and go home: a confession, a name, anything they can type up', swear: [1, 2], temper: [3, 6], moods: ['tired', 'bored'], acts: ['coffee', 'file', 'stare', 'pace'] },
+    book: { label: 'by-the-book', desc: 'procedure and precise wording: reads him his rights, makes sure the tape is running, cold, methodical, never bluffs on the record', want: 'an airtight case that holds up in court: facts, times, a statement that matches the evidence', swear: [0, 0], temper: [2, 5], moods: ['calm', 'annoyed'], acts: ['file', 'stare', 'point'] },
+    dirty: { label: 'dirty', desc: 'on the take: more interested in what is in it for them than in justice; offers "arrangements" off the record; dangerous when the recorder is off', want: 'something they can use: money, a name they can sell, a favour, or a quick confession that keeps people away from the things they are into', swear: [1, 3], temper: [4, 8], moods: ['smug', 'calm'], acts: ['recorder_off', 'lean', 'stare', 'coffee'] },
+    truecrime: { label: 'true-crime obsessive', desc: 'runs a true-crime podcast nobody listens to; fascinated by the suspect, wants every detail, the method, the why; a little too excited, keeps saying this would make a great episode', want: 'the whole story, every detail, the why of it; and a confession, ideally a quotable one', swear: [0, 2], temper: [2, 6], moods: ['amused', 'calm'], acts: ['file', 'lean', 'point', 'pace'] }
+  };
+  D.ROLES = ROLES;
+  var ORIGIN = ['came up through narcotics', 'spent nine years in vice', 'transferred in from Port Kelvin PD after a car chase that ended in the river', 'was military police before this', 'is a third-generation cop (his father worked this same room)', 'taught high school chemistry before the academy', 'was a public defender before he switched sides', 'worked the Palace Club robbery and never closed it', 'did two years undercover at the Fridge Palace and still dreams about the slot machines', 'started in traffic and talks about it like it was a war', 'got here from the bomb squad and does not explain why', 'was a paramedic first, so the bodies do not bother him', 'came over from Internal Affairs and nobody has forgiven him'];
+  var HOME = ['divorced twice', 'has a teenage daughter who stopped calling', 'quit smoking three days ago and is not handling it', 'is training for a half marathon and brings it up constantly', 'lives with his mother', 'just had a baby and has not slept in a month', 'owes money to people at the Palace Club', 'has a bad knee from a foot chase in 2009', 'collects vinyl and has opinions', 'is up for promotion and needs this one', 'is nineteen days from retirement and counting', 'is in couples therapy and uses the techniques on suspects', 'keeps a goldfish on his desk named Miranda', 'lost forty dollars to Three Cup Nicky last week and is still angry about it'];
+  var CAREER = ['closed the Marlow Street strangler case', 'has the best confession rate in the precinct', 'was on desk duty last year for "an incident"', 'got shot once in 2011 and brings it up', 'testified in a corruption trial and nobody trusts him since', 'has a wall of commendations and no friends', 'lost a big case on a technicality and hates lawyers', 'got a confession out of a mime once (it took eleven hours)', 'once arrested Ren and let him go, and regrets it', 'is the only one in the building who has never lost money to Three Cup Nicky'];
+  var VOICE = ['clipped and flat, short sentences', 'folksy, full of sayings from his grandmother', 'fast and sarcastic, talks over people', 'quiet and slow, every word a threat', 'formal and precise, almost polite', 'loud and theatrical, plays to the mirror', 'warm and fatherly, calls you "son" or "kid"', 'dry deadpan, never laughs at his own jokes', 'nervous energy, jumps between topics', 'gravelly, two packs a day for thirty years'];
+  var TACTICS = ['minimization (it was an accident, anybody would have)', 'maximization (you are looking at life, the death penalty)', 'the false evidence ploy (we have your prints, a witness, video)', 'the friendly coffee and the soft voice', 'long silences until you fill them', 'pressure about your family', 'bluffing about a witness', 'telling you the other guy already talked', 'appeals to your conscience', 'intimidation, getting in your face', 'flattery (you are smarter than the others)', 'theme development (give you a story to agree to)', '"help me help you"', 'catching you in small lies and building on them', 'fake sympathy for whatever you were going through', 'acting bored, like the case is already closed'];
+  var TELLS = [
+    { t: 'taps his pen on the folder when he is bluffing', vis: 'pen' },
+    { t: 'cleans his glasses when he is about to lie', vis: 'glasses' },
+    { t: 'cracks his knuckles right before he loses his temper', vis: 'knuckles' },
+    { t: 'says "look" before every bluff', vis: null },
+    { t: 'rubs his wedding ring when he is unsure of himself', vis: 'ring' },
+    { t: 'hums a little when he thinks he has got you', vis: 'hum' },
+    { t: 'chews an unlit cigarette when he is nervous', vis: 'cig' },
+    { t: 'checks his watch when he is bored or bluffing about time', vis: 'watch' },
+    { t: 'touches his badge when he lies', vis: 'badge' }
+  ];
+  var TEMPER = ['ice cold', 'patient', 'patient', 'even', 'even', 'short', 'short', 'hot', 'volcanic', 'volcanic', 'volcanic'];
+  var SWEAR = ['never swears', 'rarely swears (a "hell" or "damn" at most)', 'swears often', 'swears constantly, creatively'];
+
+  /* ---------------- what they look like */
+  var HAIRC = ['#1c140e', '#2a1d14', '#3b2a1c', '#59412b', '#7a5a3a', '#8e8a84', '#c7c3bb', '#a0522d', '#14100c'];
+  var SHIRT = ['#dcdad2', '#d3d6d8', '#a9bccd', '#9fa7a0', '#cdbf9e', '#e2ddd0', '#b8b1a3'];
+  var JACKET = ['#3a3f45', '#4b3e33', '#2b3340', '#5e584b', '#3b3b38', '#53473c', '#2f3a33'];
+  var PANTS = ['#2a2c30', '#3a3530', '#24262b', '#3d3b36', '#2e302c'];
+  var TIE = ['#6b1d1d', '#1f3359', '#2e4a2e', '#5a4a1a', '#3c1f4a', '#7a3a1a', '#2a2a2a', '#8a6a1a'];
+  function lookFor(role, female, age) {
+    var w = { hair: { col: pick(HAIRC), gray: clamp((age - 38) / 22, 0, 1) * rnd(0.5, 1), style: null }, facial: null, glasses: null };
+    w.hair.style = female ? pick(['bun', 'pony', 'long', 'crop', 'bun']) : pick(['buzz', 'slick', 'crop', 'comb', 'bald', 'curly', 'flat', 'crop']);
+    if (!female && age > 50 && chance(0.3)) w.hair.style = pick(['bald', 'comb']);
+    if (!female) w.facial = chance(role === 'bad' ? 0.6 : 0.4) ? pick(['stache', 'stache', 'walrus', 'goatee', 'stubble', 'beard', 'stubble']) : null;
+    if (role === 'burned' && !female) w.facial = w.facial || 'stubble';
+    w.glasses = chance(role === 'book' || role === 'truecrime' ? 0.6 : age > 48 ? 0.35 : 0.15) ? pick(['wire', 'thick']) : null;
+    w.shirt = pick(SHIRT); w.pants = pick(PANTS);
+    var jacket = role === 'bad' ? chance(0.25) : role === 'book' ? true : role === 'dirty' ? chance(0.8) : role === 'truecrime' ? chance(0.3) : chance(0.6);
+    w.jacket = jacket ? pick(JACKET) : null;
+    w.rolled = !jacket && chance(role === 'bad' ? 0.85 : 0.5);
+    w.holster = !jacket;
+    w.tie = role === 'truecrime' && chance(0.5) ? null : { col: pick(TIE), pat: pick(['plain', 'plain', 'stripe', 'dots']), loose: role === 'book' ? 0 : role === 'burned' || role === 'bad' ? rnd(0.5, 1) : rnd(0, 0.6) };
+    if (role === 'dirty') { w.tie = { col: pick(['#8a6a1a', '#7a1a4a', '#1a6a6a']), pat: 'dots', loose: 0.2 }; w.pinky = true; w.watch = 'gold'; }
+    if (role === 'truecrime') { w.vest = chance(0.6) ? pick(['#6a5a3a', '#4a5a6a', '#6a3a3a']) : null; w.lanyard = chance(0.5); }
+    w.suspenders = !jacket && chance(0.2);
+    w.watch = w.watch || pick(['steel', 'steel', 'black', 'gold']);
+    w.ring = chance(0.5);
+    w.badge = jacket ? 'belt' : chance(0.4) ? 'neck' : 'belt';
+    w.tattoo = role === 'bad' && w.rolled && chance(0.4) ? pick(['anchor', 'MOM', 'dagger']) : null;
+    return w;
+  }
+
+  /* ---------------- the stored ones, who might come back */
+  var SKEY = 'ffs_torture_detectives';
+  D.load = function () { try { var o = JSON.parse(localStorage.getItem(SKEY) || 'null'); if (o && o.list) return o; } catch (e) {} return { v: 1, list: [] }; };
+  D.save = function (o) { try { while (o.list.length > 14) o.list.shift(); localStorage.setItem(SKEY, JSON.stringify(o)); } catch (e) {} };
+
+  /* make a detective: a profile (everything the scene is told) and a look */
+  D.make = function (role, o) {
+    o = o || {};
+    var female = o.female != null ? o.female : chance(0.3), years = o.years || Math.round(rnd(4, 31)), age = o.age || Math.min(64, 22 + years + Math.round(rnd(0, 9)));
+    var last; var taken = (o.avoid || []).map(function (p) { return p.last; }); var i = 0;
+    do { last = pick(LAST); } while (taken.indexOf(last) >= 0 && i++ < 30);
+    var R0 = ROLES[role];
+    var p = {
+      id: 'D' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36),
+      first: pick(female ? FIRST_F : FIRST_M), last: last, female: female, age: age, years: years,
+      rank: years > 20 && chance(0.4) ? 'Detective Sergeant' : 'Detective',
+      role: role, temper: Math.round(rnd(R0.temper[0], R0.temper[1])),
+      swear: Math.round(rnd(R0.swear[0], R0.swear[1])),
+      voice: pick(VOICE), tactics: pickN(TACTICS, 3), tell: pick(TELLS),
+      backstory: [ORIGIN, HOME, CAREER].map(function (list) { var used = [].concat.apply([], (o.avoid || []).map(function (q) { return q.backstory || []; })); var free = list.filter(function (x) { return used.indexOf(x) < 0; }); return pick(free.length ? free : list); }),
+      look: null, skin: pick(SKINS).slice(), pitch: female ? rnd(168, 205) : rnd(90, 132), met: []
+    };
+    if (role === 'bad') p.voice = pick(['loud and theatrical, plays to the mirror', 'quiet and slow, every word a threat', 'clipped and flat, short sentences', 'gravelly, two packs a day for thirty years']);
+    if (role === 'good') p.voice = pick(['warm and fatherly, calls you "son" or "kid"', 'folksy, full of sayings from his grandmother', 'formal and precise, almost polite']);
+    if (role === 'burned') p.voice = pick(['dry deadpan, never laughs at his own jokes', 'gravelly, two packs a day for thirty years', 'clipped and flat, short sentences']);
+    if (female) { p.voice = p.voice.replace(/\bhis\b/g, 'her').replace(/"son" or "kid"/, '"honey" or "kid"'); p.backstory = p.backstory.map(function (s) { return s.replace(/\bhis\b/g, 'her').replace(/\bhe\b/g, 'she').replace(/\bhim\b/g, 'her'); }); p.tell = { t: p.tell.t.replace(/\bhis\b/g, 'her').replace(/\bhe\b/g, 'she'), vis: p.tell.vis }; }
+    p.look = lookFor(role, female, age);
+    if (p.tell.vis === 'glasses' && !p.look.glasses) p.look.glasses = 'wire';
+    if (p.tell.vis === 'ring') p.look.ring = true;
+    if (p.tell.vis === 'cig') p.look.cig = true;
+    return p;
+  };
+  D.pronoun = function (p) { return p.female ? { he: 'she', him: 'her', his: 'her' } : { he: 'he', him: 'him', his: 'his' }; };
+  D.name = function (p) { return (p.rank === 'Detective Sergeant' ? 'Det. Sgt. ' : 'Det. ') + p.last; };
+  D.tag = function (p) { return (p.rank === 'Detective Sergeant' ? 'DET. SGT. ' : 'DET. ') + p.last.toUpperCase(); };
+
+  /* the lineup: one alone (45%), a pair (35%: usually good and bad), or one and then a second when it's called for (20%).
+     a detective you've met before comes back sometimes */
+  D.lineup = function (caseInfo) {
+    var r = Math.random(), kind = r < 0.45 ? 'solo' : r < 0.8 ? 'pair' : 'tag';
+    var roles = Object.keys(ROLES);
+    var heavy = caseInfo && caseInfo.severity > 60;
+    var a, b;
+    if (kind === 'pair') { if (chance(0.6)) { a = 'bad'; b = 'good'; } else { a = pick(roles); b = pick(roles.filter(function (x) { return x !== a; })); } }
+    else { a = heavy && chance(0.35) ? 'bad' : pick(roles); b = kind === 'tag' ? pick(roles.filter(function (x) { return x !== a; })) : null; }
+    var store = D.load(), back = store.list.filter(function (p) { return p.met && p.met.length && !p.retired; });
+    var out = [], used = [];
+    [a, b].forEach(function (role, i) {
+      if (!role) return;
+      var p = null;
+      var ret = back.filter(function (q) { return used.indexOf(q.id) < 0; });
+      if (ret.length && chance(i === 0 ? 0.32 : 0.22)) { p = pick(ret); p.returning = true; }
+      else p = D.make(role, { avoid: out });
+      used.push(p.id); out.push(p);
+    });
+    return { kind: kind, dets: out };
+  };
+
+  /* ---------------- in the room: a body, dressed */
+  var MOODS = {
+    calm: { hard: 0.15, lid: 0.06, smile: 0, smirk: 0, lift: 0, flush: 0 },
+    amused: { hard: -0.1, lid: 0.12, smile: 0.7, smirk: 0.2, lift: 0, flush: 0 },
+    smug: { hard: 0.25, lid: 0.18, smile: 0.25, smirk: 0.9, lift: 1, flush: 0 },
+    annoyed: { hard: 0.55, lid: 0.12, smile: -0.35, smirk: 0, lift: 0, flush: 0.1 },
+    angry: { hard: 0.9, lid: 0.06, smile: -0.65, smirk: 0, lift: 0, flush: 0.4 },
+    furious: { hard: 1, lid: -0.05, smile: -0.9, smirk: 0, lift: 0, flush: 0.9 },
+    disgusted: { hard: 0.6, lid: 0.2, smile: -0.75, smirk: -0.3, lift: -0.9, flush: 0 },
+    tired: { hard: -0.05, lid: 0.34, smile: -0.15, smirk: 0, lift: 0, flush: 0 },
+    sympathetic: { hard: -0.45, lid: 0.08, smile: 0.3, smirk: 0, lift: 0, flush: 0 },
+    nervous: { hard: -0.65, lid: -0.06, smile: -0.25, smirk: 0, lift: 0, flush: 0.05 },
+    bored: { hard: 0, lid: 0.3, smile: -0.1, smirk: 0, lift: 0.4, flush: 0 },
+    shocked: { hard: -0.9, lid: -0.16, smile: 0, smirk: 0, lift: 0, flush: 0 }
+  };
+  D.MOODS = Object.keys(MOODS);
+  var POSTS = { solo: [280], pair: [222, 342] };
+  D.spawn = function (p, key, x, o) {
+    o = o || {};
+    var L = p.look;
+    var cloth = { chest: 'shirt', abdomen: 'shirt', pelvis: 'pants', uarm: 'shirt', larm: L.rolled ? null : 'shirt', hand: null, uleg: 'pants', lleg: 'pants', foot: 'boot' };
+    var look = { style: 'dummy', skin: p.skin.slice(), cloth: cloth, shirt: L.shirt, pants: L.pants, boots: '#17120e', hat: false, noName: true, stripe: false };
+    var g = G.spawn({ x: x, name: D.name(p), look: look, force: true, dusty: false });
+    if (!g) return null;
+    G.wake(g);
+    for (var i = 0; i < g.list.length; i++) { var f = g.list[i].body.collisionFilter; f.mask = f.mask & ~G.CAT.GUY; }
+    g.pitch = p.female ? rnd(1.18, 1.3) : rnd(0.86, 1.04);
+    var d = {
+      key: key, p: p, g: g, post: x, home: x, state: o.enter ? 'entering' : 'here', mood: ROLES[p.role] ? ROLES[p.role].moods[0] : 'calm',
+      pose: 'rest', poseT: 0, poseW: 0, act: null, actT: 0, held: null, talkUntil: 0, said: 0, enterT: 0, leaveT: 0,
+      over: 0, lookAt: 'you', idle: null, idleT: rnd(1, 3), face: Object.assign({}, MOODS.calm), slamAt: 0, flail: 0
+    };
+    g.det = d; d.arms = armsPose;
+    g.face = d.face; g.lookAt = 'you';
+    if (o.enter) { g.alpha = 0; d.enterT = 0; g.xf = doorXf(d); }
+    D.list.push(d); D.byKey[key] = d;
+    return d;
+  };
+  D.posts = POSTS;
+  D.here = function () { return D.list.filter(function (d) { return d.g && !d.g.cleared && d.g.alive && (d.state === 'here' || d.state === 'entering'); }); };
+  D.alive = function () { return D.list.filter(function (d) { return d.g && !d.g.cleared && d.g.alive; }); };
+  D.get = function (key) { var d = D.byKey[key]; return d && d.g && !d.g.cleared ? d : null; };
+  D.clear = function () { for (var i = 0; i < D.list.length; i++) { var g = D.list[i].g; if (g && !g.cleared) BODY.destroy(g); } D.list.length = 0; D.byKey = {}; };
+
+  /* through the door: drawn a step further back while they're in the doorway, coming out of the hall's light */
+  function doorXf(d) {
+    return function (ctx) {
+      var k = d.state === 'entering' ? 1 - clamp(d.enterT / 0.9, 0, 1) : d.state === 'leaving' ? clamp(d.leaveT / 0.9, 0, 1) : 0;
+      if (k <= 0) return;
+      var fx = room.door.cx, fy = H;
+      ctx.translate(fx, fy - 16 * k); ctx.scale(1 - 0.08 * k, 1 - 0.08 * k); ctx.translate(-fx, -fy);
+    };
+  }
+  D.leave = function (d) { if (!d || d.state !== 'here') return; d.state = 'walkout'; d.post = room.door.cx; d.lookAt = { x: room.door.cx, y: 140 }; };
+  D.enter = function (p, key) {
+    var d = D.spawn(p, key, room.door.cx, { enter: true });
+    if (!d) return null;
+    room.openDoor(1.6);
+    var others = D.here().filter(function (q) { return q !== d; });
+    d.post = others.length ? (others[0].post > 280 ? POSTS.pair[0] : POSTS.pair[1]) : POSTS.solo[0];
+    if (others.length) { var o = others[0]; o.post = d.post === POSTS.pair[0] ? POSTS.pair[1] : POSTS.pair[0]; }
+    return d;
+  };
+
+  /* ---------------- the hands: where they go, pose by pose. targets in the room; the brain's own reach does the rest */
+  function shoulder(g, L2) { var sh = g.jointById['shoulder' + L2]; return sh ? BODY.pivot(sh) : g.parts.chest.body.position; }
+  function poseTargets(d) {
+    var g = d.g, ch = g.parts.chest, hd = g.parts.head, pv = g.parts.pelvis; if (!ch.attached || ch.gone) return null;
+    var c = ch.body.position, hp = hd.attached && !hd.gone ? hd.body.position : { x: c.x, y: c.y - 30 }, pp = pv.body.position;
+    var x = c.x, t = G.t, k = 0, o = {};
+    var tab = function (du, v) { var q = T.uv(x + du, T.yF); return T.pt(clamp(q.u, -0.95, 0.95), v); };
+    switch (d.pose) {
+      case 'cross': o.L = { x: x + 9 * S, y: c.y + 5 * S, bend: true }; o.R = { x: x - 9 * S, y: c.y + 7 * S, bend: true }; break;
+      case 'hips': o.L = { x: pp.x + 12 * S, y: pp.y - 3 * S, bend: true }; o.R = { x: pp.x - 12 * S, y: pp.y - 3 * S, bend: true }; break;
+      case 'table': var a = tab(-13 * S, 0.035), b = tab(13 * S, 0.035); o.R = { x: a.x, y: a.y - 1, bend: true, on: true }; o.L = { x: b.x, y: b.y - 1, bend: true, on: true }; break;
+      case 'lean': a = tab(-17 * S, 0.11); b = tab(17 * S, 0.11); o.R = { x: a.x, y: a.y - 1, bend: true, on: true }; o.L = { x: b.x, y: b.y - 1, bend: true, on: true }; break;
+      case 'slam':
+        /* up, and down on the steel */
+        k = d.poseT; var up = k < 0.45, dn = tab(0, 0.09);
+        if (up) { o.R = { x: x - 7 * S, y: hp.y - 9 * S, bend: true, hard: true }; o.L = { x: x + 7 * S, y: hp.y - 8 * S, bend: true, hard: true }; }
+        else { o.R = { x: dn.x - 7 * S, y: dn.y, bend: true, on: true, hard: true }; o.L = { x: dn.x + 7 * S, y: dn.y, bend: true, on: true, hard: true }; }
+        break;
+      case 'point': o.R = { x: x - 2 * S, y: c.y + 6 * S, bend: false, point: true }; o.L = { x: pp.x + 12 * S, y: pp.y - 3 * S, bend: true }; break;
+      case 'file': o.L = { x: x + 7 * S, y: c.y + 10 * S, bend: true }; o.R = { x: x - 7 * S, y: c.y + 10 * S, bend: true }; break;
+      case 'mug': var sip = d.sip > 0 ? Math.sin(Math.min(1, d.sip) * Math.PI) : 0; o.R = { x: x - 6 * S + sip * 3 * S, y: c.y + 12 * S - sip * (c.y + 12 * S - hp.y - 4 * S), bend: true }; o.L = d.held2 ? { x: x + 9 * S, y: c.y + 5 * S, bend: true } : null; break;
+      case 'watch': o.L = { x: x + 1 * S, y: c.y + 4 * S, bend: true }; o.R = null; break;
+      case 'temples': o.L = { x: hp.x + 7 * S, y: hp.y + 1 * S, bend: true }; o.R = { x: hp.x - 7 * S, y: hp.y + 1 * S, bend: true }; break;
+      case 'knuckles': o.L = { x: x + 2 * S, y: c.y + 9 * S, bend: true }; o.R = { x: x - 2 * S, y: c.y + 9 * S, bend: true }; break;
+      case 'reach': var rt = d.reach || tab(0, 0.06); o.R = { x: rt.x, y: rt.y, bend: true, on: true }; o.L = { x: pp.x + 12 * S, y: pp.y - 3 * S, bend: true }; break;
+      case 'knock': var kk = Math.max(0, Math.sin(G.t * 16)) * 3 * S; o.R = { x: room.mirror.x1 - 18, y: c.y - 8 * S - kk, bend: true }; break;
+      case 'pen': var pt = tab(-6 * S, 0.03); o.R = { x: pt.x, y: pt.y - 2 - Math.max(0, Math.sin(G.t * 11)) * 2.5, bend: true, on: true }; o.L = { x: pp.x + 12 * S, y: pp.y - 3 * S, bend: true }; break;
+      case 'glasses': o.R = { x: hp.x - 4 * S, y: hp.y + 2 * S + Math.sin(G.t * 9) * 1, bend: true }; o.L = { x: hp.x + 4 * S, y: hp.y + 2 * S, bend: true }; break;
+      case 'ring': o.L = { x: x + 3 * S, y: c.y + 12 * S, bend: true }; o.R = { x: x - 1 * S + Math.sin(G.t * 7) * 1.2, y: c.y + 12 * S, bend: true }; break;
+      case 'badge': o.R = { x: pp.x + 7 * S, y: pp.y - 6 * S, bend: true }; break;
+      case 'flail': o.L = { x: x + 22 * S, y: hp.y - 10 * S, bend: false }; o.R = { x: x - 22 * S, y: hp.y - 8 * S, bend: false }; break;
+      default: return null;
+    }
+    return o;
+  }
+  /* the brain asks, every step: are his arms yours? */
+  function armsPose(g, h, strength) {
+    var d = g.det; if (!d || !BR.api) return false;
+    if (d.pose === 'rest' && d.poseW <= 0.02) { d.over = Math.max(0, d.over - h * 4); return false; }
+    var tg = poseTargets(d); if (!tg) return false;
+    var api = BR.api, br = g.br, s = br.s, on = 0;
+    var w = clamp(d.poseW, 0, 1);
+    ['L', 'R'].forEach(function (L2) {
+      var q = tg[L2]; if (!q) return;
+      var cap = L2 === 'L' ? s.cap.armL : s.cap.armR;
+      var r = api.reach(g, 'uarm' + L2, 'larm' + L2, q.x, q.y, q.bend !== false);
+      if (!r) return;
+      var k = clamp((q.hard ? 1.5 : 1.05) * strength * Math.max(0.3, cap), 0, 1.6);
+      api.blendTo(br, r.j1.id, r.r1, k * w, q.hard ? 1 : 0.6); api.blendTo(br, r.j2.id, r.r2, k * w, q.hard ? 1 : 0.6);
+      api.blendTo(br, 'wrist' + L2, 0, 0.5 * strength, 0.5);
+      if (q.on) on++;
+    });
+    d.over += ((on ? 1 : 0) - d.over) * Math.min(1, h * 10);
+    return true;
+  }
+  D.setPose = function (d, pose) { if (d.pose !== pose) { d.pose = pose; d.poseT = 0; } };
+
+  /* ---------------- the moods, on their faces */
+  D.mood = function (d, m) { if (MOODS[m]) d.mood = m; };
+  function faceTick(d, h) {
+    var tg = MOODS[d.mood] || MOODS.calm, f = d.face, k = Math.min(1, h * 3);
+    for (var key in tg) f[key] = (f[key] || 0) + (tg[key] - (f[key] || 0)) * k;
+    /* anger brings the blood up; a slam brings it up all at once */
+    if (G.t - d.slamAt < 1.6) f.flush = Math.max(f.flush, 0.7);
+  }
+
+  /* ---------------- talking: the syllables out loud (the words on screen are the UI's), the mouth going with them */
+  D.say = function (d, text, o) {
+    o = o || {};
+    var g = d.g; if (!g || g.cleared || !g.alive) return 0;
+    var hd = g.parts.head; if (hd.gone || !hd.attached) return 0;
+    var Y = TR.syn, loud = o.shout || d.mood === 'furious' || d.mood === 'angry' && /!/.test(text);
+    var live = Y && Y.ok() && Y.ctx().state === 'running';
+    var dur = live ? Y.babble(Y.room(hd.body.position.x), text, { pitch: d.p.pitch, shout: !!loud, gain: (loud ? 0.36 : 0.26) * (o.gain || 1) * (TR.vol ? TR.vol.voice / 0.85 : 1) }) : 0;
+    if (!dur) dur = Math.max(0.8, text.length * 0.055);
+    g.talkEnd = G.t + dur; d.talkUntil = G.t + dur;
+    return dur;
+  };
+
+  /* ---------------- what they do (the scene says it, or they do it while they think) */
+  var AT_TABLE = { slam: 1, lean: 1, table: 1, photo: 1, give_coffee: 1, recorder_off: 1, recorder_on: 1, pen: 1 };
+  D.span = function (d) { var n = D.here().length; return n > 1 ? (d.home < 280 ? [196, 266] : [294, 364]) : [196, 364]; };
+  D.act = function (d, what, o) {
+    o = o || {};
+    if (!d || !d.g || d.g.cleared || !d.g.alive) return 0;
+    /* something done at the table, from away from it: he walks over first */
+    if (AT_TABLE[what] && !o.now) {
+      var sp = D.span(d), cx = BODY.com(d.g).x, to = clamp(d.post, sp[0], sp[1]);
+      if (Math.abs(cx - to) > 16) { d.post = to; d.queue = what; d.queueT = G.t; d.lookAt = 'you'; return Math.min(3, Math.abs(cx - to) / 62) + 0.5; }
+    }
+    d.queue = null;
+    d.act = what; d.actT = 0; d.idle = null;
+    var P = T.props, s;
+    switch (what) {
+      case 'slam': D.setPose(d, 'slam'); d.poseW = 1; d.slammed = false; d.slamUp = false; d.lookAt = 'you'; return 0.55;
+      case 'lean': D.setPose(d, 'lean'); d.lookAt = 'you'; return 0.3;
+      case 'pace': var span = D.span(d); span = [span[0] - 30, span[1] + 30]; var np = d.post + (chance(0.5) ? 1 : -1) * rnd(40, 90); if (np < span[0] || np > span[1]) np = d.post - (np - d.post); d.post = clamp(np, span[0], span[1]); D.setPose(d, chance(0.5) ? 'hips' : 'rest'); d.paceBack = G.t + rnd(3, 5); return 0;
+      case 'stare': D.setPose(d, 'cross'); d.lookAt = 'you'; return 0.6;
+      case 'coffee': if (!P.mug.held && (!P.mug.by || P.mug.by === d)) { P.mug.held = d; P.mug.by = d; d.held = 'mug'; } D.setPose(d, 'mug'); d.sip = 0; d.sipDue = G.t + 0.5; return 0.2;
+      case 'give_coffee': D.setPose(d, 'reach'); d.reach = T.pt(clamp(T.uv(d.g.parts.chest.body.position.x, T.yF).u, -0.6, 0.6), 0.08); d.giveDue = G.t + 0.6; return 0.3;
+      case 'recorder_off': case 'recorder_on': D.setPose(d, 'reach'); s = T.at('rec'); d.reach = { x: s.x + 2, y: s.y - 5 }; d.recDue = G.t + 0.9; d.recTo = what === 'recorder_on'; return 0.6;
+      case 'knock': d.post = room.mirror.x1 - 24; D.setPose(d, 'rest'); d.knockDue = true; d.lookAt = { x: room.mirror.x1 - 30, y: 110 }; return 0;
+      case 'file': if (!P.file.held) { P.file.held = d; d.held = 'file'; } D.setPose(d, 'file'); d.lookAt = { x: d.g.parts.chest.body.position.x, y: d.g.parts.chest.body.position.y + 40 }; if (TR.syn) page(d); return 0.3;
+      case 'point': D.setPose(d, 'point'); d.lookAt = 'you'; return 0.2;
+      case 'photo': D.setPose(d, 'reach'); d.reach = T.pt(clamp(T.uv(d.g.parts.chest.body.position.x, T.yF).u, -0.7, 0.7), 0.07); return 0.35;
+      case 'tell': return tell(d);
+      case 'sit_back': d.post = d.home; D.setPose(d, chance(0.5) ? 'cross' : 'hips'); return 0;
+      case 'table': D.setPose(d, 'table'); return 0.2;
+      default: D.setPose(d, 'rest'); return 0;
+    }
+  };
+  /* the tell, if it's one you can see */
+  function tell(d) {
+    var v = d.p.tell && d.p.tell.vis;
+    if (v === 'pen') { D.setPose(d, 'pen'); d.held = 'pen'; }
+    else if (v === 'glasses') { D.setPose(d, 'glasses'); }
+    else if (v === 'knuckles') { D.setPose(d, 'knuckles'); crack(d); }
+    else if (v === 'ring') D.setPose(d, 'ring');
+    else if (v === 'watch') D.setPose(d, 'watch');
+    else if (v === 'badge') D.setPose(d, 'badge');
+    else if (v === 'cig') d.cigT = G.t + 4;
+    else if (v === 'hum') hum(d);
+    d.tellT = G.t;
+    return 0.2;
+  }
+  function crack(d) { var Y = TR.syn, ac = Y && Y.ctx(); if (!ac) return; var o = Y.room(d.g.parts.chest.body.position.x), t = ac.currentTime + 0.25; for (var i = 0; i < 5; i++) Y.noise(o, t + i * rnd(0.07, 0.16), 0.012, 'highpass', 2600, 2600, 0.8, 0.16); }
+  function page(d) { var Y = TR.syn, ac = Y.ctx(); if (!ac) return; var o = Y.room(d.g.parts.chest.body.position.x); Y.noise(o, ac.currentTime + 0.35, 0.18, 'bandpass', 3200, 1800, 0.8, 0.05, 0.03); }
+  function hum(d) { var Y = TR.syn, ac = Y && Y.ctx(); if (!ac) return; var o = Y.room(d.g.parts.chest.body.position.x), t = ac.currentTime + 0.05, f = d.p.pitch * 1.3, notes = [0, 3, 5, 3, 7, 5]; for (var i = 0; i < notes.length; i++) Y.tone(o, t + i * 0.26, 0.24, 'triangle', f * Math.pow(2, notes[i] / 12), f * Math.pow(2, notes[i] / 12), 0.035, 0.03); }
+  /* waiting for the next line: something a person does while he thinks (the scene's time, filled) */
+  D.think = function (d) {
+    if (!d || !d.g || d.g.cleared || !d.g.alive || d.state !== 'here') return;
+    var r = d.p.role, opts = ['stare', 'file', 'coffee', 'watch', 'mirror', 'partner'];
+    if (r === 'bad') opts = ['stare', 'knuckles', 'pace', 'table', 'stare'];
+    if (r === 'good') opts = ['coffee', 'file', 'stare', 'partner'];
+    if (r === 'burned') opts = ['coffee', 'temples', 'watch', 'file', 'stare'];
+    if (r === 'book') opts = ['file', 'file', 'watch', 'stare'];
+    if (r === 'dirty') opts = ['stare', 'mirror', 'coffee', 'watch'];
+    if (r === 'truecrime') opts = ['file', 'file', 'stare', 'partner'];
+    var pickd = pick(opts);
+    if (pickd === 'partner' && D.here().length < 2) pickd = 'stare';
+    d.idle = pickd; d.idleT = 0;
+    switch (pickd) {
+      case 'file': D.act(d, 'file'); break;
+      case 'coffee': D.act(d, 'coffee'); break;
+      case 'watch': D.setPose(d, 'watch'); d.lookAt = { x: d.g.parts.chest.body.position.x + 6, y: d.g.parts.chest.body.position.y + 30 }; break;
+      case 'temples': D.setPose(d, 'temples'); d.lookAt = 'you'; break;
+      case 'knuckles': D.setPose(d, 'knuckles'); crack(d); break;
+      case 'pace': D.act(d, 'pace'); break;
+      case 'table': D.setPose(d, 'table'); break;
+      case 'mirror': D.setPose(d, 'cross'); d.lookAt = { x: room.mirror.x0 + 80, y: 110 }; break;
+      case 'partner': var o2 = D.here().filter(function (q) { return q !== d; })[0]; if (o2) d.lookAt = o2.g.parts.head.body.position; D.setPose(d, 'cross'); break;
+      default: D.setPose(d, 'cross'); d.lookAt = 'you';
+    }
+    d.idle = pickd;
+  };
+  /* back to listening: things put down, eyes on you */
+  D.settle = function (d) {
+    if (!d || !d.g || d.g.cleared) return;
+    var P = T.props;
+    if (d.held === 'file') { P.file.held = null; d.held = null; }
+    if (d.held === 'pen') d.held = null;
+    if (d.held === 'mug' && !(d.sip > 0 && d.sip < 1)) { P.mug.held = null; d.held = null; }
+    d.lookAt = 'you'; d.idle = null;
+    if (d.pose !== 'lean' && d.pose !== 'table') D.setPose(d, pick(['cross', 'rest', 'table', 'hips']));
+  };
+
+  /* ---------------- every frame, each of them */
+  D.tick = function (dt) {
+    for (var i = D.list.length - 1; i >= 0; i--) {
+      var d = D.list[i], g = d.g;
+      if (!g || g.cleared) { D.list.splice(i, 1); continue; }
+      try { one(d, dt); } catch (e) { G.err('det', e); }
+    }
+  };
+  function one(d, dt) {
+    var g = d.g, br = g.br; if (!br || !br.s) return;
+    faceTick(d, dt);
+    g.lookAt = d.lookAt;
+    if (!g.alive) { d.state = d.state === 'gone' ? 'gone' : 'dead'; d.pose = 'rest'; d.poseW = 0; d.over = d.slumped ? 1 : 0; g.face = null; return; }
+    d.poseT += dt;
+    d.poseW += ((d.pose === 'rest' ? 0 : 1) - d.poseW) * Math.min(1, dt * (d.pose === 'slam' ? 12 : 4));
+    /* the door: in, out */
+    if (d.state === 'entering') { d.enterT += dt; g.alpha = clamp(d.enterT / 0.6, 0, 1); if (d.enterT >= 0.9) { d.state = 'here'; g.alpha = 1; } }
+    if (d.state === 'walkout') {
+      var ex = BODY.com(g).x - room.door.cx;
+      if (Math.abs(ex) < 10 * S) { d.state = 'leaving'; d.leaveT = 0; room.openDoor(1.4); g.xf = doorXf(d); }
+    }
+    if (d.state === 'leaving') { d.leaveT += dt; g.alpha = clamp(1 - (d.leaveT - 0.3) / 0.6, 0, 1); if (d.leaveT >= 0.95) { d.state = 'gone'; BODY.destroy(g); delete D.byKey[d.key]; return; } }
+    /* walking to his spot */
+    var com = br.s.com, standing = br.mode === 'stand' && (!g.dm || g.dm.cons > 0.45);
+    br.walkTo = null;
+    if (standing) drive(g, com.x - d.post, com.vx, dt);
+    if (d.queue && (Math.abs(com.x - d.post) < 12 || G.t - d.queueT > 4)) { var qa = d.queue; d.queue = null; D.act(d, qa, { now: true }); }
+    if (d.paceBack && G.t > d.paceBack) { d.paceBack = 0; d.post = d.home; }
+    /* the slam: when the fists come down, the table takes it */
+    if (d.pose === 'slam') {
+      /* both fists up over his head, fast, then driven down onto the steel */
+      if (!d.slamUp) { d.slamUp = true; ['L', 'R'].forEach(function (L2) { var p = g.parts['larm' + L2], hnd = g.parts['hand' + L2]; [p, hnd].forEach(function (q) { if (q && q.attached && !q.gone) B.setVelocity(q.body, { x: q.body.velocity.x, y: -9 }); }); }); }
+      if (!d.slammed && d.poseT > 0.45) {
+        ['L', 'R'].forEach(function (L2) { var p = g.parts['larm' + L2], hnd = g.parts['hand' + L2]; [p, hnd].forEach(function (q) { if (q && q.attached && !q.gone) B.setVelocity(q.body, { x: q.body.velocity.x * 0.5, y: Math.max(q.body.velocity.y, 11) }); }); });
+      }
+      if (!d.slammed && d.poseT > 0.55) { d.slammed = true; d.slamAt = G.t; var hp = g.parts.handR.attached && !g.parts.handR.gone ? g.parts.handR.body.position : com; T.slam(clamp(hp.x, T.cx - T.hwF + 10, T.cx + T.hwF - 10), T.yF + 6, 1.15); if (TR.sfx) slamSound(hp.x); if (TR.cam) TR.cam.kick(5); }
+      if (d.poseT > 1.45) D.setPose(d, 'table');
+    }
+    /* the coffee: a sip, then back on the table */
+    if (d.pose === 'mug' && d.sipDue && G.t > d.sipDue) { d.sip = Math.min(1.4, (d.sip || 0) + dt * 0.9); if (d.sip >= 1.4) { d.sipDue = 0; d.sip = 0; if (G.t - d.actT > 0) { T.props.mug.held = null; d.held = null; D.setPose(d, 'cross'); } } }
+    if (d.giveDue && G.t > d.giveDue) { d.giveDue = 0; var cup = T.props.cup; cup.spilt = false; cup.fresh = 0.01; cup.u = -0.12 + rnd(-0.1, 0.1); cup.v = 0.62; if (TR.syn) { var Y = TR.syn, ac = Y.ctx(); if (ac) Y.noise(Y.room(T.cx), ac.currentTime, 0.3, 'bandpass', 1400, 600, 0.8, 0.08, 0.04); } setTimeout(function () { if (d.pose === 'reach') D.setPose(d, 'cross'); }, 500); }
+    if (d.recDue && G.t > d.recDue) { d.recDue = 0; T.recorder(d.recTo); click(T.at('rec').x); setTimeout(function () { if (d.pose === 'reach') D.setPose(d, 'cross'); }, 400); }
+    if (d.knockDue && Math.abs(com.x - d.post) < 12 * S) { d.knockDue = false; D.setPose(d, 'knock'); d.knockT = G.t; knockGlass(room.mirror.x1 - 20); }
+    if (d.pose === 'knock' && G.t - (d.knockT || 0) > 1.1) { D.setPose(d, 'cross'); d.post = d.home; d.lookAt = 'you'; }
+    if (d.act === 'point' && d.poseT > 1.6) { D.setPose(d, 'cross'); d.act = null; }
+    if (d.pose === 'pen' && d.poseT > 2.4) { D.setPose(d, 'table'); d.held = null; }
+    if ((d.pose === 'glasses' || d.pose === 'ring' || d.pose === 'badge' || d.pose === 'watch' || d.pose === 'temples' || d.pose === 'knuckles') && d.poseT > 2.2) D.setPose(d, 'cross');
+  }
+  function drive(g, e, vx, dt) {
+    var top = Math.abs(e) > 60 ? 1.05 : 0.75;
+    var n = Math.min(4, dt * 60), vt = clamp(-e * 0.03, -top, top), a = clamp((vt - vx) * 0.2, -0.06, 0.06) * n;
+    if (Math.abs(e) < 3 * S && Math.abs(vx) < 0.05) return;
+    if (Math.abs(a) < 1e-4) return;
+    for (var i = 0; i < g.list.length; i++) { var p = g.list[i]; if (!p.attached || p.gone || p.removed) continue; var v = p.body.velocity; B.setVelocity(p.body, { x: v.x + a, y: v.y }); }
+  }
+  function slamSound(x) {
+    var Y = TR.syn, ac = Y && Y.ctx(); if (!ac) return; var o = Y.room(x), t = ac.currentTime + 0.004;
+    /* a fist on a steel table: the hit, the table ringing under it, the room after */
+    Y.noise(o, t, 0.12, 'lowpass', 1800, 300, 0.7, 0.9, 0.001); Y.tone(o, t, 0.5, 'sine', 120, 70, 0.4, 0.001);
+    Y.tone(o, t, 1.4, 'triangle', 612, 600, 0.05, 0.002); Y.tone(o, t, 1.1, 'triangle', 1387, 1380, 0.025, 0.002); Y.tone(o, t, 0.9, 'sine', 2210, 2200, 0.012, 0.002);
+    if (TR.sfx && TR.sfx.play) TR.sfx.play('step_metal', { x: x, gain: 0.5, rate: 0.55 });
+  }
+  function click(x) { var Y = TR.syn, ac = Y && Y.ctx(); if (!ac) return; var o = Y.room(x), t = ac.currentTime; Y.noise(o, t, 0.02, 'highpass', 2000, 2000, 0.8, 0.3, 0.001); Y.tone(o, t + 0.01, 0.05, 'square', 900, 700, 0.03, 0.001); }
+  function knockGlass(x) { var Y = TR.syn, ac = Y && Y.ctx(); if (!ac) return; var o = Y.room(x), t = ac.currentTime + 0.05; for (var i = 0; i < 3; i++) { var ti = t + i * 0.22; Y.noise(o, ti, 0.05, 'bandpass', 1800, 1200, 1.4, 0.35, 0.001); Y.tone(o, ti, 0.14, 'sine', 420, 380, 0.12, 0.001); } }
+  D.knockGlass = knockGlass;
+  D.slamSound = slamSound;
+
+  /* ---------------- the clothes, part by part, in the part's own frame */
+  function rr(ctx, x, y, w, h, r, col) { ctx.fillStyle = col; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
+  function shade(hex, k) { var n = parseInt(hex.slice(1), 16), r = n >> 16, g2 = (n >> 8) & 255, b = n & 255; var f = function (c) { return Math.round(clamp(c * (1 + k), 0, 255)); }; return 'rgb(' + f(r) + ',' + f(g2) + ',' + f(b) + ')'; }
+  function tieAt(ctx, L, w, h, part) {
+    var t = L.tie; if (!t) return;
+    var lo = t.loose || 0;
+    ctx.save();
+    if (part === 'chest') {
+      var ky = -h * 0.46 + lo * h * 0.14, kx = lo * w * 0.04;
+      /* the open collar when it's loose: a V of throat */
+      if (lo > 0.4) { ctx.fillStyle = 'rgba(0,0,0,0)'; }
+      ctx.fillStyle = t.col; ctx.beginPath(); ctx.moveTo(kx - w * 0.055, ky); ctx.lineTo(kx + w * 0.055, ky); ctx.lineTo(kx + w * 0.04, ky + h * 0.08); ctx.lineTo(kx - w * 0.04, ky + h * 0.08); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(kx - w * 0.04, ky + h * 0.08); ctx.lineTo(kx + w * 0.04, ky + h * 0.08); ctx.lineTo(kx * 0.4 + w * 0.085, h * 0.52); ctx.lineTo(kx * 0.4 - w * 0.085, h * 0.52); ctx.closePath(); ctx.fill();
+      pattern(ctx, t, kx, ky, w, h);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(kx - w * 0.055, ky + h * 0.07, w * 0.11, h * 0.02);
+    } else {
+      ctx.fillStyle = t.col; ctx.beginPath(); ctx.moveTo(-w * 0.085, -h * 0.52); ctx.lineTo(w * 0.085, -h * 0.52); ctx.lineTo(w * 0.07, h * 0.05); ctx.lineTo(0, h * 0.18); ctx.lineTo(-w * 0.07, h * 0.05); ctx.closePath(); ctx.fill();
+      pattern(ctx, t, 0, -h * 0.5, w, h);
+    }
+    ctx.restore();
+  }
+  function pattern(ctx, t, x, y, w, h) {
+    ctx.save(); ctx.clip();
+    if (t.pat === 'stripe') { ctx.strokeStyle = 'rgba(255,240,200,0.35)'; ctx.lineWidth = 0.6; for (var i = -6; i < 12; i++) { ctx.beginPath(); ctx.moveTo(x - w * 0.2, y + i * 2.2); ctx.lineTo(x + w * 0.2, y + i * 2.2 + 3); ctx.stroke(); } }
+    else if (t.pat === 'dots') { ctx.fillStyle = 'rgba(255,240,200,0.4)'; for (var j = 0; j < 30; j++) ctx.fillRect(x - w * 0.1 + (j % 4) * w * 0.05, y + Math.floor(j / 4) * 2.2, 0.6, 0.6); }
+    ctx.restore();
+  }
+  function badge(ctx, x, y, s) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = '#c9a646'; ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.8, -s * 0.6); ctx.lineTo(s * 0.7, s * 0.4); ctx.lineTo(0, s); ctx.lineTo(-s * 0.7, s * 0.4); ctx.lineTo(-s * 0.8, -s * 0.6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8a6e22'; ctx.beginPath(); ctx.arc(0, -s * 0.05, s * 0.32, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,230,0.55)'; ctx.fillRect(-s * 0.45, -s * 0.7, s * 0.3, s * 0.2);
+    ctx.restore();
+  }
+  G.gear = function (ctx, g, p) {
+    var d = g.det; if (!d) return;
+    var L = d.p.look, dd = p.def, kind = p.kind;
+    if (kind === 'head') { head(ctx, g, p, dd.r * S, d); return; }
+    var w = (dd.wh ? dd.wh[0] : 8) * S, h = (dd.wh ? dd.wh[1] : 8) * S, J = L.jacket;
+    if (kind === 'chest') {
+      /* the collar: two points of the shirt either side of the knot */
+      ctx.fillStyle = shade(L.shirt, 0.08);
+      [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.moveTo(sd * w * 0.02, -h * 0.5); ctx.lineTo(sd * w * 0.17, -h * 0.5); ctx.lineTo(sd * w * 0.09, -h * 0.36); ctx.closePath(); ctx.fill(); });
+      if (L.vest) { ctx.fillStyle = L.vest; ctx.beginPath(); ctx.moveTo(-w * 0.44, -h * 0.42); ctx.lineTo(-w * 0.12, -h * 0.42); ctx.lineTo(0, h * 0.1); ctx.lineTo(w * 0.12, -h * 0.42); ctx.lineTo(w * 0.44, -h * 0.42); ctx.lineTo(w * 0.46, h * 0.55); ctx.lineTo(-w * 0.46, h * 0.55); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 0.4; for (var v = -3; v < 8; v++) { ctx.beginPath(); ctx.moveTo(-w * 0.45, v * h * 0.09); ctx.lineTo(w * 0.45, v * h * 0.09); ctx.stroke(); } }
+      tieAt(ctx, L, w, h, 'chest');
+      if (L.suspenders) { ctx.fillStyle = '#3a2a1a'; ctx.fillRect(-w * 0.32, -h * 0.5, w * 0.07, h); ctx.fillRect(w * 0.25, -h * 0.5, w * 0.07, h); }
+      if (J) {
+        /* the jacket: open down the front, lapels to the button */
+        ctx.fillStyle = J;
+        [-1, 1].forEach(function (sd) {
+          ctx.beginPath(); ctx.moveTo(sd * w * 0.52, -h * 0.5); ctx.lineTo(sd * w * 0.16, -h * 0.5); ctx.lineTo(sd * w * 0.1, -h * 0.2); ctx.lineTo(sd * w * 0.06, h * 0.52); ctx.lineTo(sd * w * 0.52, h * 0.52); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = shade(J, 0.12); ctx.beginPath(); ctx.moveTo(sd * w * 0.16, -h * 0.5); ctx.lineTo(sd * w * 0.3, -h * 0.5); ctx.lineTo(sd * w * 0.2, -h * 0.05); ctx.lineTo(sd * w * 0.1, -h * 0.2); ctx.closePath(); ctx.fill(); ctx.fillStyle = J;
+        });
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(-w * 0.1, -h * 0.2); ctx.lineTo(-w * 0.06, h * 0.52); ctx.moveTo(w * 0.1, -h * 0.2); ctx.lineTo(w * 0.06, h * 0.52); ctx.stroke();
+        ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(-w * 0.42, h * 0.1, w * 0.18, 0.8);
+        if (L.pinky) { ctx.fillStyle = '#e8e2c8'; ctx.beginPath(); ctx.moveTo(-w * 0.36, -h * 0.2); ctx.lineTo(-w * 0.26, -h * 0.2); ctx.lineTo(-w * 0.31, -h * 0.1); ctx.closePath(); ctx.fill(); }
+      } else {
+        /* no jacket: a pocket with pens in it, and (most of them) the shoulder holster */
+        ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-w * 0.38, -h * 0.22, w * 0.2, h * 0.16);
+        ctx.fillStyle = '#1a1a1a'; ctx.fillRect(-w * 0.34, -h * 0.28, 0.8, h * 0.1); ctx.fillStyle = '#2a4a8a'; ctx.fillRect(-w * 0.28, -h * 0.27, 0.8, h * 0.09);
+        if (L.holster) {
+          ctx.strokeStyle = '#3b2716'; ctx.lineWidth = 1.5 * S * 0.6;
+          ctx.beginPath(); ctx.moveTo(-w * 0.42, -h * 0.5); ctx.quadraticCurveTo(-w * 0.1, h * 0.1, w * 0.38, h * 0.3); ctx.moveTo(w * 0.42, -h * 0.5); ctx.lineTo(w * 0.4, h * 0.2); ctx.stroke();
+          rr(ctx, w * 0.3, h * 0.0, w * 0.2, h * 0.36, 1.2, '#2b1c10'); ctx.fillStyle = '#111'; ctx.fillRect(w * 0.33, h * 0.02, w * 0.12, h * 0.1);
+        }
+      }
+      if (L.badge === 'neck') { ctx.strokeStyle = '#9a9a92'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-w * 0.12, -h * 0.5); ctx.lineTo(0, h * 0.05); ctx.lineTo(w * 0.12, -h * 0.5); ctx.stroke(); badge(ctx, 0, h * 0.12, 2.8 * S * 0.7); }
+      if (L.lanyard) { ctx.strokeStyle = '#2a4a8a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-w * 0.14, -h * 0.5); ctx.lineTo(-w * 0.02, h * 0.3); ctx.lineTo(w * 0.14, -h * 0.5); ctx.stroke(); ctx.fillStyle = '#f0ede4'; ctx.fillRect(-w * 0.12, h * 0.28, w * 0.2, h * 0.2); ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-w * 0.1, h * 0.31, w * 0.07, h * 0.08); }
+      return;
+    }
+    if (kind === 'abdomen') {
+      if (L.vest) { ctx.fillStyle = L.vest; ctx.fillRect(-w * 0.46, -h * 0.5, w * 0.92, h * 0.78); }
+      tieAt(ctx, L, w, h, 'abdomen');
+      if (L.suspenders) { ctx.fillStyle = '#3a2a1a'; ctx.fillRect(-w * 0.3, -h * 0.5, w * 0.07, h); ctx.fillRect(w * 0.23, -h * 0.5, w * 0.07, h); }
+      if (J) {
+        ctx.fillStyle = J; [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.moveTo(sd * w * 0.04, -h * 0.5); ctx.lineTo(sd * w * 0.55, -h * 0.5); ctx.lineTo(sd * w * 0.56, h * 0.58); ctx.lineTo(sd * w * 0.02, h * 0.58); ctx.closePath(); ctx.fill(); });
+        ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(w * 0.06, -h * 0.1, 0.9, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(w * 0.03, -h * 0.5); ctx.lineTo(w * 0.03, h * 0.58); ctx.stroke();
+      }
+      return;
+    }
+    if (kind === 'pelvis') {
+      ctx.fillStyle = '#1e140c'; ctx.fillRect(-w * 0.55, -h * 0.5, w * 1.1, 2.2 * S * 0.7);
+      ctx.fillStyle = '#b9bcc0'; ctx.fillRect(-1.1 * S * 0.7, -h * 0.5 + 0.2, 2.2 * S * 0.7, 1.8 * S * 0.7);
+      if (L.badge === 'belt') badge(ctx, w * 0.28, -h * 0.5 + 2 * S, 2.6 * S * 0.7);
+      if (!L.holster) { rr(ctx, -w * 0.6, -h * 0.48, 3.4 * S * 0.7, 7 * S * 0.7, 1, '#1a120b'); ctx.fillStyle = '#0f0f10'; ctx.fillRect(-w * 0.58, -h * 0.5, 2.6 * S * 0.7, 2.4 * S * 0.7); }
+      if (J) { ctx.fillStyle = J; [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.moveTo(sd * w * 0.04, -h * 0.5); ctx.lineTo(sd * w * 0.58, -h * 0.5); ctx.lineTo(sd * w * 0.6, -h * 0.12); ctx.lineTo(sd * w * 0.08, -h * 0.18); ctx.closePath(); ctx.fill(); }); }
+      return;
+    }
+    if (kind === 'uarm') {
+      if (J) { rr(ctx, -w * 0.56, -h * 0.55, w * 1.12, h * 1.1, w * 0.4, J); ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(-w * 0.1, -h * 0.5, w * 0.12, h); }
+      else if (L.rolled) { ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-w * 0.4, h * 0.1); ctx.lineTo(w * 0.4, h * 0.2); ctx.stroke(); }
+      return;
+    }
+    if (kind === 'larm') {
+      if (J) { rr(ctx, -w * 0.56, -h * 0.55, w * 1.12, h * 0.98, w * 0.4, J); ctx.fillStyle = shade(L.shirt, 0.05); ctx.fillRect(-w * 0.48, h * 0.38, w * 0.96, h * 0.1); }
+      else if (L.rolled) {
+        /* the sleeve rolled to the elbow, the forearm bare under it; a tattoo on some of them */
+        rr(ctx, -w * 0.58, -h * 0.55, w * 1.16, h * 0.2, 1.5, shade(L.shirt, -0.06)); ctx.fillStyle = 'rgba(0,0,0,0.14)'; ctx.fillRect(-w * 0.58, -h * 0.4, w * 1.16, 0.7);
+        if (L.tattoo && p.side > 0) { ctx.fillStyle = 'rgba(30,50,80,0.55)'; ctx.strokeStyle = 'rgba(30,50,80,0.55)'; ctx.lineWidth = 0.5; if (L.tattoo === 'MOM') { ctx.font = 'bold ' + (2.2 * S * 0.6).toFixed(1) + 'px Arial'; ctx.textAlign = 'center'; ctx.fillText('MOM', 0, h * 0.05); ctx.beginPath(); ctx.arc(-1.3, -h * 0.06, 1, 0, Math.PI * 2); ctx.arc(1.3, -h * 0.06, 1, 0, Math.PI * 2); ctx.fill(); } else if (L.tattoo === 'anchor') { ctx.beginPath(); ctx.moveTo(0, -h * 0.12); ctx.lineTo(0, h * 0.15); ctx.moveTo(-2, h * 0.08); ctx.quadraticCurveTo(0, h * 0.2, 2, h * 0.08); ctx.moveTo(-1.5, -h * 0.06); ctx.lineTo(1.5, -h * 0.06); ctx.stroke(); } else { ctx.beginPath(); ctx.moveTo(0, -h * 0.15); ctx.lineTo(0.8, h * 0.12); ctx.lineTo(0, h * 0.18); ctx.lineTo(-0.8, h * 0.12); ctx.closePath(); ctx.fill(); } }
+      }
+      /* the watch on the left wrist */
+      if (p.side > 0 && L.watch) { ctx.fillStyle = L.watch === 'gold' ? '#c9a646' : L.watch === 'black' ? '#151515' : '#9da2a5'; ctx.fillRect(-w * 0.52, h * 0.32, w * 1.04, h * 0.1); ctx.fillStyle = '#e8e4da'; ctx.beginPath(); ctx.arc(0, h * 0.37, w * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = L.watch === 'gold' ? '#c9a646' : '#6a6e70'; ctx.lineWidth = 0.4; ctx.stroke(); }
+      return;
+    }
+    if (kind === 'hand') {
+      if (L.ring && p.side > 0) { ctx.fillStyle = '#c9a646'; ctx.fillRect(-w * 0.2, h * 0.1, w * 0.18, h * 0.1); }
+      if (L.pinky && p.side < 0) { ctx.fillStyle = '#c9a646'; ctx.fillRect(w * 0.2, h * 0.12, w * 0.16, h * 0.12); ctx.fillStyle = '#7a1a1a'; ctx.fillRect(w * 0.24, h * 0.13, w * 0.08, h * 0.06); }
+      return;
+    }
+  };
+  /* the head: hair, the moustache, glasses, the cigarette he isn't smoking */
+  function head(ctx, g, p, r, d) {
+    var L = d.p.look, hr = L.hair, col = hr.col, grayc = '#a19c94';
+    var mix = function (k) { return k > 0.66 ? grayc : k > 0.33 ? shade(col, 0.35) : col; };
+    var top = mix(hr.gray * 0.8), sides = mix(Math.min(1, hr.gray * 1.3));
+    ctx.save();
+    var st = hr.style;
+    if (st !== 'bald') {
+      ctx.fillStyle = top;
+      ctx.beginPath();
+      if (st === 'buzz') { ctx.arc(0, 0, r * 1.01, Math.PI * 1.08, Math.PI * 1.92); ctx.quadraticCurveTo(0, -r * 0.62, -r * 0.94, -r * 0.36); }
+      else if (st === 'slick') { ctx.moveTo(-r * 1.04, -r * 0.2); ctx.quadraticCurveTo(-r * 1.1, -r * 1.12, 0, -r * 1.13); ctx.quadraticCurveTo(r * 1.1, -r * 1.12, r * 1.04, -r * 0.2); ctx.quadraticCurveTo(r * 0.7, -r * 0.62, 0, -r * 0.66); ctx.quadraticCurveTo(-r * 0.7, -r * 0.62, -r * 1.04, -r * 0.2); }
+      else if (st === 'flat') { ctx.moveTo(-r * 1.02, -r * 0.3); ctx.lineTo(-r * 0.92, -r * 1.12); ctx.lineTo(r * 0.92, -r * 1.12); ctx.lineTo(r * 1.02, -r * 0.3); ctx.quadraticCurveTo(0, -r * 0.62, -r * 1.02, -r * 0.3); }
+      else if (st === 'curly') { ctx.moveTo(-r * 1.02, -r * 0.24); ctx.quadraticCurveTo(-r * 1.08, -r * 1.12, 0, -r * 1.14); ctx.quadraticCurveTo(r * 1.08, -r * 1.12, r * 1.02, -r * 0.24); ctx.quadraticCurveTo(r * 0.7, -r * 0.58, 0, -r * 0.6); ctx.quadraticCurveTo(-r * 0.7, -r * 0.58, -r * 1.02, -r * 0.24); }
+      else if (st === 'comb') { ctx.moveTo(-r * 1.0, -r * 0.2); ctx.quadraticCurveTo(-r * 1.04, -r * 0.6, -r * 0.8, -r * 0.7); ctx.lineTo(-r * 0.8, -r * 0.2); ctx.closePath(); ctx.moveTo(r * 1.0, -r * 0.2); ctx.quadraticCurveTo(r * 1.04, -r * 0.6, r * 0.8, -r * 0.7); ctx.lineTo(r * 0.8, -r * 0.2); ctx.closePath(); }
+      else { /* crop, bun, pony, long */ ctx.moveTo(-r * 1.04, -r * 0.1); ctx.quadraticCurveTo(-r * 1.1, -r * 1.12, 0, -r * 1.12); ctx.quadraticCurveTo(r * 1.1, -r * 1.12, r * 1.04, -r * 0.1); ctx.quadraticCurveTo(r * 0.85, -r * 0.5, r * 0.3, -r * 0.6); ctx.quadraticCurveTo(-r * 0.4, -r * 0.7, -r * 1.04, -r * 0.1); }
+      ctx.fill();
+      if (st === 'curly') { for (var i = 0; i <= 10; i++) { var a = Math.PI * (1.0 + i * 0.1), cr = r * (0.17 + (i % 3) * 0.03); ctx.beginPath(); ctx.arc(Math.cos(a) * r * 1.0, Math.sin(a) * r * 1.0 - (i > 0 && i < 10 ? r * 0.04 : 0), cr, 0, Math.PI * 2); ctx.fill(); } ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 0.4; for (i = 0; i < 9; i++) { ctx.beginPath(); ctx.arc(-r * 0.6 + (i % 5) * r * 0.3, -r * (0.8 + Math.floor(i / 5) * 0.18), r * 0.1, 0, Math.PI * 1.4); ctx.stroke(); } }
+      if (st === 'comb') { ctx.strokeStyle = top; ctx.lineWidth = 0.5; for (i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(-r * 0.8, -r * (0.66 + i * 0.05)); ctx.quadraticCurveTo(0, -r * (1.02 - i * 0.02), r * 0.7, -r * (0.72 + i * 0.04)); ctx.stroke(); } }
+      if (st === 'slick') { ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 0.98); ctx.quadraticCurveTo(0, -r * 1.06, r * 0.5, -r * 0.95); ctx.stroke(); ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-r * 0.4, -r * 0.68); ctx.lineTo(-r * 0.5, -r * 1.08); ctx.stroke(); }
+      if (st === 'bun') { ctx.beginPath(); ctx.arc(0, -r * 1.22, r * 0.34, 0, Math.PI * 2); ctx.fill(); }
+      if (st === 'pony') { ctx.beginPath(); ctx.moveTo(r * 0.7, -r * 0.8); ctx.quadraticCurveTo(r * 1.5, -r * 0.2, r * 1.1, r * 1.1); ctx.quadraticCurveTo(r * 1.0, r * 0.2, r * 0.6, -r * 0.6); ctx.fill(); }
+      if (st === 'long') { ctx.fillRect(-r * 1.12, -r * 0.4, r * 0.24, r * 1.5); ctx.fillRect(r * 0.88, -r * 0.4, r * 0.24, r * 1.5); }
+      /* the sides, greyer, over the ears' tops */
+      ctx.fillStyle = sides; [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.moveTo(sd * r * 1.02, -r * 0.42); ctx.quadraticCurveTo(sd * r * 1.08, -r * 0.1, sd * r * 0.95, r * 0.1); ctx.lineTo(sd * r * 0.86, -r * 0.3); ctx.closePath(); ctx.fill(); });
+    } else {
+      ctx.fillStyle = sides; [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.moveTo(sd * r * 1.02, -r * 0.46); ctx.quadraticCurveTo(sd * r * 1.08, -r * 0.1, sd * r * 0.94, r * 0.12); ctx.lineTo(sd * r * 0.84, -r * 0.34); ctx.closePath(); ctx.fill(); });
+      ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.ellipse(-r * 0.3, -r * 0.78, r * 0.32, r * 0.12, -0.3, 0, Math.PI * 2); ctx.fill();
+    }
+    /* the face hair */
+    var fc = mix(hr.gray), f = L.facial;
+    if (f === 'stubble' || f === 'beard' || f === 'goatee') {
+      ctx.fillStyle = f === 'stubble' ? 'rgba(40,30,24,0.22)' : fc;
+      ctx.globalAlpha = f === 'beard' ? 0.92 : f === 'goatee' ? 0.95 : 1;
+      ctx.beginPath();
+      if (f === 'goatee') { ctx.ellipse(0, r * 0.72, r * 0.2, r * 0.18, 0, 0, Math.PI * 2); }
+      else { ctx.moveTo(-r * 0.92, r * 0.05); ctx.quadraticCurveTo(-r * 0.8, r * 0.95, 0, r * 1.02); ctx.quadraticCurveTo(r * 0.8, r * 0.95, r * 0.92, r * 0.05); ctx.lineTo(r * 0.62, r * 0.12); ctx.quadraticCurveTo(r * 0.5, r * 0.62, r * 0.18, r * 0.62); ctx.lineTo(-r * 0.18, r * 0.62); ctx.quadraticCurveTo(-r * 0.5, r * 0.62, -r * 0.62, r * 0.12); ctx.closePath(); }
+      ctx.fill(); ctx.globalAlpha = 1;
+      if (f === 'stubble') { ctx.fillStyle = 'rgba(30,22,18,0.25)'; var R0 = G.srand(d.p.last.length * 3.1); for (i = 0; i < 40; i++) ctx.fillRect((R0() - 0.5) * r * 1.4, r * (0.25 + R0() * 0.7), 0.3, 0.3); }
+    }
+    if (f === 'stache' || f === 'walrus' || f === 'goatee' || f === 'beard') {
+      var big = f === 'walrus' ? 1.3 : 1;
+      ctx.fillStyle = fc; ctx.beginPath(); ctx.moveTo(-r * 0.3 * big, r * 0.43 + (big - 1) * r * 0.1); ctx.quadraticCurveTo(-r * 0.2, r * 0.3, 0, r * 0.34); ctx.quadraticCurveTo(r * 0.2, r * 0.3, r * 0.3 * big, r * 0.43 + (big - 1) * r * 0.1); ctx.quadraticCurveTo(r * 0.15, r * 0.4, 0, r * 0.4); ctx.quadraticCurveTo(-r * 0.15, r * 0.4, -r * 0.3 * big, r * 0.43 + (big - 1) * r * 0.1); ctx.fill();
+    }
+    /* glasses: wire rims or heavy black ones */
+    if (L.glasses) {
+      var thick = L.glasses === 'thick';
+      ctx.strokeStyle = thick ? '#141414' : '#8d8a80'; ctx.lineWidth = thick ? 0.9 : 0.45;
+      for (var e = -1; e <= 1; e += 2) { if (thick) { ctx.strokeRect(e * r * 0.36 - r * 0.21, -r * 0.24, r * 0.42, r * 0.25); } else { ctx.beginPath(); ctx.ellipse(e * r * 0.36, -r * 0.12, r * 0.21, r * 0.14, 0, 0, Math.PI * 2); ctx.stroke(); } }
+      ctx.beginPath(); ctx.moveTo(-r * 0.15, -r * 0.14); ctx.quadraticCurveTo(0, -r * 0.2, r * 0.15, -r * 0.14); ctx.moveTo(-r * 0.57, -r * 0.14); ctx.lineTo(-r * 0.95, -r * 0.1); ctx.moveTo(r * 0.57, -r * 0.14); ctx.lineTo(r * 0.95, -r * 0.1); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(-r * 0.48, -r * 0.2, r * 0.08, r * 0.03); ctx.fillRect(r * 0.24, -r * 0.2, r * 0.08, r * 0.03);
+    }
+    if (L.cig && (G.t < (d.cigT || 0) || d.p.tell.vis === 'cig' && d.mood === 'nervous')) { ctx.fillStyle = '#ece8dc'; ctx.save(); ctx.translate(r * 0.16, r * 0.5); ctx.rotate(0.18); ctx.fillRect(0, -0.5, r * 0.42, 1); ctx.fillStyle = '#c98a3c'; ctx.fillRect(0, -0.5, r * 0.1, 1); ctx.restore(); }
+    ctx.restore();
+  }
+  /* what's in their hands, over everything of theirs */
+  G.gearOver = function (ctx, g) { var d = g.det; if (!d || g.cleared) return; held(ctx, d); };
+  function held(ctx, d) {
+    var g = d.g, hr = g.parts.handR, hl = g.parts.handL;
+    var a = hr && hr.attached && !hr.gone ? hr.body.position : null, b = hl && hl.attached && !hl.gone ? hl.body.position : null;
+    if (d.held === 'mug' && a) T.mug(ctx, a.x, a.y + 5, 0.95, 1);
+    if (d.held === 'file' && a && b) {
+      /* the file, open, held up in front of him, the photo clipped inside the cover */
+      var cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2 - 2, w = Math.max(20, Math.abs(a.x - b.x) + 14);
+      ctx.fillStyle = '#d4c49a'; ctx.fillRect(cx - w / 2 - 2, cy - 15, w / 2, 19); ctx.fillStyle = '#c9b98f'; ctx.fillRect(cx, cy - 15, w / 2 + 2, 19);
+      ctx.fillStyle = '#efece3'; ctx.fillRect(cx - w / 2, cy - 13.5, w / 2 - 1.5, 16); ctx.fillRect(cx + 1, cy - 13.5, w / 2 - 1, 16);
+      ctx.fillStyle = 'rgba(30,30,30,0.5)'; for (var i = 0; i < 6; i++) { ctx.fillRect(cx - w / 2 + 2, cy - 11 + i * 2.3, w / 2 - 6 - (i % 2) * 3, 0.5); ctx.fillRect(cx + 3, cy - 11 + i * 2.3, w / 2 - 6 - (i % 3), 0.5); }
+      ctx.fillStyle = '#2a2622'; ctx.fillRect(cx + 3, cy - 12.5, 6, 6);
+    }
+    if (d.held === 'pen' && a) { ctx.strokeStyle = '#1c2a4a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x - 1, a.y + 1); ctx.lineTo(a.x + 2, a.y + 9); ctx.stroke(); }
+    if (d.pose === 'point' && a && d.poseW > 0.6) { ctx.fillStyle = G.flesh ? G.flesh.skinCol(g) : '#c8a080'; ctx.strokeStyle = 'rgba(14,8,6,0.62)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.ellipse(a.x, a.y + 4.5, 1.5, 3.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  }
+  /* their hands again, over the table, when they're on it */
+  D.drawOver = function (ctx) {
+    for (var i = 0; i < D.list.length; i++) {
+      var d = D.list[i], g = d.g; if (!g || g.cleared || d.over < 0.5 || !G.rend || !G.rend.drawForearm) continue;
+      ctx.save(); if (g.xf) g.xf(ctx);
+      try { G.rend.drawForearm(ctx, g, 'L'); G.rend.drawForearm(ctx, g, 'R'); held(ctx, d); } catch (e) { G.err('det.over', e); }
+      ctx.restore();
+    }
+  };
+
+  /* ---------------- their heads, when whatever is running them stops (the exploding-head ending) */
+  D.burst = function (d) {
+    if (!d || !d.g || d.g.cleared || !d.g.alive) return false;
+    var g = d.g, hd = g.parts.head; if (hd.gone || !hd.attached) return false;
+    var hp = hd.body.position;
+    d.mood = 'shocked';
+    /* the gore code's own way a skull comes apart (a slug's worth, from inside, going up) */
+    var dir = { x: rnd(-0.35, 0.35), y: -1 };
+    try { G.dmg.shot(g, hd, { lx: 0, ly: -1, wx: hp.x, wy: hp.y, dir: dir, size: 2.4, energy: 3400, exit: true, src: 'his own head', srcKind: 'bullet', what: 'head burst from the inside', painK: 3, bleedK: 2, boneK: 3, powder: false }); } catch (e) { G.err('burst', e); }
+    /* and if that somehow left it on, it comes off anyway */
+    if (!hd.gone && G.dmg && G.dmg.gibPart) { try { G.dmg.gibPart(g, hd, dir, null); } catch (e) { G.err('burst2', e); } }
+    room.flash(hp.x, hp.y, 0.9, '255,60,40', 220);
+    if (TR.cam) TR.cam.kick(9);
+    var q = T.uv(hp.x, T.yF);
+    /* what comes down on the table, a beat after: spatter first, then it keeps coming from where his head was */
+    for (var i = 0; i < 30; i++) (function (k) { setTimeout(function () { T.blood.push({ u: clamp(q.u + rnd(-0.55, 0.55), -0.98, 0.98), v: rnd(0, 0.75) * (k < 20 ? 1 : 0.3), r: rnd(0.4, k < 20 ? 2.6 : 4.2), a: rnd(0.5, 0.95) }); }, 120 + k * (k < 20 ? 25 : 160)); })(i);
+    setTimeout(function () { slump(d); }, 90);
+    return true;
+  };
+  /* and what's left of him goes forward over the table: his chest on the edge of it, his arms out across it */
+  function slump(d) {
+    var g = d.g; if (!g || g.cleared) return;
+    var ch = g.parts.chest; if (!ch || ch.gone || !ch.attached) return;
+    var cx = clamp(ch.body.position.x, T.cx - T.hwF + 20, T.cx + T.hwF - 20), pins = [];
+    var pin = function (part, lx, ly, wx, wy, k) {
+      if (!part || part.gone || !part.attached) return;
+      var c = M.Constraint.create({ pointA: { x: wx, y: wy }, bodyB: part.body, pointB: { x: lx, y: ly }, length: 0, stiffness: k, damping: 0.12, render: { visible: false } });
+      M.World.add(engine.world, c); pins.push(c);
+    };
+    pin(ch, 0, -ch.def.wh[1] * S * 0.35, cx, T.yF - 8, 0.06);
+    var a = T.pt(T.uv(cx - 30, T.yF).u, 0.1), b = T.pt(T.uv(cx + 30, T.yF).u, 0.1);
+    pin(g.parts.handR, 0, 0, a.x, a.y, 0.03); pin(g.parts.handL, 0, 0, b.x, b.y, 0.03);
+    d.pins = pins; d.slumped = true;
+  }
+  var clear0 = D.clear;
+  D.clear = function () { for (var i = 0; i < D.list.length; i++) { var d = D.list[i]; if (d.pins) d.pins.forEach(function (c) { try { M.World.remove(engine.world, c); } catch (e) {} }); } clear0(); };
+})();

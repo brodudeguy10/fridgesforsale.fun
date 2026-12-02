@@ -90,6 +90,27 @@
     for (r = 0; r < runs.length; r++) { if (ages[r] > 0.8) continue; ctx.strokeStyle = 'rgba(255,190,190,' + (0.16 * (1 - ages[r] / 0.8)).toFixed(3) + ')'; ctx.beginPath(); var on = false; for (i = 0; i < runs[r].length; i++) { var p = runs[r][i]; if (p[1] > 2) { var y = H - p[1] * 0.18; on ? ctx.lineTo(p[0], y) : ctx.moveTo(p[0], y); on = true; } else on = false; } ctx.stroke(); }
     ctx.restore();
   }
+  /* the room itself, back to front, into whatever c is (its transform already set): the screen, or a photograph.
+     clean leaves out what's only for the screen: the tool's cursor and the hot anchor */
+  function drawWorld(c, clean) {
+    c.save(); c.beginPath(); c.rect(room.VX0, room.VY0, room.VW, room.VH); c.clip();
+    room.drawBack(c);
+    c.drawImage(dried, room.VX0, room.VY0, room.VW, room.VH);
+    puddles(c);
+    room.drawFixtures(c, !clean && TR.tools ? TR.tools.hotAnchor : null);
+    /* the door when it's been forced, the hole in the wall, the shapes coming through, what they dropped */
+    if (TR.raid) { c.save(); try { TR.raid.drawBack(c); } catch (e) { G.err('raid.back', e); } c.restore(); }
+    if (TR.tools) TR.tools.drawBack(c);
+    try { G.draw(c); } catch (e) { G.err('draw', e); }
+    if (TR.tools) TR.tools.drawFront(c);
+    room.drawFx(c);
+    room.drawLight(c, TR.quality);
+    /* light from outside: red and blue under the door, their flashlights, muzzle flashes, smoke */
+    if (TR.heat) { c.save(); try { TR.heat.draw(c); } catch (e) { G.err('heat.draw', e); } c.restore(); }
+    if (TR.raid) { c.save(); try { TR.raid.drawLit(c); } catch (e) { G.err('raid.lit', e); } c.restore(); }
+    if (TR.tools && !clean) TR.tools.drawOver(c);
+    c.restore();
+  }
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.width, view.height);
     var sx = 0, sy = 0;
@@ -101,26 +122,20 @@
       ctx.translate(tc, tm + cam.tilt * view.height * 0.35); ctx.rotate(cam.tilt); ctx.scale(tk, tk); ctx.translate(-tc, -tm);
       ctx.transform(k, 0, 0, k, (cam.ox + sx) * cam.dpr, (cam.oy + sy) * cam.dpr);
     } else ctx.setTransform(k, 0, 0, k, (cam.ox + sx) * cam.dpr, (cam.oy + sy) * cam.dpr);
-    ctx.save(); ctx.beginPath(); ctx.rect(room.VX0, room.VY0, room.VW, room.VH); ctx.clip();
-    room.drawBack(ctx);
-    ctx.drawImage(dried, room.VX0, room.VY0, room.VW, room.VH);
-    puddles(ctx);
-    room.drawFixtures(ctx, TR.tools ? TR.tools.hotAnchor : null);
-    /* the door when it's been forced, the hole in the wall, the shapes coming through, what they dropped */
-    if (TR.raid) { ctx.save(); try { TR.raid.drawBack(ctx); } catch (e) { G.err('raid.back', e); } ctx.restore(); }
-    if (TR.tools) TR.tools.drawBack(ctx);
-    try { G.draw(ctx); } catch (e) { G.err('draw', e); }
-    if (TR.tools) TR.tools.drawFront(ctx);
-    room.drawFx(ctx);
-    room.drawLight(ctx, TR.quality);
-    /* light from outside: red and blue under the door, their flashlights, muzzle flashes, smoke */
-    if (TR.heat) { ctx.save(); try { TR.heat.draw(ctx); } catch (e) { G.err('heat.draw', e); } ctx.restore(); }
-    if (TR.raid) { ctx.save(); try { TR.raid.drawLit(ctx); } catch (e) { G.err('raid.lit', e); } ctx.restore(); }
-    if (TR.tools) TR.tools.drawOver(ctx);
-    ctx.restore();
+    drawWorld(ctx, false);
     /* what's happening to you, over the whole picture */
     if (TR.raid) { ctx.save(); try { TR.raid.drawScreen(ctx, view.width, view.height); } catch (e) { G.err('raid.screen', e); } ctx.restore(); }
   }
+  /* a photograph of part of the room: rect in room units, pw by ph pixels, as a jpeg */
+  TR.snap = function (rect, pw, ph, q, finish) {
+    var c = document.createElement('canvas'); c.width = pw; c.height = ph;
+    var x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, pw, ph);
+    var k = pw / rect.w; x.setTransform(k, 0, 0, k, -rect.x * k, -rect.y * k);
+    try { drawWorld(x, true); } catch (e) { G.err('snap', e); return null; }
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    if (finish) try { finish(x, pw, ph); } catch (e) {}
+    try { return c.toDataURL('image/jpeg', q || 0.72); } catch (e) { return null; }
+  };
   TR.draw = draw;
 
   /* ---------------- the subject */
@@ -172,6 +187,8 @@
     if (TR.heat) try { TR.heat.tick(running ? dt / 1000 : 0); } catch (e) { G.err('heat', e); }
     if (TR.raid) try { TR.raid.tick(running ? dt / 1000 : 0); } catch (e) { G.err('raid', e); }
     if (!TR.frozen) draw();
+    /* photographs waiting to be taken: after a frame's drawn, so everything in them is where it is on the screen */
+    if (TR.afterDraw && !TR.frozen && running) try { TR.afterDraw(); } catch (e) { G.err('afterDraw', e); }
     if (TR.ui) TR.ui.frame(dt / 1000);
   }
   window.addEventListener('resize', function () { TR.fit(); });

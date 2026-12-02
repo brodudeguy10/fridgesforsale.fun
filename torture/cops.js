@@ -490,7 +490,7 @@
     var d = Y.babble(Y.room(hd.body.position.x), text, { pitch: c.pitch, shout: o.shout !== false, gain: o.gain || 0.3 });
     c.talkUntil = G.t + Math.max(0.9, (d || text.length * 0.06) + 0.25);
     TR.subs.say(c.tag, text, { shout: o.shout !== false });
-    g.mouth = 1; c.lastLine = text;
+    g.mouth = 1; g.talkEnd = G.t + (d || text.length * 0.06); c.lastLine = text;
     return true;
   };
   /* one of them says it: whoever's up and not already talking */

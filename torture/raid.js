@@ -34,12 +34,15 @@
 
   /* ---------------- the record: this session, since the last time they took you in */
   var REC = TR.crime = null;
-  function newRecord() { REC = TR.crime = { since: Date.now(), t0: G.t, victims: [], copsHurt: {}, copsKilled: [], shotsAtCops: 0, assaults: 0, fled: false }; }
+  function newRecord() { REC = TR.crime = { since: Date.now(), t0: G.t, victims: [], copsHurt: {}, copsKilled: [], shotsAtCops: 0, assaults: 0, fled: false, photos: [] }; SNAPQ.length = 0; }
+  var SNAPQ = [];
   newRecord();
-  var TOOLWORD = { bullet: 'gunshots', pellet: 'shotgun pellets', knife: 'a knife', stab: 'a knife', razor: 'a razor', scalpel: 'a scalpel', chainsaw: 'the chainsaw', spike: 'spikes', nail: 'the nail gun', staple: 'the staple gun', hand: 'bare hands', crush: 'crushing', blast: 'a blast', joint: 'ropes and chains', abrasion: 'dragging', eye: 'his eyes', lamp: 'the light fixture', gun: 'a dropped gun', shield: 'a police shield' };
+  var TOOLWORD = { bullet: 'gunshots', pellet: 'shotgun pellets', knife: 'a knife', stab: 'a knife', razor: 'a razor', scalpel: 'a scalpel', chainsaw: 'the chainsaw', spike: 'spikes', nail: 'the nail gun', staple: 'the staple gun', hand: 'bare hands', crush: 'crushing', blast: 'a blast', abrasion: 'dragging', eye: 'his eyes', lamp: 'the light fixture', gun: 'a dropped gun', shield: 'a police shield' };
   function toolsOf(g) {
     var seen = {}, out = [];
     if (g.rec && g.rec.events) for (var i = 0; i < g.rec.events.length; i++) { var ev = g.rec.events[i], w = TOOLWORD[ev.srcKind]; if (!w && (ev.srcKind === 'wall' || ev.srcKind === 'ceiling') && ev.E > 300) w = 'being thrown into the walls'; if (w && !seen[w]) { seen[w] = 1; out.push(w); } }
+    /* tied up with the ropes or the chains at any point (a sprain from the hanging is the ropes, not its own tool) */
+    if (g.__tied) out.push(g.__tied === 'chain' ? 'chains' : 'ropes');
     return out;
   }
   function victimOf(g, alive) {
@@ -57,9 +60,46 @@
   }
   G.on('death', function (g) {
     if (!g || g.cop) return;
+    shoot(g, 'death');
     if (g.__rec) return; g.__rec = true;
     REC.victims.push(victimOf(g, false));
   });
+  /* ---------------- the crime scene photographs: each body a moment after it stopped, the room as they found it.
+     taken off the screen's own picture of the room (without what's only on your screen), with a flash, an evidence
+     marker in the corner, and a polaroid's colour */
+  function shoot(g, kind) { if (!g || g.__shot || !TR.snap) return; g.__shot = true; SNAPQ.push({ g: g, kind: kind, at: performance.now() + (kind === 'officer' ? 1100 : 900) }); }
+  function bodyRect(g) {
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, n = 0;
+    for (var i = 0; i < g.list.length; i++) { var p = g.list[i]; if (p.removed) continue; var b = p.body.bounds; if (!isFinite(b.min.x)) continue; x0 = Math.min(x0, b.min.x); y0 = Math.min(y0, b.min.y); x1 = Math.max(x1, b.max.x); y1 = Math.max(y1, b.max.y); n++; }
+    if (!n) return null;
+    var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, sz = clamp(Math.max(x1 - x0, y1 - y0) * 1.3, 120, 300);
+    return { x: clamp(cx - sz / 2, room.VX0, room.VX0 + room.VW - sz), y: clamp(cy - sz / 2, room.VY0, room.VY0 + room.VH - sz), w: sz, h: sz };
+  }
+  function film(num) {
+    return function (x, w, h) {
+      /* the flash: bright in the middle, falling off to the corners; the stock's warm cast */
+      var g = x.createRadialGradient(w * 0.5, h * 0.45, w * 0.08, w * 0.5, h * 0.5, w * 0.78);
+      g.addColorStop(0, 'rgba(255,248,225,0.2)'); g.addColorStop(0.55, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.6)');
+      x.fillStyle = g; x.fillRect(0, 0, w, h);
+      x.globalCompositeOperation = 'multiply'; x.fillStyle = 'rgb(255,236,205)'; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'source-over';
+      /* a yellow evidence tent with its number */
+      var tx = w * 0.08, ty = h * 0.84, s = w / 300;
+      x.fillStyle = 'rgba(0,0,0,0.35)'; x.beginPath(); x.ellipse(tx + 15 * s, ty + 15 * s, 18 * s, 4 * s, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#e8b81e'; x.beginPath(); x.moveTo(tx, ty + 14 * s); x.lineTo(tx + 8 * s, ty - 8 * s); x.lineTo(tx + 26 * s, ty - 8 * s); x.lineTo(tx + 32 * s, ty + 14 * s); x.closePath(); x.fill();
+      x.fillStyle = '#b88a0c'; x.beginPath(); x.moveTo(tx + 26 * s, ty - 8 * s); x.lineTo(tx + 32 * s, ty + 14 * s); x.lineTo(tx + 36 * s, ty + 10 * s); x.lineTo(tx + 29 * s, ty - 8 * s); x.closePath(); x.fill();
+      x.fillStyle = '#111'; x.font = 'bold ' + Math.round(15 * s) + 'px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(num), tx + 17 * s, ty + 4 * s);
+    };
+  }
+  TR.afterDraw = function () {
+    if (!SNAPQ.length) return;
+    var now = performance.now(), q = SNAPQ[0]; if (now < q.at) return;
+    SNAPQ.shift();
+    var g = q.g, r = q.rect || (g && !g.cleared ? bodyRect(g) : null); if (!r) return;
+    var n = REC.photos.length + 1, url = TR.snap(r, 360, 360, 0.8, film(n));
+    if (!url) return;
+    REC.photos.push({ n: n, kind: q.kind, g: g, url: url, at: Date.now(), t: G.t, name: q.name || (g && g.cop ? g.cop.rank + ' ' + g.cop.first + ' ' + g.cop.last : g ? g.name : 'the room') });
+    if (REC.photos.length > 24) REC.photos.splice(1, 1);
+  };
   /* the reset (game.js asks here first): not with them in the room. and the man on the hooks goes on the record,
      dead or alive, before he's gone */
   R0.blockReset = function () { if (R0.on) { if (TR.ui) TR.ui.toast('not with the police in the room'); return true; } return false; };
@@ -93,6 +133,7 @@
   });
   G.on('death', function (g) {
     if (!g || !g.cop) return;
+    shoot(g, 'officer');
     var c = g.cop; REC.copsKilled.push({ name: c.rank + ' ' + c.first + ' ' + c.last, kind: c.kind, cause: g.cause || null, wave: R0.wave });
     R0.killedThisRaid = (R0.killedThisRaid || 0) + 1;
     R0.escalate('killed', g);
@@ -496,10 +537,13 @@
     if (TR.tools && TR.tools.letGo) TR.tools.letGo();
     try { var au = window.TR_AUDIO; if (au) { au.master.gain.cancelScheduledValues(au.ctx.currentTime); au.master.gain.setTargetAtTime(0, au.ctx.currentTime, 0.25); } } catch (e) {}
     setTimeout(function () {
+      /* the photographs still waiting get taken first, and one of the room the way they found it */
+      while (SNAPQ.length) { SNAPQ[0].at = 0; TR.afterDraw(); }
+      var sc = TR.snap ? TR.snap({ x: W / 2 - 174, y: room.VY0, w: 348, h: 348 }, 360, 360, 0.8, film(REC.photos.length + 1)) : null;
+      if (sc) REC.photos.push({ n: REC.photos.length + 1, kind: 'scene', url: sc, at: Date.now(), t: G.t, name: 'the room' });
       TR.frozen = true;
       var entry = book(how);
-      showBooking(entry);
-      flashEl.classList.add('out');
+      if (!openInterro(entry)) { showBooking(entry); flashEl.classList.add('out'); }
     }, 900);
   };
   /* the charges: what the record adds up to */
@@ -533,7 +577,9 @@
       subjects: TR.n, lights: TR.room.lamp.state, hat: !!window.TR_HAT,
       injuries: YOU.hits.slice(), hp: Math.round(YOU.hp), surrendered: how === 'surrendered', resisted: !!R0.resisted, fled: !!(r.wanted), outcome: 'pending'
     };
+    e.found = []; e.victims.forEach(function (v) { (v.tools || []).forEach(function (t) { if (e.found.indexOf(t) < 0 && !/^(bare hands|crushing|dragging|being thrown|his eyes)/.test(t)) e.found.push(t); }); });
     e.charges = charges(e);
+    savePhotos(e);
     r.arrests.push(e); if (r.wanted) { r.wanted = null; }
     saveRap(r);
     R0.lastBooking = e;
@@ -550,7 +596,7 @@
       '<div class="hd"><span>BOOKED · CASE <b>' + esc(e.id) + '</b></span><span>' + esc(when) + '</span></div>' +
       '<div class="top"><div class="mug" aria-hidden="true"><i class="sil"></i><span class="pl">PRECINCT 9<br>' + esc(e.id) + '<br>' + stamp + '</span><i class="fl"></i></div><div>' +
       '<h2>INTERROGATION ROOM 2</h2>' +
-      '<p class="soon">Somebody on the other side of the glass is reading your file. The interrogation room opens in the next update. Tonight they let you sit for an hour, then they let you go.</p>' +
+      '<p class="soon">Somebody on the other side of the glass is reading your file. The interrogation room wouldn\'t open tonight, so they let you sit for an hour, then they let you go.</p>' +
       '<div class="tally">ARREST <b>#' + e.n + '</b> ON YOUR RECORD' + (e.fled ? ' · YOU RAN LAST TIME' : '') + (e.surrendered ? ' · CAME QUIETLY' : '') + '</div>' +
       '</div></div>' +
       '<div class="cols"><div><h3>CHARGES</h3><ul class="ch">' + e.charges.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul></div>' +
@@ -559,17 +605,85 @@
       '<div class="ft">RESPONSE: TIER ' + e.tier + (e.maxTier > e.tier ? ' TO ' + e.maxTier : '') + ' (' + TIERNAME[e.maxTier] + ') · ' + (e.how === 'surrendered' ? 'YOU SURRENDERED' : e.how === 'tased' ? 'TASED' : e.how === 'beanbagged' ? 'BEANBAGGED' : e.how === 'tackled' ? 'TAKEN DOWN' : e.how === 'gassed' ? 'GASSED' : 'SHOT DOWN') + ' · RAP SHEET: ' + r.arrests.length + ' ARREST' + (r.arrests.length === 1 ? '' : 'S') + '</div>' +
       '<div class="bt"><button type="button" data-a="back">BACK TO THE ROOM</button></div></div>';
     arrEl.classList.add('on');
-    var bk = arrEl.querySelector('[data-a=back]'); bk.onclick = release;
+    var bk = arrEl.querySelector('[data-a=back]'); bk.onclick = function () { closeCase(e.id, 'released'); release(); };
     setTimeout(function () { try { bk.focus({ preventScroll: true }); } catch (e) {} }, 50);
   }
+  /* ---------------- the photographs that go with the case: the worst few, each with what it shows */
+  var PKEY = 'ffs_torture_photos', CKEY = 'ffs_torture_case';
+  function savePhotos(e) {
+    var vs = e.victims, out = [];
+    REC.photos.forEach(function (ph) {
+      var v = ph.g ? vs.filter(function (q) { return q._g === ph.g; })[0] : null, k = ph.kind, tag, short, cap, worst = 0;
+      var when = new Date(ph.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+      if (k === 'scene') { tag = 'the room as the raid team found it'; short = 'THE ROOM'; cap = 'the room, as found · ' + when; worst = 5; }
+      else if (k === 'officer') { var c = ph.g && ph.g.cop; tag = ph.name + ', police officer, dead' + (ph.g && ph.g.cause ? ' (' + ph.g.cause + ')' : '') + ', killed during the raid'; short = c ? (c.K.abbr + ' ' + c.last.toUpperCase()) : 'OFFICER'; cap = ph.name + ' · ' + when; worst = 40; }
+      else {
+        var bits = []; if (v) { if (v.cause) bits.push(v.cause); if (v.headGone) bits.push('head gone'); if (v.partsOff) bits.push(v.partsOff + ' piece' + (v.partsOff > 1 ? 's' : '') + ' off'); if (v.tools && v.tools.length) bits.push(v.tools.slice(0, 3).join(', ')); worst = (v.headGone ? 30 : 0) + v.partsOff * 8 + Math.min(40, v.iss || 0); }
+        tag = ph.name + ', dead' + (bits.length ? ': ' + bits.join('; ') : ''); short = String(ph.name).toUpperCase(); cap = ph.name + ' · ' + when + (v && v.headGone ? ' · head never found' : '');
+      }
+      out.push({ id: 'ph' + ph.n, n: ph.n, kind: k, victim: ph.name, tag: tag, short: short.slice(0, 18), caption: cap, url: ph.url, worst: worst, t: ph.t });
+    });
+    /* the worst seven, in the order they happened (the room last) */
+    var keep = out.slice().sort(function (a, b) { return b.worst - a.worst; }).slice(0, 7);
+    keep.sort(function (a, b) { return (a.kind === 'scene') - (b.kind === 'scene') || a.t - b.t; });
+    try { localStorage.setItem(PKEY, JSON.stringify({ id: e.id, list: keep.map(function (p) { return { id: p.id, kind: p.kind, victim: p.victim, tag: p.tag, short: p.short, caption: p.caption, url: p.url }; }) })); }
+    catch (er) { try { localStorage.setItem(PKEY, JSON.stringify({ id: e.id, list: keep.slice(0, 3).map(function (p) { return { id: p.id, kind: p.kind, victim: p.victim, tag: p.tag, short: p.short, caption: p.caption, url: p.url }; }) })); } catch (er2) {} }
+  }
+  /* ---------------- the interrogation room: its own page, over this one, this room frozen behind it */
+  function openInterro(e, resume) {
+    if (!e || R0.interro || TR.noInterro) return false;
+    try { if (!resume) localStorage.setItem(CKEY, JSON.stringify({ v: 1, id: e.id })); } catch (er) { return false; }
+    var f = document.createElement('iframe'); f.id = 'tr-interro'; f.src = 'interro.html?v=2.0.0'; f.title = 'interview room 2'; f.allow = 'autoplay';
+    document.body.appendChild(f);
+    var I = R0.interro = { f: f, e: e, ready: false };
+    I.to = setTimeout(function () {
+      /* it never said it was there: the old way, the booking card */
+      if (R0.interro !== I || I.ready) return;
+      closeInterro(); showBooking(e); flashEl.classList.add('on', 'out');
+    }, 12000);
+    return true;
+  }
+  /* the booking card instead of the interrogation (it wouldn't open): the case closes here, let go */
+  function closeCase(id, outcome) {
+    try { localStorage.removeItem(CKEY); } catch (er) {}
+    var r = rap(), a = r.arrests.filter(function (x) { return x.id === id; })[0];
+    if (a && a.outcome === 'pending') { a.outcome = outcome; saveRap(r); }
+  }
+  function closeInterro() { var I = R0.interro; if (!I) return; clearTimeout(I.to); try { I.f.remove(); } catch (e) {} R0.interro = null; }
+  window.addEventListener('message', function (ev) {
+    var I = R0.interro, d = ev.data; if (!I || !d || !d.interro || ev.source !== I.f.contentWindow) return;
+    if (d.interro === 'ready') { I.ready = true; clearTimeout(I.to); flashEl.classList.remove('on', 'out'); return; }
+    if (d.interro === 'exit') { if (TR.ui && TR.ui.exit) TR.ui.exit(); return; }
+    if (d.interro === 'done') {
+      flashEl.classList.remove('out'); flashEl.classList.add('on');
+      setTimeout(function () {
+        closeInterro();
+        if (d.outcome === 'walk') walkFree('released. there\'s a car on the street for a while: keep it down');
+        else if (d.outcome === 'escape') { walkFree('you ran. they\'re looking for you'); HT.v = 72; REC.fled = true; }
+        else release(d.outcome === 'jail' ? 'charged. sentencing comes in the next update' : null);
+        setTimeout(function () { flashEl.classList.add('out'); }, 120);
+      }, 260);
+    }
+  });
+  /* let go: the police out of the room (theirs, living and dead, and what they dropped), yours still in it, the heat
+     back to nothing but the street watching */
+  function walkFree(msg) {
+    R0.end();
+    for (var i = G.guys.length - 1; i >= 0; i--) if (G.guys[i].cop) BODY.destroy(G.guys[i]);
+    TR.frozen = false;
+    if (HT.setWatch) HT.setWatch(5 * 60 * 1000, 1.5);
+    if (TR.sfx && TR.sfx.vol) TR.sfx.vol();
+    if (TR.ui) { TR.ui.toast(msg); if (TR.ui.onReset) TR.ui.onReset(); }
+  }
+  R0.walkFree = walkFree;
   /* out the front door, for now: the room clean, the heat gone */
-  function release() {
+  function release(msg) {
     arrEl.classList.remove('on'); flashEl.classList.remove('on', 'out');
     R0.end();
     TR.frozen = false;
     if (TR.resetRoom) TR.resetRoom();
     if (TR.sfx && TR.sfx.vol) TR.sfx.vol();
-    if (TR.ui) TR.ui.toast('released, pending the detectives');
+    if (TR.ui) TR.ui.toast(msg || 'released, pending the detectives');
   }
   R0.end = function () {
     R0.on = false; R0.arresting = false; R0.spawning = false; R0.queue = []; R0.ins.length = 0; R0.timers.length = 0; R0.roe = 0; R0.tier = 0; R0.wave = 0; R0.ordersAt = 0; R0.wires = null; R0.tilt = 0; R0.tiltTo = 0;
@@ -869,7 +983,16 @@
   window.addEventListener('pagehide', fled);
   /* back after running: they're still out there */
   (function () {
-    var r = rap();
+    var r = rap(), c = null;
+    try { c = JSON.parse(localStorage.getItem(CKEY) || 'null'); } catch (e) {}
+    var open = c && r.arrests.filter(function (a) { return a.id === c.id && a.outcome === 'pending'; })[0];
+    if (open) {
+      /* you left in the middle of it: you're still in that chair */
+      R0.arresting = true;
+      setTimeout(function () { TR.frozen = true; flashEl.classList.add('on'); if (!openInterro(open, true)) { R0.end(); TR.frozen = false; flashEl.classList.add('out'); } }, 400);
+      return;
+    }
+    if (c) try { localStorage.removeItem(CKEY); } catch (e) {}
     if (r.wanted) { HT.v = 72; REC.fled = true; setTimeout(function () { if (TR.ui) TR.ui.toast('they\'re still looking for you'); }, 1400); }
   })();
   hudRaid();

@@ -99,9 +99,13 @@ M.Events.on(G.engine, 'beforeUpdate', ev => {
   lastStepMs = dms;
   G.dt = h; G.t += h;
   if (G.away()) return;
+  const ac = window.audioCtx, now = ac ? ac.currentTime : 0;
   for (const g of G.guys) {
     if (g.cleared) continue;
     try { BR.update(g, h); } catch (e) { G.err('brain', e); }
+    /* the mouth a scream opened shuts again once the sound is over (unless something else is working it) */
+    if (g.talkEnd > G.t && !g.mouthHeld && g.alive) g.mouth = 0.08 + 0.36 * Math.abs(Math.sin(G.t * 14 + g.id)) * (0.6 + 0.4 * Math.sin(G.t * 3.7 + g.id * 2));
+    else if (g.mouth > 0 && !g.mouthHeld && !(g.voice && ac && g.voice.end > now)) g.mouth = Math.max(0, g.mouth - h * 3);
     if (!g.awake && g.br && g.br.s && g.br.s.held) G.wake(g);              /* picked up: he's in it now */
   }
 });

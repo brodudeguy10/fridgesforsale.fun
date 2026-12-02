@@ -13,7 +13,7 @@
   var M = window.Matter;
   /* the room, in the guy's own pixels: the floor he stands on is y = H, the back wall ends at H - seam, and the
      frame shows a little of the side walls, the ceiling and the floor in front of him */
-  var R = window.TR_ROOM = { W: 560, H: 300, side: 18, top: 22, front: 26, seam: 18 };
+  var R = window.TR_ROOM = Object.assign({ W: 560, H: 300, side: 18, top: 22, front: 26, seam: 18 }, window.TR_ROOM_SET || {});
   var VW = R.W + R.side * 2, VH = R.H + R.top + R.front;
   /* how finely to draw his layers: as fine as the screen will show him, no finer (1.5 to 3.5 of his pixels each) */
   (function () {
@@ -31,7 +31,7 @@
   M.World.add(engine.world, [ground, leftWall, rightWall, ceiling]);
 
   /* ---------------- the rest of what the guy's code reaches for */
-  var view = document.getElementById('tr-view');
+  var view = document.getElementById(window.TR_VIEW || 'tr-view');
   window.render = { canvas: view, context: view.getContext('2d'), options: { width: R.W, height: R.H, background: 'transparent', wireframes: false }, bounds: { min: { x: 0, y: 0 }, max: { x: R.W, y: R.H } } };
   window.mouseConstraint = { constraint: { bodyB: null, pointB: null, stiffness: 0.2 }, mouse: { position: { x: R.W / 2, y: R.H / 2 }, button: -1 }, collisionFilter: { category: 0x0001, mask: 0xFFFFFFFF, group: 0 } };
   window.spawnedFridges = [];
@@ -65,7 +65,9 @@
   /* ---------------- this room's dead aren't the fridge page's: its body count lives under its own key */
   try {
     var gi = Storage.prototype.getItem, si = Storage.prototype.setItem;
-    var map = function (k) { return k === 'ffs_bodycount' ? 'ffs_torture_bodycount' : k; };
+    /* (the interrogation room has men in it who aren't yours to count: its page points this somewhere else) */
+    var KEYS = window.TR_KEYS || { ffs_bodycount: 'ffs_torture_bodycount' };
+    var map = function (k) { return Object.prototype.hasOwnProperty.call(KEYS, k) ? KEYS[k] : k; };
     Storage.prototype.getItem = function (k) { return gi.call(this, map(k)); };
     Storage.prototype.setItem = function (k, v) { return si.call(this, map(k), v); };
   } catch (e) {}

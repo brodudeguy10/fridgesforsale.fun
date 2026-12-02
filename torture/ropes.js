@@ -61,7 +61,8 @@
     initPts(r); ropes.push(r); sel = r;
     var mx = (pa.x + pb.x) / 2;
     if (TR.sfx) TR.sfx.rope(mx, kind === 'chain');
-    [a, b].forEach(function (e) { if (e.type === 'part' && e.p.guy) G.wake(e.p.guy); });
+    /* he's been tied up: that goes on the record (the raid's case file asks) */
+    [a, b].forEach(function (e) { if (e.type === 'part' && e.p.guy) { G.wake(e.p.guy); e.p.guy.__tied = e.p.guy.__tied || kind; } });
     if (b.type === 'bolt' || a.type === 'bolt') { var bp = a.type === 'bolt' ? pa : pb; if (TR.sfx) TR.sfx.play('step_metal', { x: bp.x, gain: 0.3, rate: 1.4 }); }
     if (TR.ui) TR.ui.onTool();
     return r;

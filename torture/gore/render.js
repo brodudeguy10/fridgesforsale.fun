@@ -77,7 +77,7 @@ function drawPart(ctx, g, p) {
   if (p.kind === 'head') { if (dummy(g)) drawFaceReal(ctx, g, p); else drawFace(ctx, g, p); if (t && t.over) blit(ctx, t.over); if (g.hatOn && g.look.hat) drawHat(ctx, d.r * S, g.look.hatCol); }
   if (p.kind === 'hand') drawFingers(ctx, g, p);
   /* what an officer has on, over the part, in the part's own frame (torture/cops.js) */
-  if (G.gear && g.cop) { try { G.gear(ctx, g, p); } catch (e) { G.err('gear', e); } }
+  if (G.gear && (g.cop || g.det)) { try { G.gear(ctx, g, p); } catch (e) { G.err('gear', e); } }
   ctx.restore();
 }
 /* the cut end of a part: skin, fat, muscle in rings, the bone in the middle, the marrow in that *//* the cut end of a part: skin, fat, muscle in rings, the bone in the middle, the marrow in that */
@@ -166,7 +166,9 @@ function drawFaceReal(ctx, g, p) {
   }
   /* the eyes: white, iris, pupil, a wet glint; the upper lid comes down with pain, closes when he's out, sits
      half down and dull when he's dead */
-  const lid = dead ? 0.58 : out ? 1 : clamp(0.22 + k * 0.38 + (br.mode === 'getup' ? 0.1 : 0) + (g.cop ? 0.12 : 0), 0.2, 0.75);
+  /* a face told how to look (the detectives' moods): lids, brows, the set of the mouth, a flush */
+  const fx = !dead && !out && g.face ? g.face : null;
+  const lid = dead ? 0.58 : out ? 1 : fx ? clamp(0.22 + k * 0.38 + (fx.lid || 0), 0.04, 0.9) : clamp(0.22 + k * 0.38 + (br.mode === 'getup' ? 0.1 : 0) + (g.cop ? 0.12 : 0), 0.2, 0.75);
   for (let e = 0; e < 2; e++) {
     const ex = (e ? 0.36 : -0.36) * r, ey = -0.12 * r, ew = r * 0.17, eh = r * 0.095;
     if (eyeOut[e]) {
@@ -200,10 +202,13 @@ function drawFaceReal(ctx, g, p) {
   if (!g.dusty) {
     ctx.strokeStyle = 'rgba(58,36,24,0.85)'; ctx.lineCap = 'round'; ctx.lineWidth = 1.1;
     /* a police officer's come down and in instead, until it hurts enough: he's not scared of you */
-    const hard = g.cop && !dead ? 1 - k : 0;
-    for (const sd of [-1, 1]) { const inner = { x: sd * r * 0.14, y: -r * 0.36 - k * r * 0.08 + hard * r * 0.1 }, mid = { x: sd * r * 0.34, y: -r * 0.42 + k * r * 0.02 + hard * r * 0.01 }, outer = { x: sd * r * 0.55, y: -r * 0.35 + k * r * 0.06 - hard * r * 0.05 }; ctx.beginPath(); ctx.moveTo(inner.x, inner.y); ctx.quadraticCurveTo(mid.x, mid.y - r * 0.03, outer.x, outer.y); ctx.stroke(); }
+    const hard = fx ? (fx.hard || 0) * (1 - k) : g.cop && !dead ? 1 - k : 0;
+    if (fx && fx.brow) ctx.strokeStyle = fx.brow;
+    for (const sd of [-1, 1]) { const up = fx && fx.lift && Math.sign(fx.lift) === sd ? Math.abs(fx.lift) * r * 0.1 : 0; const inner = { x: sd * r * 0.14, y: -r * 0.36 - k * r * 0.08 + hard * r * 0.1 - up * 0.6 }, mid = { x: sd * r * 0.34, y: -r * 0.42 + k * r * 0.02 + hard * r * 0.01 - up }, outer = { x: sd * r * 0.55, y: -r * 0.35 + k * r * 0.06 - hard * r * 0.05 - up * 0.7 }; ctx.beginPath(); ctx.moveTo(inner.x, inner.y); ctx.quadraticCurveTo(mid.x, mid.y - r * 0.03, outer.x, outer.y); ctx.stroke(); }
     if (k > 0.45 && !dead) { ctx.strokeStyle = 'rgba(80,36,26,0.35)'; ctx.lineWidth = 0.45; ctx.beginPath(); ctx.moveTo(-r * 0.04, -r * 0.4); ctx.lineTo(-r * 0.02, -r * 0.3); ctx.moveTo(r * 0.04, -r * 0.4); ctx.lineTo(r * 0.02, -r * 0.3); ctx.stroke(); }
   }
+  /* angry enough, the blood comes up into his face */
+  if (fx && fx.flush > 0.02) { ctx.fillStyle = `rgba(170,30,20,${(0.22 * Math.min(1, fx.flush)).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(0, r * 0.05, r * 0.85, r * 0.78, 0, 0, Math.PI * 2); ctx.fill(); }
   /* the nose: a bridge in shadow down one side, the tip, the nostrils */
   ctx.strokeStyle = 'rgba(90,40,30,0.45)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(-r * 0.06, -r * 0.06); ctx.quadraticCurveTo(-r * 0.1, r * 0.12, -r * 0.13, r * 0.2); ctx.stroke();
   ctx.fillStyle = skinDark; ctx.beginPath(); ctx.ellipse(0, r * 0.22, r * 0.1, r * 0.055, 0, 0, Math.PI * 2); ctx.fill();
@@ -217,7 +222,9 @@ function drawFaceReal(ctx, g, p) {
     if (open > 0.2) { ctx.save(); ctx.beginPath(); ctx.ellipse(0, my, mw, mh, 0, 0, Math.PI * 2); ctx.clip(); ctx.fillStyle = '#ece4d2'; const lost = g.teeth || 0; for (let i = 0; i < 6; i++) { if (i < lost * 1.5 && i % 2 === 0) continue; ctx.fillRect(-mw * 0.7 + i * mw * 0.24, my - mh, mw * 0.2, mh * 0.42); } ctx.restore(); }
     ctx.strokeStyle = dead ? (dk > 0.05 ? '#5a4c5a' : '#6a4048') : '#7a4038'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.ellipse(0, my, mw, mh, 0, 0, Math.PI * 2); ctx.stroke();
   } else {
-    ctx.strokeStyle = dead ? (dk > 0.05 ? '#5a4c5a' : '#6a4048') : '#6a3830'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(-mw, my); ctx.quadraticCurveTo(0, my + r * 0.03 - k * r * 0.05, mw, my); ctx.stroke();
+    /* closed: a smile lifts the corners, a frown drops them, a smirk lifts one */
+    const sm = fx ? fx.smile || 0 : 0, sk = fx ? fx.smirk || 0 : 0;
+    ctx.strokeStyle = dead ? (dk > 0.05 ? '#5a4c5a' : '#6a4048') : '#6a3830'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(-mw, my - sm * r * 0.035); ctx.quadraticCurveTo(0, my + r * 0.03 - k * r * 0.05 + sm * r * 0.05, mw, my - sm * r * 0.035 - sk * r * 0.07); ctx.stroke();
     ctx.strokeStyle = 'rgba(110,60,50,0.35)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(-mw * 0.6, my + r * 0.09); ctx.quadraticCurveTo(0, my + r * 0.12, mw * 0.6, my + r * 0.09); ctx.stroke();
   }
   /* blood coming up from his chest: out of the corner of his mouth and down his chin */
@@ -350,9 +357,12 @@ G.draw = function (ctx) {
   for (const g of G.guys) {
     if (g.cleared) continue;
     if (G.flesh) G.flesh.tick(g);
-    const fade = g.gone ? Math.max(0, 1 - (G.ms() - g.gone) / (G.TUNE.fadeTime * 1000)) : 1;
+    const fade = (g.gone ? Math.max(0, 1 - (G.ms() - g.gone) / (G.TUNE.fadeTime * 1000)) : 1) * (g.alpha == null ? 1 : g.alpha);
+    if (fade <= 0.002) continue;
+    /* a man drawn somewhere other than where his body is (the interrogation: going out through the door) */
+    if (g.xf) { ctx.save(); try { g.xf(ctx); } catch (e) {} }
     ctx.globalAlpha = fade;
-    drawShadow(ctx, g);
+    if (!g.noShadow) drawShadow(ctx, g);
     for (let layer = 0; layer <= 2; layer++) {
       if (layer === 1) drawNeck(ctx, g);
       drawCaps(ctx, g, layer);
@@ -362,8 +372,9 @@ G.draw = function (ctx) {
       if (G.skin) { G.skin.creases(ctx, g, layer); G.skin.draw(ctx, g, layer); }
     }
     /* and what he's holding in front of him: the gun, the shield (torture/cops.js) */
-    if (G.gearOver && g.cop) { try { G.gearOver(ctx, g); } catch (er) { G.err('gearOver', er); } }
+    if (G.gearOver && (g.cop || g.det)) { try { G.gearOver(ctx, g); } catch (er) { G.err('gearOver', er); } }
     ctx.globalAlpha = 1;
+    if (g.xf) ctx.restore();
   }
   if (G.gibs && G.gibs.drawFront) G.gibs.drawFront(ctx);
   if (G.blood) G.blood.draw(ctx);
@@ -372,6 +383,19 @@ G.draw = function (ctx) {
   ctx.restore();
 };
 R.drawPart = drawPart;
+/* one forearm and its hand again, with the caps at the elbow and the wrist: drawn over whatever went over him after
+   he was drawn (the interrogation's table, when his hands are on it) */
+R.drawForearm = function (ctx, g, L2) {
+  const fade = g.gone ? Math.max(0, 1 - (G.ms() - g.gone) / (G.TUNE.fadeTime * 1000)) : 1; ctx.globalAlpha = fade;
+  for (const j of g.joints) {
+    if (j.broken || j.b.gone || j.a.gone || j.section || (j.id !== 'elbow' + L2 && j.id !== 'wrist' + L2)) continue;
+    const pv = G.body.pivot(j), w = Math.min(j.b.def.wh ? j.b.def.wh[0] : 8, j.a.def.wh ? j.a.def.wh[0] : 8) * S * 0.47;
+    ctx.fillStyle = capColour(g, j.b, true); ctx.beginPath(); ctx.arc(pv.x, pv.y, w, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = dummy(g) ? 'rgba(14,8,6,0.4)' : 'rgba(0,0,0,0.35)'; ctx.lineWidth = dummy(g) ? 0.6 : 0.8; ctx.stroke();
+  }
+  for (const id of ['larm' + L2, 'hand' + L2]) { const p = g.parts[id]; if (p && !p.gone && !p.removed && p.attached) drawPart(ctx, g, p); }
+  ctx.globalAlpha = 1;
+};
 /* names: the waiting guy keeps the page's own label (THE VENDOR borrows it), the extras get theirs drawn */
 function names(ctx) {
   const nm = document.getElementById('guyName');

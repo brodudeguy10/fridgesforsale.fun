@@ -486,8 +486,8 @@ function blendTo(br, id, t, k, w) { br.tgt[id] = (br.tgt[id] || 0) + (t - (br.tg
 /* how far into the hands-up pose he is (0..1): it comes up after a moment's reaction, eases down when the gun leaves
    him, and a shot or a hit knocks it out of him for a moment */
 function surrender(g, h) {
-  /* a police officer doesn't put his hands up for you */
-  if (g.cop) { g.br.surr = 0; g.br.aimT = 0; return false; }
+  /* a police officer doesn't put his hands up for you, and neither does a detective */
+  if (g.cop || g.det) { g.br.surr = 0; g.br.aimT = 0; return false; }
   const br = g.br, aimed = aimedAt(g);
   br.aimT = aimed ? br.aimT + h : Math.max(0, br.aimT - h * 2);
   const flinch = G.t < (br.flinchUntil || 0);
@@ -506,8 +506,10 @@ function hands(g, h, strength) {
   surrender(g, h);
   const threatK = br.threat ? clamp(1.2 - br.threat.t, 0, 1) : 0;
   if (threatK > 0.2) { cover(g, br.threat.x, threatK * strength); return; }
-  /* an officer's arms are on his weapon: the raid's own code holds the pose (torture/cops.js) */
-  if (g.cop && g.cop.arms && g.cop.arms(g, h, strength)) return;
+  /* an officer's arms are on his weapon: the raid's own code holds the pose (torture/cops.js); a detective's are
+     wherever the interrogation puts them (torture/interro/dets.js) */
+  const hk = g.cop || g.det;
+  if (hk && hk.arms && hk.arms(g, h, strength)) return;
   /* shot at, or just hit: he flinches and covers his head */
   if (G.t < (br.flinchUntil || 0) && br.aimT > 0) { const mz = G.tools && G.tools.muzzle ? G.tools.muzzle() : null; cover(g, mz ? mz.x : hd.body.position.x + 1, 0.8 * strength); return; }
   const k = br.surr || 0;
@@ -842,6 +844,11 @@ function looking(g, h) {
   if (br.threat) tgt = { x: br.threat.x, y: br.threat.y };
   else if (G.tools && G.tools.pointer) tgt = G.tools.pointer;
   if (G.focus && G.t - G.focus.t < 1.5) tgt = G.focus;
+  /* told where to look (a detective: at you, which is straight out of the picture, or at the file, or his partner) */
+  if (g.lookAt) {
+    if (g.lookAt === 'you') { br.eye.x *= 0.8; br.eye.y *= 0.8; if (br.mode === 'stand') { br.tgt.neck = (br.tgt.neck || 0) * 0.85; br.k.neck = Math.max(br.k.neck || 0, 0.7 * Math.min(s.cap.will, s.cap.cons) * s.cap.neck); } return; }
+    tgt = g.lookAt;
+  }
   if (!tgt) return;
   const l = G.dirLocal(hd.body, tgt.x - hd.body.position.x, tgt.y - hd.body.position.y), m = Math.hypot(l.x, l.y) || 1;
   br.eye.x += (l.x / m - br.eye.x) * 0.2; br.eye.y += (l.y / m - br.eye.y) * 0.2;

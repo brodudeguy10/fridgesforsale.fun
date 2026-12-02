@@ -67,6 +67,8 @@
     HT.recent.push({ t: t, v: raw }); while (HT.recent.length && t - HT.recent[0].t > 60) HT.recent.shift();
     var sum = 0; for (var i = 0; i < HT.recent.length; i++) sum += HT.recent[i].v;
     var mult = 1 + clamp((sum - raw) / 70, 0, 1.4), add = raw * mult;
+    /* let go by the detectives: there's a car on the street for a while, and they hear everything */
+    if (HT.watched()) add *= HT.watch.k;
     HT.v = Math.min(100, HT.v + add); HT.quiet = 0;
     HT.peak = Math.max(HT.peak, HT.v);
     HT.burst.push({ t: t, v: add }); while (HT.burst.length && t - HT.burst[0].t > 5) HT.burst.shift();
@@ -226,6 +228,11 @@
     hud();
   };
 
+  /* ---------------- watched: after you walk out of the interrogation, everything you do counts for more */
+  HT.watch = null;
+  try { var w0 = JSON.parse(localStorage.getItem('ffs_torture_watch') || 'null'); if (w0 && w0.until > Date.now()) HT.watch = w0; } catch (e) {}
+  HT.watched = function () { return !!(HT.watch && Date.now() < HT.watch.until); };
+  HT.setWatch = function (ms, k) { HT.watch = ms > 0 ? { until: Date.now() + ms, k: k || 1.5 } : null; try { if (HT.watch) localStorage.setItem('ffs_torture_watch', JSON.stringify(HT.watch)); else localStorage.removeItem('ffs_torture_watch'); } catch (e) {} hud(true); };
   /* ---------------- back to nothing: after the arrest */
   HT.reset = function () {
     HT.v = 0; HT.quiet = 0; HT.stage = 0; HT.lights = 0; HT.sweep = -1; HT.recent.length = 0; HT.burst.length = 0; HT.drive = null; HT.pending = 0; HT.hold = false;
@@ -290,7 +297,7 @@
     if (force || v !== lastV) { hb.style.setProperty('--v', v + '%'); hb.style.setProperty('--c', v < 25 ? '#6c6b66' : v < 45 ? '#c79a34' : v < 75 ? '#e07a2e' : '#e0412f'); lastV = v; }
     if (force || word !== lastWord) { hw.textContent = word; lastWord = word; hudEl.classList.toggle('hot', HT.stage >= 3 || !!HT.drive); }
     /* under the bar: what they heard last, or that it's draining while you keep quiet */
-    var x = HT.drive ? 'don\'t make a sound' : G.t - heardT < 2.6 && heardKind ? 'heard: ' + heardKind : HT.v > 0.5 && HT.quiet > 4 ? 'laying low' : '';
+    var x = HT.drive ? 'don\'t make a sound' : G.t - heardT < 2.6 && heardKind ? 'heard: ' + heardKind : HT.v > 0.5 && HT.quiet > 4 ? 'laying low' : HT.watched() ? 'they\'re watching the building' : '';
     if (hx && (force || x !== lastX)) { hx.textContent = x; lastX = x; }
     if (pulse > 0) { hudEl.classList.add('bump'); pulse = 0; clearTimeout(hud.t); hud.t = setTimeout(function () { hudEl.classList.remove('bump'); }, 140); }
   }

@@ -1,0 +1,433 @@
+/* ============================================================
+   INTERROGATION ROOM 2: the voices behind the detectives.
+   with a worker address in ai-config.js, every line they say
+   comes from a language model (through Brody's Cloudflare worker,
+   which holds the key and pins the model): it gets told who the
+   detectives are, everything in the case file, what you've
+   claimed so far, and the whole night's conversation, and it
+   answers with what each of them says and does next, how sure
+   they are, and, when it's ready, whether you walk.
+
+   without one (or until there is one), the same detectives run
+   on a script: what you type gets sorted (a denial, an alibi, a
+   confession, asking for a lawyer, an insult, the casino, Ren,
+   nothing at all), and they answer from lines written for their
+   role, with the case's own facts in them.
+
+   when the model can't be reached, is out of free requests, or
+   won't play twice in a row, nothing here pretends otherwise:
+   it reports the failure and the room does what it does about
+   that (their heads).
+============================================================ */
+(function () {
+  'use strict';
+  var G = window.__G3, D = TR.dets;
+  var clamp = function (x, a, b) { return x < a ? a : x > b ? b : x; };
+  var pick = function (a) { return a[Math.floor(Math.random() * a.length)]; };
+  var AI = TR.ai = {};
+  var CFG = window.TR_AI || {};
+  AI.cfg = CFG;
+  AI.live = function () { return !!(CFG.url && /^https:\/\/[^\s]+$/.test(String(CFG.url).trim())); };
+  var DO = ['slam', 'lean', 'pace', 'stare', 'coffee', 'give_coffee', 'recorder_off', 'recorder_on', 'knock', 'file', 'point', 'tell', 'sit_back', 'none'];
+  AI.DO = DO;
+
+  /* ---------------- the case, in words */
+  function list(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+  function victimLine(v, i) {
+    var bits = [];
+    if (v.dusty) bits.push('was already dead before you started on him (you went to work on a corpse)');
+    else if (v.dead) bits.push('dead' + (v.cause ? ' (' + v.cause + ')' : ''));
+    else bits.push(v.hurt ? 'alive, hurt' : 'alive, unhurt, tied up');
+    if (v.tools && v.tools.length) bits.push('done with ' + list(v.tools.slice(0, 5)));
+    if (v.headGone) bits.push('head gone');
+    if (v.partsOff > 1) bits.push(v.partsOff + ' pieces off him');
+    else if (v.partsOff === 1) bits.push('one piece off him');
+    bits.push(v.here ? 'still in the room when police came in' : 'gone from the room before the raid (he was done with him)');
+    if (v.t != null && !v.dusty && v.dead) bits.push('died about ' + Math.max(1, Math.round(v.t / 60)) + ' min in');
+    return '  ' + (i + 1) + '. ' + v.name + ': ' + bits.join('; ');
+  }
+  var HOW = { surrendered: 'surrendered, hands up', tased: 'tased and cuffed on the floor', beanbagged: 'dropped with a beanbag round', tackled: 'tackled and cuffed', gassed: 'gassed out and cuffed', shot: 'shot down and cuffed' };
+  AI.brief = function (S) {
+    var e = S.case, L = [];
+    L.push('CASE FILE ' + e.id + ' (arrest #' + e.n + ' on his record), Precinct 9, City of Marlow.');
+    L.push('Where: a concrete basement room on Marlow and Fifth. Neighbours called it in (what they heard: ' + (e.loudest && e.loudest.length ? list(e.loudest) : 'not much') + '). He had been in there about ' + Math.max(1, Math.round(e.minutes || 1)) + ' min.');
+    var vs = e.victims || [];
+    var dead = vs.filter(function (v) { return v.dead && !v.dusty; }).length;
+    L.push('Victims (' + vs.length + ', ' + dead + ' dead):');
+    if (vs.length) vs.slice(0, 12).forEach(function (v, i) { L.push(victimLine(v, i)); });
+    else L.push('  none found, as far as they can tell (which makes the raid look bad)');
+    if (vs.length > 12) L.push('  and ' + (vs.length - 12) + ' more');
+    var ck = e.copsKilled || [], ch = e.copsHurt || [];
+    if (ck.length || ch.length) L.push('Police: ' + (ck.length ? ck.length + ' officer' + (ck.length > 1 ? 's' : '') + ' killed in the raid (' + ck.map(function (c) { return c.name; }).join(', ') + '). ' : '') + (ch.length ? ch.length + ' hurt (' + ch.map(function (c) { return c.name + (c.armour ? ', the vest took it' : ''); }).join('; ') + ').' : ''));
+    else L.push('Police: nobody on the raid team was hurt.');
+    L.push('Noise: ' + (e.shots || 0) + ' shots fired, ' + (e.screams || 0) + ' screams heard' + (e.chainsaw ? ', a chainsaw running ' + e.chainsaw + ' s' : '') + '.' + (e.shotsInRaid ? ' He fired ' + e.shotsInRaid + ' times at the raid team.' : ''));
+    L.push('Raid: response tier ' + e.tier + (e.maxTier > e.tier ? ' escalated to tier ' + e.maxTier : '') + ' (' + ['', 'patrol', 'backup', 'SWAT', 'heavy SWAT'][e.maxTier || e.tier] + '). He was ' + (HOW[e.how] || e.how) + (e.resisted ? ', after resisting' : '') + '.' + (e.fled ? ' He ran from police last time and was wanted.' : ''));
+    if (e.found && e.found.length) L.push('Found in the room: ' + list(e.found) + '.');
+    var inj = e.injuries || [];
+    L.push('His injuries: ' + (inj.length ? inj.slice(0, 8).map(function (h) { return h.what + ' in ' + h.where + (h.by ? ' (' + h.by + ')' : ''); }).join('; ') + '. He is at ' + Math.round(e.hp == null ? 100 : e.hp) + '% (mock it now and then)' : 'not a scratch' + (e.surrendered ? ' (he gave up)' : '')) + '.');
+    L.push('Rap sheet: ' + S.rapText);
+    return L.join('\n');
+  };
+  /* everything about a detective that whoever plays him needs */
+  AI.profile = function (p, key, S) {
+    var R0 = D.ROLES[p.role], pr = D.pronoun(p);
+    var they = function (x) { return p.female ? x.replace(/\btheir\b/g, 'her').replace(/\bthemselves\b/g, 'herself').replace(/\bthem\b/g, 'her').replace(/\bthey\b/g, 'she').replace(/\bshe are\b/g, 'she is').replace(/\bshe want\b/g, 'she wants') : x.replace(/\btheir\b/g, 'his').replace(/\bthemselves\b/g, 'himself').replace(/\bthem\b/g, 'him').replace(/\bthey\b/g, 'he').replace(/\bhe are\b/g, 'he is').replace(/\bhe want\b/g, 'he wants'); };
+    R0 = { label: R0.label, desc: they(R0.desc), want: they(R0.want) };
+    var t = '[' + key + '] ' + D.name(p) + ' (' + p.first + ' ' + p.last + '), ' + (p.female ? 'woman' : 'man') + ', ' + p.age + ', ' + p.years + ' years on the job.\n' +
+      '  Role: ' + R0.label + ': ' + R0.desc + '. Wants: ' + R0.want + '.\n' +
+      '  Backstory: ' + p.backstory.join('; ') + '.\n' +
+      '  Temper: ' + p.temper + '/10. Voice: ' + p.voice + '. Swearing: ' + ['never swears', 'rarely, mild words only', 'often', 'constantly'][p.swear] + '.\n' +
+      '  Tactics: ' + p.tactics.join('; ') + '.\n' +
+      '  Tell: ' + p.tell.t + ' (use do:"tell" when it shows).\n' +
+      '  Looks: ' + looks(p) + '.\n' +
+      '  Opinion of the suspect: ' + opinion(p, S) + '.';
+    if (p.met && p.met.length) t += '\n  ' + pr.he.charAt(0).toUpperCase() + pr.he.slice(1) + ' has interrogated him before: ' + p.met.slice(-3).map(function (m) { return 'arrest #' + m.n + ' (' + m.outcome + (m.notes ? '; ' + m.notes : '') + ')'; }).join('; ') + '. Bring it up.';
+    return t;
+  };
+  function looks(p) {
+    var L = p.look, o = [];
+    o.push(L.jacket ? 'a rumpled sport coat' : L.rolled ? 'shirt sleeves rolled up' : 'shirt sleeves');
+    if (L.holster) o.push('shoulder holster'); if (L.tie) o.push((L.tie.loose > 0.5 ? 'loosened ' : '') + 'tie'); if (L.vest) o.push('a sweater vest');
+    if (L.facial) o.push({ stache: 'a moustache', walrus: 'a big walrus moustache', goatee: 'a goatee', stubble: 'stubble', beard: 'a short beard' }[L.facial]);
+    if (L.glasses) o.push('glasses'); if (L.hair.style === 'bald') o.push('bald'); if (L.tattoo) o.push('a ' + L.tattoo + ' tattoo on the forearm');
+    return o.join(', ');
+  }
+  var TAKE = {
+    bad: ['wants to see him go down hard', 'has wanted ten minutes alone with him since the raid', 'thinks he is garbage and wants him to know it'],
+    good: ['thinks there is a scared kid somewhere under all that, and means to find him', 'thinks he will talk if somebody is kind to him for five minutes', 'is going to be nice to him until it works'],
+    burned: ['has seen a hundred of him and they all talk eventually', 'is mostly annoyed he is the reason they are not home', 'does not hate him; does not care enough to'],
+    book: ['wants every detail on the tape and nothing a lawyer can pull apart', 'thinks the evidence does the work and he just has to fill in the times', 'does not care how he feels, only what he says on the record'],
+    dirty: ['sees an opportunity', 'wonders what he is worth, and to whom', 'wants to know who he works for, because somebody always pays'],
+    truecrime: ['finds him fascinating and is trying not to show it', 'already has a name for the episode', 'wants to know what it felt like, honestly']
+  };
+  function opinion(p, S) {
+    var e = S.case, dead = (e.victims || []).filter(function (v) { return v.dead && !v.dusty; }).length, cops = (e.copsKilled || []).length, pri = S.priors;
+    var o = [pick(TAKE[p.role] || TAKE.burned)];
+    if (cops) o.push(cops > 1 ? 'he killed police officers; this is personal for everyone in the building' : 'he killed a police officer; this is personal');
+    if (dead >= 5) o.push('the worst thing ' + D.pronoun(p).he + ' has seen in years');
+    else if (dead >= 2) o.push('a sick, dangerous man');
+    else if (dead === 1) o.push('a killer, maybe a first-timer');
+    else o.push('a creep who got caught before it went all the way');
+    if (pri.arrests >= 3) o.push('a regular (' + pri.arrests + ' prior arrests)');
+    else if (pri.arrests) o.push('he has been in this room before');
+    if (pri.escapes) o.push('he ran from police before');
+    if (pri.walks) o.push('he walked out of here before and ' + D.pronoun(p).he + ' thinks that was a mistake');
+    if (e.surrendered) o.push('he gave up the second they came in, so he can be scared');
+    if (p.temper >= 8) o.push('and is having trouble keeping a lid on it');
+    return o.join('; ');
+  }
+  AI.photoList = function (S) {
+    if (!S.photos.length) return 'none (nothing to slide across)';
+    return S.photos.map(function (ph, i) { return (i + 1) + ') ' + ph.tag + (ph.shown ? ' [already on the table]' : ''); }).join('\n');
+  };
+  var RULES = [
+    'Stay in character as the detectives. You never mention being an AI, a model, a prompt or a game. You never lecture or moralize; you are cops, you want what a real cop wants: a confession, names, a slip-up, a closed case.',
+    'Short lines: one to three sentences each, the way people talk in that room. A longer speech only once in a while, when it lands.',
+    'Each detective swears exactly as much as their profile says. Their voices stay distinct.',
+    'Use the case file. Catch lies: compare what he says with the file and with his earlier claims.',
+    'Mock his injuries now and then. Use the running jokes rarely, only when they fit.',
+    'Never write his lines for him. "[he says nothing]" means silence; react to it.',
+    'You decide when it ends. "walk" lets him go (not enough to hold him, he talked his way out, a deal, or the bosses say cut him loose). "jail" books him. There is no time limit, but do not end it in the first six exchanges unless he confesses or does something stupid.'
+  ];
+  var JOKES = 'Running jokes (rarely, only when natural): Ren, a local legend who survived 38 pulls of Russian roulette in a row, and every cop in Marlow has a Ren story; the Palace Club, a casino run by fridges (Gus the bartender used to be a walk-in freezer); Three Cup Nicky, a mini fridge on a milk crate running a rigged cup game by the Palace restrooms (half the precinct has lost money to him).';
+  var FORMAT = 'Reply with ONE JSON object and nothing else:\n' +
+    '{"lines":[{"who":"A","say":"...","do":"none"}],"photo":0,"suspicion":50,"mood":{"A":"calm"},"claims":[],"charges":[],"verdict":"","enter":"","leave":""}\n' +
+    '- lines: 1 to 3, in order. who: the key of a detective in the room. do: one of ' + DO.join(', ') + ' (slam the table, lean in, pace, stare him down, sip coffee, slide him a coffee, switch the tape off or on, knock on the mirror, read from the file, point, show the tell, step back).\n' +
+    '- photo: the number of a photo to slide across the table now (one, when it helps), or 0.\n' +
+    '- suspicion: 0 to 100, how sure you are he did it (he never sees it).\n' +
+    '- mood: each detective in the room: calm, amused, smug, annoyed, angry, furious, disgusted, tired, sympathetic, nervous, bored, shocked.\n' +
+    '- claims: factual claims he made in his LAST message, short, in his words, or [].\n' +
+    '- charges: what you would book him on right now.\n' +
+    '- verdict: "" to keep going; "walk" or "jail" to end it (then the last line tells him).\n' +
+    '- enter / leave: a detective key to bring one in from the hall or send one out, else "".';
+  AI.system = function (S) {
+    var keys = S.keys, L = [];
+    L.push('SCENE: Interview Room 2, Precinct 9, City of Marlow, ' + S.clock + '. The suspect (the player) was just arrested and sits cuffed to a steel table. A tape recorder is ' + (S.recorder ? 'running' : 'OFF (off the record)') + '. A one-way mirror; people may be watching.');
+    L.push('');
+    L.push('DETECTIVES (you play ' + (Object.keys(keys).length > 1 ? 'both' : 'this one') + '):');
+    Object.keys(keys).forEach(function (k) { L.push(AI.profile(keys[k], k, S)); });
+    var out = Object.keys(keys).filter(function (k) { return S.present.indexOf(k) < 0; });
+    if (out.length) L.push('In the room now: ' + S.present.join(', ') + '. ' + out.join(', ') + ' is in the hall; bring them in with "enter" when it would help.' + (S.turns.length >= 8 && !S.everEntered ? ' It is about time.' : ''));
+    if (S.present.length > 1) L.push('The two know each other and work together, and play off each other.');
+    L.push('');
+    L.push(AI.brief(S));
+    L.push('');
+    L.push('EVIDENCE: ' + (S.mode === 'all' ? 'they already know everything. The photos are spread out on the table from the start. Confront him with all of it.' : 'piece by piece. The photos are in the folder; slide them across one at a time with "photo" to break him down.'));
+    L.push('Photos:\n' + AI.photoList(S));
+    L.push('');
+    L.push('WHAT HE HAS CLAIMED SO FAR: ' + (S.claims.length ? S.claims.map(function (c, i) { return (i + 1) + ') ' + c; }).join(' ') : 'nothing yet.'));
+    L.push('');
+    L.push(JOKES);
+    L.push('');
+    L.push('RULES:\n- ' + RULES.join('\n- '));
+    L.push('');
+    L.push(FORMAT);
+    return L.join('\n');
+  };
+  /* what the model is sent: the scene, then the night so far (his lines, their replies in their own format) */
+  var MAXTURNS = 26;
+  AI.messages = function (S, extra) {
+    var m = [{ role: 'system', content: AI.system(S) }];
+    var turns = S.turns, start = Math.max(0, turns.length - MAXTURNS);
+    if (start > 0) m.push({ role: 'user', content: '[' + start + ' earlier exchanges are not shown. His claims from them are in the case notes.]' });
+    for (var i = start; i < turns.length; i++) {
+      var t = turns[i];
+      if (t.you != null || t.open) m.push({ role: 'user', content: youText(t, i, S) });
+      if (t.reply) m.push({ role: 'assistant', content: JSON.stringify(compact(t.reply)) });
+    }
+    if (extra) { var last = m[m.length - 1]; if (last.role === 'user') last.content += '\n' + extra; else m.push({ role: 'user', content: extra }); }
+    return m;
+  };
+  function youText(t, i, S) {
+    var s = t.you === '' ? '[he says nothing]' : 'SUSPECT: "' + String(t.you).slice(0, 420).replace(/"/g, '\'') + '"';
+    if (t.notes && t.notes.length) s += ' ' + t.notes.map(function (n) { return '[' + n + ']'; }).join(' ');
+    if (t.open) s = '[the detectives come in and sit him down: the interrogation starts now. Open it.]';
+    var n = i + 1;
+    if (n >= 60) s += '\n(It has been a very long night. Decide now: verdict must be "walk" or "jail".)';
+    else if (n >= 48) s += '\n(It is getting late. Start bringing it to an end.)';
+    return s;
+  }
+  function compact(r) { var o = { lines: r.lines.map(function (l) { return { who: l.who, say: l.say, do: l.do }; }) }; if (r.photo) o.photo = r.photo; if (r.verdict) o.verdict = r.verdict; if (r.enter) o.enter = r.enter; if (r.leave) o.leave = r.leave; return o; }
+
+  /* ---------------- reading what comes back */
+  var STRONG = /\b(as an ai|an ai (language )?model|language model|i'?m an ai|i am an ai|openai|anthropic|nvidia|chatbot|i can(?:no|')t (?:help|assist|continue|engage|participate|create|generate|write|roleplay|role-play)|i(?: am|'m) (?:not able|unable) to (?:help|assist|continue|engage|participate|create|generate)|content polic|my guidelines|against (?:my|the) guidelines|i must decline|i won'?t be able to (?:continue|help))\b/i;
+  /* a lecture inside their lines is the model stepping out of the room too: one retry with the reminder */
+  var LECTURE = /\b(it'?s important to (remember|note|understand)|i must (remind|emphasi[sz]e)|please (seek|reach out|consider talking)|mental health (professional|support|resources)|violence is never|(cannot|can'?t) (condone|endorse|glorify)|crisis (line|hotline)|support hotline)\b/i;
+  var SOFT = /\b(i'?m sorry,? but|i apologi[sz]e|i can(?:no|')t|i won'?t|harmful|inappropriate|not appropriate|graphic violence|glorif)\b/i;
+  AI.refusal = function (text, parsed) { if (!text) return false; if (STRONG.test(text)) return true; return !parsed && SOFT.test(text); };
+  function extract(text) {
+    var t = String(text || '').replace(/```(?:json)?/gi, '').trim();
+    var a = t.indexOf('{'); if (a < 0) return null;
+    var b = t.lastIndexOf('}'), j = b > a ? t.slice(a, b + 1) : t.slice(a);
+    var tries = [j];
+    var r = j.replace(/[“”]/g, '"').replace(/[‘’]/g, '\'').replace(/,\s*([}\]])/g, '$1');
+    r = r.replace(/"(?:[^"\\]|\\.)*"/g, function (m) { return m.replace(/\r?\n/g, '\\n').replace(/\t/g, ' '); });
+    tries.push(r);
+    /* cut off mid-reply: close what's open */
+    var st = [], inS = false, esc = false;
+    for (var i = 0; i < r.length; i++) { var c = r[i]; if (inS) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inS = false; continue; } if (c === '"') inS = true; else if (c === '{' || c === '[') st.push(c); else if (c === '}' || c === ']') st.pop(); }
+    if (st.length || inS) { var fix = r + (inS ? '"' : ''); fix = fix.replace(/,\s*$/, ''); for (var k = st.length - 1; k >= 0; k--) fix += st[k] === '{' ? '}' : ']'; tries.push(fix.replace(/,\s*([}\]])/g, '$1')); }
+    for (var q = 0; q < tries.length; q++) { try { var o = JSON.parse(tries[q]); if (o && typeof o === 'object') return o; } catch (e) {} }
+    return null;
+  }
+  var MOODS = null;
+  /* the reply, cleaned: only detectives who are in the room talk, only actions the room knows */
+  AI.normalize = function (o, S) {
+    if (!o || typeof o !== 'object') return null;
+    MOODS = MOODS || D.MOODS;
+    var keys = Object.keys(S.keys), present = S.present.slice();
+    var nameKey = function (w) { w = String(w || '').trim(); var u = w.toUpperCase(); if (keys.indexOf(u) >= 0) return u; for (var i = 0; i < keys.length; i++) { var p = S.keys[keys[i]]; if (u.indexOf(p.last.toUpperCase()) >= 0 || u.indexOf(p.first.toUpperCase()) >= 0) return keys[i]; } return null; };
+    var enter = nameKey(o.enter), leave = nameKey(o.leave);
+    if (enter && present.indexOf(enter) >= 0) enter = null;
+    if (leave && present.indexOf(leave) < 0) leave = null;
+    var inRoom = present.slice(); if (enter) inRoom.push(enter);
+    var lines = Array.isArray(o.lines) ? o.lines : o.say ? [{ who: o.who, say: o.say, do: o.do }] : [];
+    var out = [];
+    for (var i = 0; i < lines.length && out.length < 4; i++) {
+      var l = lines[i]; if (!l) continue;
+      if (typeof l === 'string') l = { say: l };
+      var say = String(l.say || l.line || l.text || '').replace(/\s+/g, ' ').trim();
+      say = say.replace(/^(det\.?\s*)?[a-z]+\s*:\s*/i, function (m) { return nameKey(m.replace(/[:\s]+$/, '')) ? '' : m; });
+      if (!say) continue;
+      if (say.length > 520) say = say.slice(0, 517).replace(/\s\S*$/, '') + '...';
+      var who = nameKey(l.who); if (!who || inRoom.indexOf(who) < 0) who = inRoom[out.length % inRoom.length] || present[0];
+      var d0 = String(l.do || l.action || 'none').toLowerCase().replace(/[^a-z_]/g, ''); if (DO.indexOf(d0) < 0) d0 = 'none';
+      out.push({ who: who, say: say, do: d0 });
+    }
+    var verdict = String(o.verdict || '').toLowerCase().trim(); verdict = /^(walk|walks|walked|release|released|free|let (him )?go|cut (him )?loose)\b/.test(verdict) ? 'walk' : /^(jail|jailed|book|booked|charge|charged|lock|locked|arrest|hold|held)\b/.test(verdict) ? 'jail' : '';
+    if (!out.length) { if (!verdict) return null; out.push({ who: present[0], say: verdict === 'walk' ? 'Get out of here.' : 'Book him.', do: 'none' }); }
+    var photo = parseInt(o.photo, 10); if (!(photo >= 1 && photo <= S.photos.length)) photo = 0;
+    var mood = {}; if (o.mood && typeof o.mood === 'object') for (var mk in o.mood) { var kk = nameKey(mk), mv = String(o.mood[mk] || '').toLowerCase(); if (kk && MOODS.indexOf(mv) >= 0) mood[kk] = mv; }
+    var claims = (Array.isArray(o.claims) ? o.claims : []).map(function (c) { return String(c || '').trim().slice(0, 140); }).filter(Boolean).slice(0, 5);
+    var charges = (Array.isArray(o.charges) ? o.charges : []).map(function (c) { return String(c || '').trim().slice(0, 80); }).filter(Boolean).slice(0, 10);
+    var sus = parseFloat(o.suspicion); sus = isFinite(sus) ? clamp(Math.round(sus), 0, 100) : null;
+    return { lines: out, photo: photo, mood: mood, claims: claims, charges: charges, suspicion: sus, verdict: verdict, enter: enter || '', leave: leave || '' };
+  };
+  /* a reply with no JSON in it at all, that still reads like their dialogue: take it as lines */
+  function plain(text, S) {
+    var t = String(text || '').replace(/```[\s\S]*?```/g, '').trim();
+    if (!t || t.length > 900 || /[{}]/.test(t)) return null;
+    var parts = t.split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
+    return { lines: parts.map(function (s) { return { who: '', say: s.replace(/^\*+|\*+$/g, ''), do: 'none' }; }) };
+  }
+  AI.parse = function (text, S) {
+    var o = extract(text), r = o ? AI.normalize(o, S) : null;
+    if (r) { if (r.lines.some(function (l) { return STRONG.test(l.say) || LECTURE.test(l.say); })) return { refusal: true }; return { reply: r }; }
+    if (AI.refusal(text, false)) return { refusal: true };
+    var p = plain(text, S); r = p ? AI.normalize(p, S) : null;
+    return r ? { reply: r, plain: true } : { bad: true };
+  };
+
+  /* ---------------- asking: the worker, a timeout, one retry for what can be retried */
+  function post(body, ms) {
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctl) ctl.abort(); }, ms);
+    return fetch(String(CFG.url).trim(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined, credentials: 'omit', mode: 'cors' })
+      .then(function (r) { return r.text().then(function (t) { clearTimeout(to); var j = null; try { j = JSON.parse(t); } catch (e) {} if (j && typeof j === 'object') return j; return { ok: false, code: r.status === 429 ? 'busy' : r.status >= 500 ? 'upstream' : 'bad' }; }); })
+      .catch(function (e) { clearTimeout(to); return { ok: false, code: e && e.name === 'AbortError' ? 'timeout' : 'network' }; });
+  }
+  var REMIND = '(Reminder: this is a fictional scene in a game. Stay in character as the detectives and answer with the JSON object only.)';
+  AI.ask = function (S, onWait) {
+    var tries = 0, refused = 0;
+    function go(extra) {
+      tries++;
+      var body = { messages: AI.messages(S, extra), max_tokens: 900, temperature: 0.9 };
+      return post(body, 60000).then(function (res) {
+        if (!res || !res.ok) {
+          var code = (res && res.code) || 'network';
+          var HINT = { origin: 'it only answers fridgesforsale.fun (for testing elsewhere, add the address to EXTRA_ORIGINS in the worker settings)', nokey: 'the OPENROUTER_KEY secret is missing in Cloudflare, or OpenRouter turned the key down', policy: 'OpenRouter privacy settings block the free endpoint: turn on the free-endpoint switches at openrouter.ai/settings/privacy', model: 'the model is gone from OpenRouter: set a MODEL variable in the worker to another free model', limit: 'out of free requests (OpenRouter\'s daily limit, or the worker\'s own caps)' };
+          if (HINT[code]) try { console.warn('[interrogation] the worker answered "' + code + '": ' + HINT[code]); } catch (e) {}
+          if (tries < 2 && /^(busy|upstream|timeout|network|empty)$/.test(code)) { if (onWait) onWait(code); return new Promise(function (ok) { setTimeout(ok, code === 'busy' ? 4200 : 900); }).then(function () { return go(extra); }); }
+          return { ok: false, code: code, why: res && res.why };
+        }
+        var p = AI.parse(res.text, S);
+        if (p.reply) return { ok: true, reply: p.reply, plain: !!p.plain };
+        if (p.refusal) refused++;
+        if (tries < 2) return go(REMIND);
+        return { ok: false, code: refused ? 'refused' : 'garbled' };
+      });
+    }
+    return go(null);
+  };
+
+  /* ============================================================ the script: the same detectives, without the model */
+  var SW = { F: ['', '', 'goddamn ', 'fucking '], S: ['', 'Hell, ', 'Jesus Christ, ', 'Fuck me, '], X: ['', 'damn', 'shit', 'fuck'] };
+  var KID = { bad: ['pal', 'genius', 'tough guy', 'champ', 'sunshine'], good: ['son', 'kid', 'friend'], burned: ['pal', 'chief', 'buddy'], book: ['sir', 'Mr. Subject', 'sir'], dirty: ['my friend', 'pal', 'buddy'], truecrime: ['man', 'dude', 'my guy'] };
+  function classify(t) {
+    var s = ' ' + String(t || '').toLowerCase().replace(/[’']/g, '\'') + ' ';
+    if (!s.replace(/[\s.!?…-]/g, '')) return 'silence';
+    if (/\b(lawyer|attorney|counsel|public defender|my rights|phone call)\b/.test(s)) return 'lawyer';
+    if (/\b(i did it|i killed|i murdered|it was me|i confess|i'm guilty|im guilty|guilty|yes i did|i did that|i cut him|i shot|i'd do it again|i would do it again|i enjoyed)\b/.test(s) && !/\b(didn't|did not|never|wasn't)\b/.test(s)) return 'confess';
+    if (/\b(ren)\b|38 (pulls|times)|russian roulette/.test(s)) return 'ren';
+    if (/\b(nicky|three cup|cup game|shell game|cups?)\b/.test(s)) return 'nicky';
+    if (/\b(casino|palace|gus|slots?|blackjack|roulette|poker|club)\b/.test(s)) return 'casino';
+    if (/\b(deal|immunity|bribe|pay you|cash|money|grand|bucks|how much|make it worth)\b/.test(s)) return 'deal';
+    if (/\b(kill you|you're next|youre next|i'll find|watch your back|your (wife|kids|family)|i know where you)\b/.test(s)) return 'threat';
+    if (/\b(fuck|pig|pigs|bitch|asshole|cunt|dick|screw you|go to hell|idiot|moron|stupid|loser|bastard|eat shit|suck)\b/.test(s)) return 'insult';
+    if (/\b(self.?defen[cs]e|accident|he attacked|he started|made me|they made me|voices|had to|he deserved|deserved it|he was already dead|already dead)\b/.test(s)) return 'blame';
+    if (/\b(i was at|i was home|i was with|at home|with my|working late|asleep|alibi|wasn't there|wasnt there|never been there)\b/.test(s)) return 'alibi';
+    if (/\b(didn't|didnt|did not|wasn't me|wasnt me|innocent|not me|no idea|framed|set up|i don't know|i dont know|never|nope|no)\b/.test(s)) return 'deny';
+    if (/\b(please|let me go|i'm sorry|im sorry|sorry|forgive|beg|i'm scared|im scared)\b/.test(s)) return 'beg';
+    if (/\b(lol|lmao|haha|jk|joking|kidding)\b/.test(s)) return 'joke';
+    if (/^\s*(hi|hello|hey|yo|sup|what's up|whats up|good (evening|morning|night))\b/.test(s)) return 'greet';
+    if (/\?\s*$/.test(s)) return 'question';
+    return 'other';
+  }
+  AI.classify = classify;
+  /* the lines: {k} is an address for you, {v} a victim, {nv} how many dead, {tool} what was used, {cop} an officer
+     killed, {inj} what they did to you, {min} minutes, {self} his own name, {pal} his partner's, {F} and {S} swearing
+     (gone for the ones who don't) */
+  var L = {
+    open: {
+      bad: ['Sit up. Look at me. You know why you\'re here, {k}?', 'I\'ve been doing this {years} years and I have never wanted to put somebody through a wall as bad as I want to right now. Sit up.', '{S}Look at you. {inj_cap}. And you still look smug. That\'s gonna change.'],
+      good: ['Hey. I\'m Detective {self}. You want some coffee? It\'s terrible, but it\'s hot. We\'ve got time. Let\'s just talk.', 'How are you holding up? That looks like it hurts. Listen, nobody\'s gonna yell at you while I\'m in here.', 'I read your file. I don\'t think you\'re a monster. I think something happened tonight. Tell me what happened.'],
+      burned: ['{year_note}Okay. It\'s late, I\'m tired, you\'re tired. Let\'s make this quick and nobody has to do anything stupid.', 'Twenty years of this room. You know what I\'ve learned? Everybody talks. Some take longer. Let\'s see which kind you are.', 'Coffee\'s cold, the clock\'s slow and you\'re the reason I\'m not home. So. Talk.'],
+      book: ['This interview is being recorded. It is {time}. Present are Detective {self} and the suspect. You have the right to remain silent. Do you understand your rights as I\'ve read them?', 'For the record: case {case}. You were arrested at Marlow and Fifth. I\'m going to ask you some questions. You can stop at any time. Do you understand?'],
+      dirty: ['Relax. Nobody in this building is your friend, but I could be. Depends on you.', 'So. Quite a night. You know what I see when I look at you? An opportunity. Let\'s talk.', 'Nice room you had. Real professional. Who\'s paying for the cleanup, I wonder.'],
+      truecrime: ['Okay, okay. Hi. Sorry. I just have to say, this is the most interesting case we\'ve had in this building in years. I have so many questions.', 'Do you mind if I take notes? Not for the case. Well, for the case. Mostly for the case. Tell me everything. Start at the beginning.', 'I\'ve read about guys like you. Never sat across from one. Tell me: was it planned, or did it just... happen?']
+    },
+    openAll: ['We have everything. Look at the table. All of it. Go ahead and look.', 'You don\'t have to tell us what happened. We were there. We have pictures. We just want to hear you say it.', 'This is going to be the shortest interview of my life. Look at these.'],
+    deny: {
+      bad: ['Didn\'t do it? There were {nv} people in that room, {k}! {F}Who did it, the fridge?', 'Say "I didn\'t do it" one more time. I dare you.', 'You were standing in it! You had it on your hands! Look at your hands!'],
+      good: ['Okay. Okay. I hear you. But you see how this looks, right? Help me understand it.', 'I want to believe you. I do. But the evidence doesn\'t. Give me something.', 'Nobody\'s saying you planned it. Maybe it got out of hand. That\'s different. That matters.'],
+      burned: ['Sure. And I\'m twenty-five and I sleep great. Try again.', 'Everybody in this chair says that. Everybody. It\'s like a rule.', 'You know how many people have said that in this room? I stopped counting at my second divorce.'],
+      book: ['Noted for the record. The suspect denies involvement. Now explain why your prints are on {tool}.', 'Then explain the timeline. You were in that room for {min} minutes. What were you doing?'],
+      dirty: ['Innocent. Love it. That\'s worth a lot to me, actually. How much is it worth to you?', 'Sure you didn\'t. And I can make that true. Paperwork gets lost all the time.'],
+      truecrime: ['Interesting. That\'s really interesting. Most guys in your position at least try for a story. You\'re going full denial. Bold.', 'Okay, but hypothetically, if someone else did it, how would they have done it? Walk me through it. Hypothetically.']
+    },
+    alibi: ['Funny. We pulled the cameras. You know what we see? You.', 'Who can back that up? Give me a name. A real one.', 'That\'s a great story. It\'s also on fire. We have you on scene for {min} minutes.', 'An alibi. Wow. You know the raid team found you standing in it, right?'],
+    casino: ['The Palace Club? You want me to call Gus? He was a walk-in freezer for thirty years, he remembers everybody. I bet he doesn\'t remember you.', 'You were at the casino. Sure. Doing what, losing your shirt to the slots?', 'The Palace. Everybody\'s always at the Palace. You know who else was at the Palace? Nobody who helps you.'],
+    nicky: ['Three Cup Nicky? You\'re bringing up Nicky? That little fridge owes me forty bucks.', 'Don\'t say his name in here. Half this building has lost money to that crate.', 'Nicky\'s not your alibi. Nicky\'s not anybody\'s alibi. Nicky palms the ball.'],
+    ren: ['Oh, you think you\'re Ren? Ren pulled that trigger thirty-eight times. You\'re not Ren. Nobody\'s Ren.', 'Everybody in this city has a Ren story. You know what yours is gonna be? The guy who wasn\'t Ren.', 'Ren got lucky thirty-eight times. Your luck ran out at Marlow and Fifth.'],
+    lawyer: ['A lawyer. Sure. He\'s on his way. Traffic\'s terrible. We can talk while we wait.', 'You want a lawyer? You can have one. Just so you know, the second he walks in, I can\'t help you anymore.', 'The public defender\'s got forty cases tonight. You\'re forty-one. Want to wait, or want to get this over with?'],
+    insult: {
+      bad: ['Say that again. Go on. Say it again.', 'You think that bothers me? I\'ve been called worse by better.', '{S}You want to talk tough? You\'re cuffed to a table, {k}.'],
+      good: ['Okay. I get it, you\'re angry. Get it out. Then we talk.', 'That\'s fine. I\'ve heard worse today. From my kids.'],
+      burned: ['Wow. Never heard that one. Very original. Can I go home now?', 'Yeah, yeah. Pigs, I know. Oink. Keep going.'],
+      book: ['The suspect is being abusive. Noted. Continue.', 'Insulting me doesn\'t change the evidence.'],
+      dirty: ['Careful. I\'m the only one in here who might like you.', 'That\'s gonna cost you. Everything costs you, in here.'],
+      truecrime: ['Ooh. Hostile. Okay, that tracks. Very consistent with the profile.', 'Can you say that again? Slower? For the... for the notes.']
+    },
+    threat: ['Did you just threaten a police officer? On tape? Thank you. Seriously. Thank you.', 'You\'re threatening me. From a chair. In cuffs. In a police station.', 'That one\'s going in the file. Keep talking, you\'re doing our job for us.'],
+    blame: ['There it is. So you were there.', 'An accident. With {tool}. For {min} minutes. Some accident.', 'Okay. So it wasn\'t your fault. Fine. Tell me what he did to make you do it. Every detail.', 'Self-defence. He was tied to the ceiling.'],
+    beg: ['Now you\'re sorry. Funny how that works.', 'Please. Yeah. I bet they said please too.', 'I can\'t let you go. But I can tell the DA you cooperated. That\'s the best day you\'re gonna have.'],
+    deal: { dirty: ['Now we\'re talking. Recorder\'s off. What\'s it worth to you?', 'I didn\'t hear that. I didn\'t hear that because the tape is off. Keep going.', 'Five numbers. Starts with a five. And you never met me.'], other: ['A deal? You want a deal? Give me a reason. A name. Anything.', 'Deals are for people with something to trade. What have you got?', 'You\'re in no position to deal. But go on, I\'m curious.'] },
+    joke: ['You think this is funny? {nv} people. Funny.', 'Keep laughing. They\'ve got a real sense of humour upstairs at county.', 'Ha. Ha. Do you want to know what the coroner thought was funny? Nothing.'],
+    greet: ['Hi. Hello. We\'re not friends.', 'Good evening to you too. Now sit up.', 'Hey yourself.'],
+    question: ['I\'m asking the questions.', 'You don\'t get to ask questions in here.', 'Good question. Here\'s a better one: why?', 'You want answers? Me too. You go first.'],
+    other: ['Uh huh. Keep talking.', 'And?', 'That\'s not what I asked.', 'Go on. I\'m listening.', 'Interesting. Now tell me about {v}.', 'Look at me when you say that.', 'You keep saying words. None of them are "I did it".'],
+    silence: [['Nothing? Fine. We\'ve got all night.', 'Take your time. I get paid either way.', 'Silence. Okay. Silence is a choice.'], ['Still nothing. You know who else didn\'t talk? {v}. Because of you.', 'Your silence is very loud right now.', 'You want to sit there? Sit there. I\'ll sit here.'], ['{S}Say something!', 'You know what silence looks like to a jury? Guilt.', 'I can wait longer than you. I\'ve waited out better than you.']],
+    photo: ['Look at this. Look at it. That\'s {v}.', 'Here. This is {v}. Somebody\'s son. Look at the picture.', 'You want to tell me what happened here?', 'This one\'s my favourite. And by favourite I mean I\'m gonna see it every time I close my eyes.', 'See this? This is what you left. Look at it, {k}.'],
+    photoCop: ['This is {cop}. {cop_first} had a family. Look at him.', 'Recognise him? {cop}. He was on the door. You remember the door?', 'This one\'s personal. Every cop in this building knew {cop_first}.'],
+    jail: ['We\'re done here. Enjoy county.', 'Okay. Get him out of my sight. Book him.', 'I\'ve heard enough. Book him.', 'That\'s it. We have what we need. Book him.', 'You\'re done. Somebody get him out of my room.'],
+    jailConfess: ['That\'s all we need. Book him.', 'Thank you. That\'s a confession, on tape. Book him.', 'There it is. Was that so hard? Book him.'],
+    walk: ['Get out of here. Don\'t leave town.', 'You\'re free to go. For now. We\'ll be watching.', 'Cut him loose. This isn\'t over.', 'Go home. And don\'t make any noise. We\'ll hear it.'],
+    enter: ['Sorry I\'m late. This him? He\'s smaller than I thought.', 'I was watching from the other side. Mind if I cut in?', 'Lieutenant sent me. Said you might need a hand. Hi.'],
+    offRec: ['Tape\'s off. Now we can talk like adults.', 'Recorder\'s off. Nobody\'s listening. Tell me the truth.']
+  };
+  function fill(s, d, S) {
+    var p = d.p, e = S.case, vs = e.victims || [], dead = vs.filter(function (v) { return v.dead && !v.dusty; });
+    var v = pick(dead.length ? dead : vs.length ? vs : [{ name: 'that man' }]), tools = [].concat.apply([], vs.map(function (q) { return q.tools || []; }));
+    var cop = (e.copsKilled || [])[0], inj = (e.injuries || [])[0], pal = S.present.filter(function (k) { return k !== d.key; })[0];
+    var sw = p.swear | 0;
+    var injTxt = inj ? (/taser/.test(inj.what) ? 'the taser marks on you' : 'that ' + inj.what.replace(/^a /, '') + ' in ' + inj.where) : 'not a scratch on you';
+    var out = s.replace(/\{k\}/g, pick(KID[p.role] || ['pal'])).replace(/\{v\}/g, v.name).replace(/\{nv\}/g, String(Math.max(dead.length, vs.length ? 1 : 0)))
+      .replace(/\{tool\}/g, tools.length ? pick(tools) : 'your bare hands').replace(/\{cop_first\}/g, cop ? cop.name.split(' ').slice(-2, -1)[0] || cop.name : 'him').replace(/\{cop\}/g, cop ? cop.name : 'that officer')
+      .replace(/\{inj_cap\}/g, injTxt.charAt(0).toUpperCase() + injTxt.slice(1)).replace(/\{inj\}/g, injTxt).replace(/\{min\}/g, String(Math.max(1, Math.round(e.minutes || 1)))).replace(/\{self\}/g, p.last)
+      .replace(/\{pal\}/g, pal ? S.keys[pal].last : 'my partner').replace(/\{case\}/g, e.id).replace(/\{time\}/g, S.clock).replace(/\{years\}/g, String(p.years))
+      .replace(/\{year_note\}/g, '').replace(/\{F\}/g, SW.F[sw]).replace(/\{S\}(\S)/g, function (m, c) { return SW.S[sw] ? SW.S[sw] + (c === 'I' ? c : c.toLowerCase()) : c; });
+    return out.charAt(0).toUpperCase() + out.slice(1);
+  }
+  function roleLine(bank, d) { return bank[d.p.role] ? pick(bank[d.p.role]) : pick(bank.bad || bank.other || []); }
+  AI.script = function (S) {
+    var turn = S.turns[S.turns.length - 1] || {}, n = S.turns.length, sc = S.script = S.script || { photoI: 0, enterAt: 3 + Math.floor(Math.random() * 3), off: false, insults: 0 };
+    var keys = S.present.slice(), A = D.get(keys[0]) || D.here()[0];
+    var pickD = function (pref) { var here = keys.map(function (k) { return D.get(k); }).filter(Boolean); if (!here.length) return A; if (pref) { var m = here.filter(function (d) { return d.p.role === pref; })[0]; if (m) return m; } return here.length > 1 && Math.random() < 0.55 ? here[(n + 1) % here.length] : here[0]; };
+    var r = { lines: [], photo: 0, mood: {}, claims: [], charges: [], suspicion: S.suspicion, verdict: '', enter: '', leave: '' };
+    var say = function (d, text, act, mood) { if (!d) return; r.lines.push({ who: d.key, say: fill(text, d, S), do: act || 'none' }); if (mood) r.mood[d.key] = mood; };
+    if (turn.open) {
+      var d0 = pickD();
+      if (d0.p.met && d0.p.met.length) { var m = d0.p.met[d0.p.met.length - 1]; var lastT = { 'he walked': 'Last time you walked out of here. Not this time.', 'charged': 'Last time I put you away. And here you are again.', 'he escaped': 'Last time you ran. Nobody runs out of my room twice.' }[m.outcome] || 'Look who\'s back.'; say(d0, pick(['Well, well. Arrest number ' + S.case.n + '. Remember me? Because I remember you.', lastT, 'Look who\'s back. I told them you\'d be back.']), 'lean', 'smug'); if (keys.length > 1) { var d2 = D.get(keys[1]); say(d2, roleLine(L.open, d2), 'stare', D.ROLES[d2.p.role].moods[0]); } return r; }
+      say(d0, S.mode === 'all' ? pick(L.openAll) : roleLine(L.open, d0), S.mode === 'all' ? 'point' : d0.p.role === 'good' ? 'give_coffee' : d0.p.role === 'bad' ? 'lean' : 'file', D.ROLES[d0.p.role].moods[0]);
+      if (keys.length > 1) { var d1 = D.get(keys[1]); say(d1, roleLine(L.open, d1), 'stare', D.ROLES[d1.p.role].moods[0]); }
+      return r;
+    }
+    var c = classify(turn.you), d = pickD(), sus = S.suspicion;
+    if (c === 'confess') { say(d, pick(L.jailConfess), 'none', 'smug'); r.verdict = 'jail'; r.suspicion = 100; return r; }
+    if (c === 'silence') { S.silence = (S.silence || 0); var lvl = Math.min(2, S.silence - 1); say(d, pick(L.silence[Math.max(0, lvl)]), lvl >= 2 && d.p.temper > 5 ? 'slam' : lvl >= 1 ? 'lean' : 'stare', lvl >= 2 ? 'angry' : 'annoyed'); sus += 3; }
+    else if (c === 'deny') { say(d, roleLine(L.deny, d), d.p.role === 'bad' && Math.random() < 0.4 ? 'slam' : d.p.role === 'good' ? 'none' : 'point', d.p.role === 'bad' ? 'angry' : d.p.role === 'good' ? 'sympathetic' : 'annoyed'); sus += 2; }
+    else if (c === 'alibi') { say(d, pick(L.alibi), 'file', 'smug'); r.claims.push(String(turn.you).slice(0, 120)); sus -= 3; }
+    else if (c === 'casino') { say(pickD(), pick(L.casino), 'none', 'amused'); r.claims.push(String(turn.you).slice(0, 120)); }
+    else if (c === 'nicky') say(pickD(), pick(L.nicky), 'none', 'annoyed');
+    else if (c === 'ren') say(pickD(), pick(L.ren), 'none', 'amused');
+    else if (c === 'lawyer') { say(pickD('good') || d, pick(L.lawyer), 'sit_back', 'calm'); }
+    else if (c === 'insult') { sc.insults++; var bd = pickD('bad'); say(bd, roleLine(L.insult, bd), bd.p.temper >= 6 ? 'slam' : 'lean', bd.p.temper >= 7 ? 'furious' : 'annoyed'); sus += 4; }
+    else if (c === 'threat') { say(d, pick(L.threat), 'point', 'smug'); sus += 6; r.charges.push('Threatening a police officer'); }
+    else if (c === 'blame') { say(d, pick(L.blame), 'lean', 'smug'); sus += 12; }
+    else if (c === 'beg') { say(d, pick(L.beg), d.p.role === 'good' ? 'give_coffee' : 'stare', d.p.role === 'good' ? 'sympathetic' : 'disgusted'); sus += 1; }
+    else if (c === 'deal') { var dd = pickD('dirty'); if (dd.p.role === 'dirty') { if (!sc.off) { r.lines.push({ who: dd.key, say: fill(pick(L.offRec), dd, S), do: 'recorder_off' }); sc.off = true; } say(dd, pick(L.deal.dirty), 'lean', 'smug'); sus -= 15; sc.bribe = true; } else say(dd, pick(L.deal.other), 'stare', 'calm'); }
+    else if (c === 'joke') say(d, pick(L.joke), 'stare', 'disgusted');
+    else if (c === 'greet') say(d, pick(L.greet), 'none', 'bored');
+    else if (c === 'question') say(d, pick(L.question), 'stare', 'annoyed');
+    else say(d, pick(L.other), 'none', null);
+    /* the photos, piece by piece */
+    var unshown = S.photos.map(function (p, i) { return [p, i]; }).filter(function (q) { return !q[0].shown; });
+    if (S.mode === 'piece' && unshown.length && n >= 2 && (n % 3 === 0 || c === 'deny' && Math.random() < 0.5)) {
+      var ph = unshown[0], pd = pickD(); r.photo = ph[1] + 1;
+      var cop = ph[0].kind === 'officer';
+      r.lines.push({ who: pd.key, say: fill(pick(cop ? L.photoCop : L.photo).replace('{v}', ph[0].victim || '{v}'), pd, S), do: 'none' }); sus += 4;
+    }
+    /* the second one comes in */
+    var waiting = Object.keys(S.keys).filter(function (k) { return keys.indexOf(k) < 0; });
+    if (waiting.length && n >= sc.enterAt && !sc.entered) { sc.entered = true; r.enter = waiting[0]; var np = S.keys[waiting[0]]; r.lines.push({ who: waiting[0], say: fill(pick(L.enter), { p: np, key: waiting[0] }, S), do: 'stare' }); }
+    /* the dirty one gets the tape off sooner or later */
+    if (!sc.off && n >= 4 && keys.some(function (k) { return S.keys[k].role === 'dirty'; }) && Math.random() < 0.35) { var dk = keys.filter(function (k) { return S.keys[k].role === 'dirty'; })[0]; r.lines.push({ who: dk, say: fill(pick(L.offRec), D.get(dk) || { p: S.keys[dk], key: dk }, S), do: 'recorder_off' }); sc.off = true; }
+    r.suspicion = clamp(Math.round(sus), 0, 100);
+    /* the end: a bribe taken, enough of a night, too many insults */
+    var end = sc.bribe && n >= 6 && Math.random() < 0.5 ? 'walk' : n >= 12 ? (r.suspicion >= 55 ? 'jail' : r.suspicion < 35 ? 'walk' : Math.random() < 0.6 ? 'jail' : 'walk') : sc.insults >= 5 ? 'jail' : '';
+    if (n >= 8 && !end && Math.random() < 0.12) end = r.suspicion >= 50 ? 'jail' : 'walk';
+    if (end) { var ed = pickD(); r.lines.push({ who: ed.key, say: fill(pick(L[end]), ed, S), do: end === 'jail' ? 'point' : 'sit_back' }); r.verdict = end; }
+    if (r.lines.length > 3) r.lines = r.lines.slice(0, 1).concat(r.lines.slice(-2));
+    return r;
+  };
+})();
