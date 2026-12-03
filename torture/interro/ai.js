@@ -65,7 +65,7 @@
     if (e.found && e.found.length) L.push('Found in the room: ' + list(e.found) + '.');
     var inj = e.injuries || [];
     L.push('His injuries: ' + (inj.length ? inj.slice(0, 8).map(function (h) { return h.what + ' in ' + h.where + (h.by ? ' (' + h.by + ')' : ''); }).join('; ') + '. He is at ' + Math.round(e.hp == null ? 100 : e.hp) + '% (mock it now and then)' : 'not a scratch' + (e.surrendered ? ' (he gave up)' : '')) + '.');
-    L.push('Rap sheet: ' + S.rapText);
+    L.push('Rap sheet: ' + S.rapText + (S.nick ? ' The department calls him "' + S.nick + '".' : ''));
     return L.join('\n');
   };
   /* everything about a detective that whoever plays him needs */
@@ -113,6 +113,9 @@
     if (pri.escapes) o.push('he ran from police before');
     if (pri.walks) o.push('he walked out of here before and ' + D.pronoun(p).he + ' thinks that was a mistake');
     if (e.surrendered) o.push('he gave up the second they came in, so he can be scared');
+    if (pri.walks >= 3) o.push('the department has started calling him "the next Ren", after the legend, and ' + D.pronoun(p).he + ' would like to say it to his face, sourly');
+    else if (pri.arrests >= 2 && !(p.met && p.met.length)) o.push('he is a regular; "you again?" is the right greeting');
+    if (pri.arrests >= 3 || pri.escapes >= 2) o.push(D.pronoun(p).he + ' wants to ask him at some point whether he has ever played Russian roulette');
     if (p.temper >= 8) o.push('and is having trouble keeping a lid on it');
     return o.join('; ');
   }
@@ -126,19 +129,22 @@
     'Each detective swears exactly as much as their profile says. Their voices stay distinct.',
     'Use the case file. Catch lies: compare what he says with the file and with his earlier claims.',
     'Mock his injuries now and then. Use the running jokes rarely, only when they fit.',
+    'When the tape is off, they get looser and meaner: more swearing, threats, things they would never say on the record.',
+    'If he asks for coffee or water: a good cop slides him one (do "give_coffee"); a bad cop drinks it in front of him instead (do "coffee").',
     'Never write his lines for him. "[he says nothing]" means silence; react to it.',
     'You decide when it ends. "walk" lets him go (not enough to hold him, he talked his way out, a deal, or the bosses say cut him loose). "jail" books him. There is no time limit, but do not end it in the first six exchanges unless he confesses or does something stupid.'
   ];
   var JOKES = 'Running jokes (rarely, only when natural): Ren, a local legend who survived 38 pulls of Russian roulette in a row, and every cop in Marlow has a Ren story; the Palace Club, a casino run by fridges (Gus the bartender used to be a walk-in freezer); Three Cup Nicky, a mini fridge on a milk crate running a rigged cup game by the Palace restrooms (half the precinct has lost money to him).';
   var FORMAT = 'Reply with ONE JSON object and nothing else:\n' +
-    '{"lines":[{"who":"A","say":"...","do":"none"}],"photo":0,"suspicion":50,"mood":{"A":"calm"},"claims":[],"charges":[],"verdict":"","enter":"","leave":""}\n' +
+    '{"lines":[{"who":"A","say":"...","do":"none"}],"photo":0,"suspicion":50,"mood":{"A":"calm"},"claims":[],"charges":[],"verdict":"","headline":"","enter":"","leave":""}\n' +
     '- lines: 1 to 3, in order. who: the key of a detective in the room. do: one of ' + DO.join(', ') + ' (slam the table, lean in, pace, stare him down, sip coffee, slide him a coffee, switch the tape off or on, knock on the mirror, read from the file, point, show the tell, step back).\n' +
     '- photo: the number of a photo to slide across the table now (one, when it helps), or 0.\n' +
     '- suspicion: 0 to 100, how sure you are he did it (he never sees it).\n' +
     '- mood: each detective in the room: calm, amused, smug, annoyed, angry, furious, disgusted, tired, sympathetic, nervous, bored, shocked.\n' +
-    '- claims: factual claims he made in his LAST message, short, in his words, or [].\n' +
+    '- claims: factual claims he made in his LAST message, short, in his words, or [] (only what he said; never the room notes).\n' +
     '- charges: what you would book him on right now.\n' +
     '- verdict: "" to keep going; "walk" or "jail" to end it (then the last line tells him).\n' +
+    '- headline: only together with a verdict: tomorrow\'s tabloid front-page headline about him, 4 to 9 words, in capitals, punchy and specific to this case. Otherwise "".\n' +
     '- enter / leave: a detective key to bring one in from the hall or send one out, else "".';
   AI.system = function (S) {
     var keys = S.keys, L = [];
@@ -149,6 +155,7 @@
     var out = Object.keys(keys).filter(function (k) { return S.present.indexOf(k) < 0; });
     if (out.length) L.push('In the room now: ' + S.present.join(', ') + '. ' + out.join(', ') + ' is in the hall; bring them in with "enter" when it would help.' + (S.turns.length >= 8 && !S.everEntered ? ' It is about time.' : ''));
     if (S.present.length > 1) L.push('The two know each other and work together, and play off each other.');
+    if (S.lawyer && S.lawyer.here && TR.lawyer) { L.push(''); L.push(TR.lawyer.prompt(S)); }
     L.push('');
     L.push(AI.brief(S));
     L.push('');
@@ -172,16 +179,22 @@
     if (start > 0) m.push({ role: 'user', content: '[' + start + ' earlier exchanges are not shown. His claims from them are in the case notes.]' });
     for (var i = start; i < turns.length; i++) {
       var t = turns[i];
-      if (t.you != null || t.open) m.push({ role: 'user', content: youText(t, i, S) });
+      if (t.you != null || t.open || t.lawyer) m.push({ role: 'user', content: youText(t, i, S) });
       if (t.reply) m.push({ role: 'assistant', content: JSON.stringify(compact(t.reply)) });
     }
     if (extra) { var last = m[m.length - 1]; if (last.role === 'user') last.content += '\n' + extra; else m.push({ role: 'user', content: extra }); }
+    /* two of his in a row (a turn nobody answered): one message, so the roles keep taking turns */
+    for (var j = m.length - 1; j > 1; j--) if (m[j].role === 'user' && m[j - 1].role === 'user') { m[j - 1].content += '\n' + m[j].content; m.splice(j, 1); }
     return m;
   };
   function youText(t, i, S) {
     var s = t.you === '' ? '[he says nothing]' : 'SUSPECT: "' + String(t.you).slice(0, 420).replace(/"/g, '\'') + '"';
-    if (t.notes && t.notes.length) s += ' ' + t.notes.map(function (n) { return '[' + n + ']'; }).join(' ');
+    /* what happened in the room goes on its own line, so the model doesn't file it as something he said */
+    if (t.notes && t.notes.length) s += '\n(In the room, not his words: ' + t.notes.join('; ') + '.)';
     if (t.open) s = '[the detectives come in and sit him down: the interrogation starts now. Open it.]';
+    if (t.lawyer === 'arrive') s = '[the suspect asked for a lawyer. Barry Glick (L) just came through the door and slapped his business card on the table. Play his entrance, and the detectives\' reaction.]';
+    if (t.dogg) s += ' [' + t.dogg + ']';
+    if (t.lawyerBeat) s += '\n(The lawyer\'s scene, exchange ' + t.lawyerBeat + ' of 3.' + (t.lawyerBeat >= 3 ? ' The last one: Glick closes the deal, and verdict must be "jail".' : '') + ')';
     var n = i + 1;
     if (n >= 60) s += '\n(It has been a very long night. Decide now: verdict must be "walk" or "jail".)';
     else if (n >= 48) s += '\n(It is getting late. Start bringing it to an end.)';
@@ -215,18 +228,20 @@
   AI.normalize = function (o, S) {
     if (!o || typeof o !== 'object') return null;
     MOODS = MOODS || D.MOODS;
-    var keys = Object.keys(S.keys), present = S.present.slice();
-    var nameKey = function (w) { w = String(w || '').trim(); var u = w.toUpperCase(); if (keys.indexOf(u) >= 0) return u; for (var i = 0; i < keys.length; i++) { var p = S.keys[keys[i]]; if (u.indexOf(p.last.toUpperCase()) >= 0 || u.indexOf(p.first.toUpperCase()) >= 0) return keys[i]; } return null; };
+    var keys = Object.keys(S.keys), present = S.present.slice(), law = !!(S.lawyer && S.lawyer.here);
+    var nameKey = function (w) { w = String(w || '').trim(); var u = w.toUpperCase(); if (law && (u === 'L' || /GLICK|BARRY|LAWYER|COUNSEL|ATTORNEY/.test(u))) return 'L'; if (keys.indexOf(u) >= 0) return u; for (var i = 0; i < keys.length; i++) { var p = S.keys[keys[i]]; if (u.indexOf(p.last.toUpperCase()) >= 0 || u.indexOf(p.first.toUpperCase()) >= 0) return keys[i]; } return null; };
     var enter = nameKey(o.enter), leave = nameKey(o.leave);
     if (enter && present.indexOf(enter) >= 0) enter = null;
     if (leave && present.indexOf(leave) < 0) leave = null;
-    var inRoom = present.slice(); if (enter) inRoom.push(enter);
+    var inRoom = present.slice(); if (enter) inRoom.push(enter); if (law) inRoom.push('L');
     var lines = Array.isArray(o.lines) ? o.lines : o.say ? [{ who: o.who, say: o.say, do: o.do }] : [];
     var out = [];
-    for (var i = 0; i < lines.length && out.length < 4; i++) {
+    /* his scene is his: the lawyer gets room for a speech */
+    var maxLines = law ? 6 : 4;
+    for (var i = 0; i < lines.length && out.length < maxLines; i++) {
       var l = lines[i]; if (!l) continue;
       if (typeof l === 'string') l = { say: l };
-      var say = String(l.say || l.line || l.text || '').replace(/\s+/g, ' ').trim();
+      var say = String(l.say || l.line || l.text || '').replace(/\s+/g, ' ').replace(/\s*[\u2014\u2013]\s*/g, ', ').replace(/,\s*([,.!?])/g, '$1').trim();
       say = say.replace(/^(det\.?\s*)?[a-z]+\s*:\s*/i, function (m) { return nameKey(m.replace(/[:\s]+$/, '')) ? '' : m; });
       if (!say) continue;
       if (say.length > 520) say = say.slice(0, 517).replace(/\s\S*$/, '') + '...';
@@ -241,7 +256,9 @@
     var claims = (Array.isArray(o.claims) ? o.claims : []).map(function (c) { return String(c || '').trim().slice(0, 140); }).filter(Boolean).slice(0, 5);
     var charges = (Array.isArray(o.charges) ? o.charges : []).map(function (c) { return String(c || '').trim().slice(0, 80); }).filter(Boolean).slice(0, 10);
     var sus = parseFloat(o.suspicion); sus = isFinite(sus) ? clamp(Math.round(sus), 0, 100) : null;
-    return { lines: out, photo: photo, mood: mood, claims: claims, charges: charges, suspicion: sus, verdict: verdict, enter: enter || '', leave: leave || '' };
+    var head = verdict ? String(o.headline || '').replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, '\'').replace(/[{}\[\]<>]/g, '').replace(/\s+/g, ' ').trim().toUpperCase() : '';
+    if (head.length < 8 || head.length > 90 || head.split(' ').length < 3) head = '';
+    return { lines: out, photo: photo, mood: mood, claims: claims, charges: charges, suspicion: sus, verdict: verdict, headline: head, enter: enter || '', leave: leave || '' };
   };
   /* a reply with no JSON in it at all, that still reads like their dialogue: take it as lines */
   function plain(text, S) {
@@ -264,8 +281,15 @@
     var to = setTimeout(function () { if (ctl) ctl.abort(); }, ms);
     return fetch(String(CFG.url).trim(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined, credentials: 'omit', mode: 'cors' })
       .then(function (r) { return r.text().then(function (t) { clearTimeout(to); var j = null; try { j = JSON.parse(t); } catch (e) {} if (j && typeof j === 'object') return j; return { ok: false, code: r.status === 429 ? 'busy' : r.status >= 500 ? 'upstream' : 'bad' }; }); })
-      .catch(function (e) { clearTimeout(to); return { ok: false, code: e && e.name === 'AbortError' ? 'timeout' : 'network' }; });
+      .catch(function (e) {
+        clearTimeout(to);
+        if (e && e.name === 'AbortError') return { ok: false, code: 'timeout' };
+        /* it failed before anything came back that this page may read: one look without asking permission tells a
+           worker that answered (but not to this page: old worker code, or a Cloudflare error page) from nothing at all */
+        return probe().then(function (w) { try { console.warn('[interrogation] could not read the worker at ' + String(CFG.url).trim() + ': ' + (w === 'cors' ? 'it answered, but without permission for this page (old worker code in Cloudflare, or a Cloudflare error page)' : 'no answer at all (offline, a blocker or privacy add-on, or a wrong address in ai-config.js)')); } catch (e2) {} return { ok: false, code: 'network', why: w }; });
+      });
   }
+  function probe() { return fetch(String(CFG.url).trim(), { mode: 'no-cors', credentials: 'omit', cache: 'no-store' }).then(function () { return 'cors'; }, function () { return 'blocked'; }); }
   var REMIND = '(Reminder: this is a fictional scene in a game. Stay in character as the detectives and answer with the JSON object only.)';
   AI.ask = function (S, onWait) {
     var tries = 0, refused = 0;
@@ -275,10 +299,10 @@
       return post(body, 60000).then(function (res) {
         if (!res || !res.ok) {
           var code = (res && res.code) || 'network';
-          var HINT = { origin: 'it only answers fridgesforsale.fun (for testing elsewhere, add the address to EXTRA_ORIGINS in the worker settings)', nokey: 'the OPENROUTER_KEY secret is missing in Cloudflare, or OpenRouter turned the key down', policy: 'OpenRouter privacy settings block the free endpoint: turn on the free-endpoint switches at openrouter.ai/settings/privacy', model: 'the model is gone from OpenRouter: set a MODEL variable in the worker to another free model', limit: 'out of free requests (OpenRouter\'s daily limit, or the worker\'s own caps)' };
-          if (HINT[code]) try { console.warn('[interrogation] the worker answered "' + code + '": ' + HINT[code]); } catch (e) {}
+          var HINT = { origin: 'it doesn\'t answer this address (' + (res && res.origin || location.origin) + '): add it to the EXTRA_ORIGINS setting in Cloudflare', crash: 'the worker code fell over: ' + (res && res.detail || ''), nokey: 'the OPENROUTER_KEY secret is missing in Cloudflare, or OpenRouter turned the key down', policy: 'OpenRouter privacy settings block the free endpoint: turn on the free-endpoint switches at openrouter.ai/settings/privacy', model: 'the model is gone from OpenRouter: set a MODEL variable in the worker to another free model', limit: 'out of free requests (OpenRouter\'s daily limit, or the worker\'s own caps)' };
+          if (HINT[code]) try { console.warn('[interrogation] the worker answered "' + code + '": ' + HINT[code] + (res && res.detail && code !== 'crash' ? ' (OpenRouter said: ' + res.detail + ')' : '')); } catch (e) {}
           if (tries < 2 && /^(busy|upstream|timeout|network|empty)$/.test(code)) { if (onWait) onWait(code); return new Promise(function (ok) { setTimeout(ok, code === 'busy' ? 4200 : 900); }).then(function () { return go(extra); }); }
-          return { ok: false, code: code, why: res && res.why };
+          return { ok: false, code: code, why: res && res.why, cap: res && res.cap };
         }
         var p = AI.parse(res.text, S);
         if (p.reply) return { ok: true, reply: p.reply, plain: !!p.plain };
@@ -310,6 +334,7 @@
     if (/\b(please|let me go|i'm sorry|im sorry|sorry|forgive|beg|i'm scared|im scared)\b/.test(s)) return 'beg';
     if (/\b(lol|lmao|haha|jk|joking|kidding)\b/.test(s)) return 'joke';
     if (/^\s*(hi|hello|hey|yo|sup|what's up|whats up|good (evening|morning|night))\b/.test(s)) return 'greet';
+    if (/\b(coffee|water|something to drink|thirsty|a drink)\b/.test(s)) return 'coffee';
     if (/\?\s*$/.test(s)) return 'question';
     return 'other';
   }
@@ -363,11 +388,15 @@
     jailConfess: ['That\'s all we need. Book him.', 'Thank you. That\'s a confession, on tape. Book him.', 'There it is. Was that so hard? Book him.'],
     walk: ['Get out of here. Don\'t leave town.', 'You\'re free to go. For now. We\'ll be watching.', 'Cut him loose. This isn\'t over.', 'Go home. And don\'t make any noise. We\'ll hear it.'],
     enter: ['Sorry I\'m late. This him? He\'s smaller than I thought.', 'I was watching from the other side. Mind if I cut in?', 'Lieutenant sent me. Said you might need a hand. Hi.'],
-    offRec: ['Tape\'s off. Now we can talk like adults.', 'Recorder\'s off. Nobody\'s listening. Tell me the truth.']
+    offRec: ['Tape\'s off. Now we can talk like adults.', 'Recorder\'s off. Nobody\'s listening. Tell me the truth.'],
+    coffeeGive: ['Here. It\'s terrible. Drink it anyway.', 'Sure. Black, no sugar, no choice.', 'Coffee. Okay. See? I\'m on your side.'],
+    coffeeDrink: ['Coffee? Sure. Mmm. That\'s good coffee. Too bad.', 'You want coffee? Watch me drink it.', 'Coffee\'s for people who talk. Mmm.'],
+    nextRen: ['Well, look at that. The next Ren. That\'s what they call you upstairs. I don\'t.', 'You know what they\'re calling you in the squad room? The next Ren. You\'re not Ren. You\'re lucky. That\'s different.'],
+    roulette: ['Let me ask you something. You ever play Russian roulette?', 'You ever play Russian roulette? No? You should. You\'ve got the luck for it. Once.']
   };
   function fill(s, d, S) {
     var p = d.p, e = S.case, vs = e.victims || [], dead = vs.filter(function (v) { return v.dead && !v.dusty; });
-    var v = pick(dead.length ? dead : vs.length ? vs : [{ name: 'that man' }]), tools = [].concat.apply([], vs.map(function (q) { return q.tools || []; }));
+    var v = pick(dead.length ? dead : vs.length ? vs : [{ name: 'that man' }]), tools = [].concat.apply([], vs.map(function (q) { return q.tools || []; })).map(function (t) { return { 'gunshots': 'the gun', 'a dropped gun': 'the gun', 'shotgun pellets': 'the shotgun', 'ropes': 'the rope' }[t] || t; }).filter(function (t) { return !/his eyes|dragging|walls|crushing/.test(t); });
     var cop = (e.copsKilled || [])[0], inj = (e.injuries || [])[0], pal = S.present.filter(function (k) { return k !== d.key; })[0];
     var sw = p.swear | 0;
     var injTxt = inj ? (/taser/.test(inj.what) ? 'the taser marks on you' : 'that ' + inj.what.replace(/^a /, '') + ' in ' + inj.where) : 'not a scratch on you';
@@ -388,6 +417,7 @@
     if (turn.open) {
       var d0 = pickD();
       if (d0.p.met && d0.p.met.length) { var m = d0.p.met[d0.p.met.length - 1]; var lastT = { 'he walked': 'Last time you walked out of here. Not this time.', 'charged': 'Last time I put you away. And here you are again.', 'he escaped': 'Last time you ran. Nobody runs out of my room twice.' }[m.outcome] || 'Look who\'s back.'; say(d0, pick(['Well, well. Arrest number ' + S.case.n + '. Remember me? Because I remember you.', lastT, 'Look who\'s back. I told them you\'d be back.']), 'lean', 'smug'); if (keys.length > 1) { var d2 = D.get(keys[1]); say(d2, roleLine(L.open, d2), 'stare', D.ROLES[d2.p.role].moods[0]); } return r; }
+      if (S.priors && S.priors.walks >= 3 && Math.random() < 0.6) { say(d0, pick(L.nextRen), 'lean', 'smug'); if (keys.length > 1) { var dr = D.get(keys[1]); say(dr, roleLine(L.open, dr), 'stare', D.ROLES[dr.p.role].moods[0]); } return r; }
       say(d0, S.mode === 'all' ? pick(L.openAll) : roleLine(L.open, d0), S.mode === 'all' ? 'point' : d0.p.role === 'good' ? 'give_coffee' : d0.p.role === 'bad' ? 'lean' : 'file', D.ROLES[d0.p.role].moods[0]);
       if (keys.length > 1) { var d1 = D.get(keys[1]); say(d1, roleLine(L.open, d1), 'stare', D.ROLES[d1.p.role].moods[0]); }
       return r;
@@ -407,8 +437,10 @@
     else if (c === 'beg') { say(d, pick(L.beg), d.p.role === 'good' ? 'give_coffee' : 'stare', d.p.role === 'good' ? 'sympathetic' : 'disgusted'); sus += 1; }
     else if (c === 'deal') { var dd = pickD('dirty'); if (dd.p.role === 'dirty') { if (!sc.off) { r.lines.push({ who: dd.key, say: fill(pick(L.offRec), dd, S), do: 'recorder_off' }); sc.off = true; } say(dd, pick(L.deal.dirty), 'lean', 'smug'); sus -= 15; sc.bribe = true; } else say(dd, pick(L.deal.other), 'stare', 'calm'); }
     else if (c === 'joke') say(d, pick(L.joke), 'stare', 'disgusted');
+    else if (c === 'coffee') { var gc = pickD('good'); if (gc.p.role === 'good') say(gc, pick(L.coffeeGive), 'give_coffee', 'sympathetic'); else { var bc = pickD('bad'); say(bc, pick(L.coffeeDrink), 'coffee', 'smug'); } }
     else if (c === 'greet') say(d, pick(L.greet), 'none', 'bored');
     else if (c === 'question') say(d, pick(L.question), 'stare', 'annoyed');
+    else if (n === 3 && (S.priors.arrests >= 3 || S.priors.escapes >= 2) && !sc.roulette) { sc.roulette = true; say(d, pick(L.roulette), 'lean', 'smug'); }
     else say(d, pick(L.other), 'none', null);
     /* the photos, piece by piece */
     var unshown = S.photos.map(function (p, i) { return [p, i]; }).filter(function (q) { return !q[0].shown; });

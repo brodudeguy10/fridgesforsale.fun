@@ -73,6 +73,8 @@
 #tr-arrest .mug .sil { position: absolute; left: 50%; bottom: 0; width: 76px; height: 100px; transform: translateX(-50%);
   background: radial-gradient(circle at 50% 30%, #0b0b0c 0 17px, transparent 18px), radial-gradient(38px 30px at 50% 100%, #0b0b0c 0 97%, transparent 100%), linear-gradient(#0b0b0c, #0b0b0c) 50% 58% / 14px 14px no-repeat; }
 #tr-arrest .mug .pl { position: absolute; left: 50%; bottom: 7px; transform: translateX(-50%); width: 72px; background: #101112; color: #e9e5da; border: 1px solid #2c2e30; font-size: 6.5px; line-height: 1.35; letter-spacing: .8px; text-align: center; padding: 2px 0 3px; }
+#tr-arrest .mug.real::before { display: none; }
+#tr-arrest .mug canvas { display: block; width: 100%; height: 100%; }
 #tr-arrest .mug .fl { position: absolute; inset: 0; background: radial-gradient(circle at 50% 35%, rgba(255,255,255,0.22), transparent 60%); pointer-events: none; }
 #tr-arrest .cols { display: grid; grid-template-columns: 1fr 1.25fr 1.05fr; gap: 16px; }
 #tr-arrest h3 { margin: 0 0 6px; font-size: 9px; letter-spacing: 2px; color: var(--ink3); font-weight: 400; border-bottom: 1px solid #1c1d1f; padding-bottom: 3px; }

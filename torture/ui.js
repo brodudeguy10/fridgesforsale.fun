@@ -59,7 +59,7 @@
   /* the pause menu */
   var pause = el('div'); pause.id = 'tr-pause';
   pause.innerHTML = '<div class="box" role="dialog" aria-label="paused"><h2>PAUSED</h2>' +
-    '<div class="btns"><button data-a="resume">RESUME</button><button data-a="restart">RESTART SCENE</button><button data-a="fs">FULLSCREEN</button><button data-a="exit">EXIT ROOM</button></div>' +
+    '<div class="btns"><button data-a="resume">RESUME</button><button data-a="restart">RESTART SCENE</button><button data-a="rap">RAP SHEET</button><button data-a="fs">FULLSCREEN</button><button data-a="exit">EXIT ROOM</button></div>' +
     '<div class="sec">SOUND</div>' +
     ['master', 'fx', 'amb', 'voice'].map(function (k) { return '<div class="sl"><span>' + { master: 'MASTER', fx: 'EFFECTS', amb: 'AMBIENT', voice: 'HIS VOICE' }[k] + '</span><input type="range" min="0" max="100" data-v="' + k + '"><output></output></div>'; }).join('') +
     '<div class="sec">GRAPHICS</div><div class="opt"><label><input type="checkbox" data-o="quality"> light in the air (dust, the cone)</label><label><input type="checkbox" data-o="blood"> full blood detail (off: about half the drops, for a slow computer)</label></div>' +
@@ -76,6 +76,7 @@
     else if (a === 'help') ui.pause(true, true);
     else if (a === 'reset' || a === 'restart') { ui.pause(false); TR.reset(); }
     else if (a === 'fs') ui.fullscreen();
+    else if (a === 'rap') { if (TR.rapsheet) TR.rapsheet.open(); }
     else if (a === 'exit') ui.exit();
   }
   top.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) act(b.dataset.a); });

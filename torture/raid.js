@@ -290,8 +290,11 @@
       if (first) {
         var pri = R0.sev ? R0.sev.priors : 0;
         later(0.6, function () { horn('This is Lieutenant Mara Voss. I\'m with the county crisis team.'); });
-        later(5.2, function () { horn(R0.cold ? 'You killed police officers. You ran. You don\'t get to run twice.' : pri ? 'We know who you are. ' + pri + (pri === 1 ? ' prior.' : ' priors.') + ' Nobody wants another one.' : 'We know what\'s in there. We know you\'re armed.'); });
-        later(10, function () { horn('Come out with your hands up. You have ten seconds.'); if (TR.ui) TR.ui.toast('hands up: H'); });
+        /* she has your file in her other hand, and she reads it to the whole street */
+        var hl = !R0.cold && TR.rec ? TR.rec.hornLines(TR.rec.load()) : null;
+        if (hl && hl.length) hl.forEach(function (t, i) { later(3.6 + i * 2.6, function () { horn(t); }); });
+        else later(5.2, function () { horn(R0.cold ? 'You killed police officers. You ran. You don\'t get to run twice.' : pri ? 'We know who you are. ' + pri + (pri === 1 ? ' prior.' : ' priors.') + ' Nobody wants another one.' : 'We know what\'s in there. We know you\'re armed.'); });
+        later(hl && hl.length > 2 ? 11.6 : 10, function () { horn('Come out with your hands up. You have ten seconds.'); if (TR.ui) TR.ui.toast('hands up: H'); });
         later(16.4, function () { radio('Charges set. Breaching in three. Two.'); });
         later(20, breach);
         later(20.7, function () { if (R0.door.open < 0.5) bang(1.6, true); });
@@ -581,6 +584,8 @@
     e.charges = charges(e);
     savePhotos(e);
     r.arrests.push(e); if (r.wanted) { r.wanted = null; }
+    /* your face, for the record: made the first time you're booked */
+    if (TR.rec) TR.rec.you(r, true);
     saveRap(r);
     R0.lastBooking = e;
     return e;
@@ -594,7 +599,7 @@
     var r = rap(), two = function (n) { return (n < 10 ? '0' : '') + n; }, stamp = two(d.getMonth() + 1) + ' ' + two(d.getDate()) + ' ' + two(d.getFullYear() % 100);
     arrEl.innerHTML = '<div class="box" role="dialog" aria-label="booked">' +
       '<div class="hd"><span>BOOKED · CASE <b>' + esc(e.id) + '</b></span><span>' + esc(when) + '</span></div>' +
-      '<div class="top"><div class="mug" aria-hidden="true"><i class="sil"></i><span class="pl">PRECINCT 9<br>' + esc(e.id) + '<br>' + stamp + '</span><i class="fl"></i></div><div>' +
+      '<div class="top"><div class="mug' + (TR.mug ? ' real' : '') + '" aria-hidden="true">' + (TR.mug ? '<canvas data-mug="' + esc(e.id) + '" data-mode="front" data-scale="0.5"></canvas>' : '<i class="sil"></i><span class="pl">PRECINCT 9<br>' + esc(e.id) + '<br>' + stamp + '</span><i class="fl"></i>') + '</div><div>' +
       '<h2>INTERROGATION ROOM 2</h2>' +
       '<p class="soon">Somebody on the other side of the glass is reading your file. The interrogation room wouldn\'t open tonight, so they let you sit for an hour, then they let you go.</p>' +
       '<div class="tally">ARREST <b>#' + e.n + '</b> ON YOUR RECORD' + (e.fled ? ' · YOU RAN LAST TIME' : '') + (e.surrendered ? ' · CAME QUIETLY' : '') + '</div>' +
@@ -605,6 +610,7 @@
       '<div class="ft">RESPONSE: TIER ' + e.tier + (e.maxTier > e.tier ? ' TO ' + e.maxTier : '') + ' (' + TIERNAME[e.maxTier] + ') · ' + (e.how === 'surrendered' ? 'YOU SURRENDERED' : e.how === 'tased' ? 'TASED' : e.how === 'beanbagged' ? 'BEANBAGGED' : e.how === 'tackled' ? 'TAKEN DOWN' : e.how === 'gassed' ? 'GASSED' : 'SHOT DOWN') + ' · RAP SHEET: ' + r.arrests.length + ' ARREST' + (r.arrests.length === 1 ? '' : 'S') + '</div>' +
       '<div class="bt"><button type="button" data-a="back">BACK TO THE ROOM</button></div></div>';
     arrEl.classList.add('on');
+    try { if (TR.mug) TR.mug.hydrate(arrEl); } catch (er) {}
     var bk = arrEl.querySelector('[data-a=back]'); bk.onclick = function () { closeCase(e.id, 'released'); release(); };
     setTimeout(function () { try { bk.focus({ preventScroll: true }); } catch (e) {} }, 50);
   }
@@ -633,7 +639,7 @@
   function openInterro(e, resume) {
     if (!e || R0.interro || TR.noInterro) return false;
     try { if (!resume) localStorage.setItem(CKEY, JSON.stringify({ v: 1, id: e.id })); } catch (er) { return false; }
-    var f = document.createElement('iframe'); f.id = 'tr-interro'; f.src = 'interro.html?v=2.0.0'; f.title = 'interview room 2'; f.allow = 'autoplay';
+    var f = document.createElement('iframe'); f.id = 'tr-interro'; f.src = 'interro.html?v=3.0.0'; f.title = 'interview room 2'; f.allow = 'autoplay';
     document.body.appendChild(f);
     var I = R0.interro = { f: f, e: e, ready: false };
     I.to = setTimeout(function () {
@@ -660,7 +666,7 @@
         closeInterro();
         if (d.outcome === 'walk') walkFree('released. there\'s a car on the street for a while: keep it down');
         else if (d.outcome === 'escape') { walkFree('you ran. they\'re looking for you'); HT.v = 72; REC.fled = true; }
-        else release(d.outcome === 'jail' ? 'charged. sentencing comes in the next update' : null);
+        else release(d.outcome === 'jail' ? (d.sentence ? 'sentenced: ' + String(d.sentence).toLowerCase() + '. somehow you\'re back down here' : 'charged. somehow you\'re back down here') : null);
         setTimeout(function () { flashEl.classList.add('out'); }, 120);
       }, 260);
     }

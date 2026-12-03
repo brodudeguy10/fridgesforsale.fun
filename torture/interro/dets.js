@@ -117,7 +117,7 @@
     if (role === 'bad') p.voice = pick(['loud and theatrical, plays to the mirror', 'quiet and slow, every word a threat', 'clipped and flat, short sentences', 'gravelly, two packs a day for thirty years']);
     if (role === 'good') p.voice = pick(['warm and fatherly, calls you "son" or "kid"', 'folksy, full of sayings from his grandmother', 'formal and precise, almost polite']);
     if (role === 'burned') p.voice = pick(['dry deadpan, never laughs at his own jokes', 'gravelly, two packs a day for thirty years', 'clipped and flat, short sentences']);
-    if (female) { p.voice = p.voice.replace(/\bhis\b/g, 'her').replace(/"son" or "kid"/, '"honey" or "kid"'); p.backstory = p.backstory.map(function (s) { return s.replace(/\bhis\b/g, 'her').replace(/\bhe\b/g, 'she').replace(/\bhim\b/g, 'her'); }); p.tell = { t: p.tell.t.replace(/\bhis\b/g, 'her').replace(/\bhe\b/g, 'she'), vis: p.tell.vis }; }
+    if (female) { p.voice = p.voice.replace(/\bhis\b/g, 'her').replace(/"son" or "kid"/, '"honey" or "kid"'); p.backstory = p.backstory.map(function (s) { return s.replace(/\bhis\b/g, 'her').replace(/\bhe\b/g, 'she').replace(/\bhim\b/g, 'her'); }); p.tell = { t: p.tell.t.replace(/\bhis\b/g, 'her').replace(/\bhimself\b/g, 'herself').replace(/\bhe\b/g, 'she'), vis: p.tell.vis }; }
     p.look = lookFor(role, female, age);
     if (p.tell.vis === 'glasses' && !p.look.glasses) p.look.glasses = 'wire';
     if (p.tell.vis === 'ring') p.look.ring = true;
@@ -125,8 +125,8 @@
     return p;
   };
   D.pronoun = function (p) { return p.female ? { he: 'she', him: 'her', his: 'her' } : { he: 'he', him: 'him', his: 'his' }; };
-  D.name = function (p) { return (p.rank === 'Detective Sergeant' ? 'Det. Sgt. ' : 'Det. ') + p.last; };
-  D.tag = function (p) { return (p.rank === 'Detective Sergeant' ? 'DET. SGT. ' : 'DET. ') + p.last.toUpperCase(); };
+  D.name = function (p) { return p.lawyer ? p.first + ' ' + p.last : (p.rank === 'Detective Sergeant' ? 'Det. Sgt. ' : 'Det. ') + p.last; };
+  D.tag = function (p) { return p.lawyer ? 'MR. ' + p.last.toUpperCase() + ' (YOUR LAWYER)' : (p.rank === 'Detective Sergeant' ? 'DET. SGT. ' : 'DET. ') + p.last.toUpperCase(); };
 
   /* the lineup: one alone (45%), a pair (35%: usually good and bad), or one and then a second when it's called for (20%).
      a detective you've met before comes back sometimes */
@@ -352,6 +352,8 @@
     if (r === 'book') opts = ['file', 'file', 'watch', 'stare'];
     if (r === 'dirty') opts = ['stare', 'mirror', 'coffee', 'watch'];
     if (r === 'truecrime') opts = ['file', 'file', 'stare', 'partner'];
+    /* the lawyer doesn't touch the evidence or the coffee: he checks his watch, he looks at himself in the glass */
+    if (r === 'lawyer') opts = ['watch', 'mirror', 'stare', 'partner'];
     var pickd = pick(opts);
     if (pickd === 'partner' && D.here().length < 2) pickd = 'stare';
     d.idle = pickd; d.idleT = 0;
@@ -513,6 +515,9 @@
           rr(ctx, w * 0.3, h * 0.0, w * 0.2, h * 0.36, 1.2, '#2b1c10'); ctx.fillStyle = '#111'; ctx.fillRect(w * 0.33, h * 0.02, w * 0.12, h * 0.1);
         }
       }
+      /* the lawyer's: a gold chain on the open collar, a pocket square that matches nothing */
+      if (L.chain) { ctx.strokeStyle = '#d9b040'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(-w * 0.13, -h * 0.5); ctx.quadraticCurveTo(0, -h * 0.28, w * 0.13, -h * 0.5); ctx.stroke(); ctx.fillStyle = '#f3d35a'; ctx.beginPath(); ctx.arc(0, -h * 0.33, 0.9, 0, Math.PI * 2); ctx.fill(); }
+      if (L.square && J) { ctx.fillStyle = '#f0c030'; ctx.beginPath(); ctx.moveTo(w * 0.24, -h * 0.2); ctx.lineTo(w * 0.31, -h * 0.28); ctx.lineTo(w * 0.36, -h * 0.2); ctx.closePath(); ctx.fill(); }
       if (L.badge === 'neck') { ctx.strokeStyle = '#9a9a92'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-w * 0.12, -h * 0.5); ctx.lineTo(0, h * 0.05); ctx.lineTo(w * 0.12, -h * 0.5); ctx.stroke(); badge(ctx, 0, h * 0.12, 2.8 * S * 0.7); }
       if (L.lanyard) { ctx.strokeStyle = '#2a4a8a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-w * 0.14, -h * 0.5); ctx.lineTo(-w * 0.02, h * 0.3); ctx.lineTo(w * 0.14, -h * 0.5); ctx.stroke(); ctx.fillStyle = '#f0ede4'; ctx.fillRect(-w * 0.12, h * 0.28, w * 0.2, h * 0.2); ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-w * 0.1, h * 0.31, w * 0.07, h * 0.08); }
       return;
@@ -610,6 +615,8 @@
       ctx.beginPath(); ctx.moveTo(-r * 0.15, -r * 0.14); ctx.quadraticCurveTo(0, -r * 0.2, r * 0.15, -r * 0.14); ctx.moveTo(-r * 0.57, -r * 0.14); ctx.lineTo(-r * 0.95, -r * 0.1); ctx.moveTo(r * 0.57, -r * 0.14); ctx.lineTo(r * 0.95, -r * 0.1); ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(-r * 0.48, -r * 0.2, r * 0.08, r * 0.03); ctx.fillRect(r * 0.24, -r * 0.2, r * 0.08, r * 0.03);
     }
+    /* sunglasses pushed up on the combover, indoors, at night */
+    if (L.shades) { ctx.fillStyle = '#141414'; ctx.beginPath(); ctx.ellipse(-r * 0.32, -r * 0.82, r * 0.24, r * 0.12, -0.1, 0, Math.PI * 2); ctx.ellipse(r * 0.32, -r * 0.82, r * 0.24, r * 0.12, 0.1, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#c9a646'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-r * 0.08, -r * 0.84); ctx.lineTo(r * 0.08, -r * 0.84); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(-r * 0.42, -r * 0.88, r * 0.1, r * 0.03); }
     if (L.cig && (G.t < (d.cigT || 0) || d.p.tell.vis === 'cig' && d.mood === 'nervous')) { ctx.fillStyle = '#ece8dc'; ctx.save(); ctx.translate(r * 0.16, r * 0.5); ctx.rotate(0.18); ctx.fillRect(0, -0.5, r * 0.42, 1); ctx.fillStyle = '#c98a3c'; ctx.fillRect(0, -0.5, r * 0.1, 1); ctx.restore(); }
     ctx.restore();
   }
@@ -627,6 +634,8 @@
       ctx.fillStyle = 'rgba(30,30,30,0.5)'; for (var i = 0; i < 6; i++) { ctx.fillRect(cx - w / 2 + 2, cy - 11 + i * 2.3, w / 2 - 6 - (i % 2) * 3, 0.5); ctx.fillRect(cx + 3, cy - 11 + i * 2.3, w / 2 - 6 - (i % 3), 0.5); }
       ctx.fillStyle = '#2a2622'; ctx.fillRect(cx + 3, cy - 12.5, 6, 6);
     }
+    /* his briefcase: tan vinyl, brass clasps, a sticker from the Palace */
+    if (d.held === 'case' && a) { var bx = a.x - 7, by = a.y + 2; ctx.fillStyle = '#8a6a3a'; ctx.fillRect(bx, by, 14, 10); ctx.fillStyle = '#6e5228'; ctx.fillRect(bx, by, 14, 1.4); ctx.strokeStyle = '#3a2a14'; ctx.lineWidth = 0.6; ctx.strokeRect(bx, by, 14, 10); ctx.fillStyle = '#d9b040'; ctx.fillRect(bx + 2.5, by + 1.6, 2, 1.2); ctx.fillRect(bx + 9.5, by + 1.6, 2, 1.2); ctx.fillStyle = '#c3161c'; ctx.beginPath(); ctx.arc(bx + 10, by + 6.5, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#3a2a14'; ctx.beginPath(); ctx.moveTo(a.x - 2, by); ctx.quadraticCurveTo(a.x, by - 3, a.x + 2, by); ctx.stroke(); }
     if (d.held === 'pen' && a) { ctx.strokeStyle = '#1c2a4a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x - 1, a.y + 1); ctx.lineTo(a.x + 2, a.y + 9); ctx.stroke(); }
     if (d.pose === 'point' && a && d.poseW > 0.6) { ctx.fillStyle = G.flesh ? G.flesh.skinCol(g) : '#c8a080'; ctx.strokeStyle = 'rgba(14,8,6,0.62)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.ellipse(a.x, a.y + 4.5, 1.5, 3.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   }

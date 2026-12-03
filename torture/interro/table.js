@@ -122,6 +122,27 @@
     return null;
   };
   var PW = 30, PH = 35;
+  /* ---------------- the lawyer's card: slapped down face up, crooked, his name in purple */
+  T.card = null;
+  T.cardSlide = function (fromX) {
+    var q = T.uv(fromX == null ? T.cx : fromX, T.yF + 2);
+    T.card = { u0: clamp(q.u, -0.8, 0.8), v0: 0.03, u: 0.2 + rnd(-0.05, 0.05), v: 0.47, a: rnd(-0.32, 0.32), t: 0, spin: rnd(-0.8, 0.8) };
+    var Y = TR.syn, ac = Y && Y.ctx(); if (ac) { var o = Y.room(fromX || T.cx), t = ac.currentTime + 0.32; Y.noise(o, t, 0.05, 'bandpass', 2600, 1400, 1, 0.3, 0.001); Y.noise(o, t + 0.01, 0.12, 'lowpass', 900, 300, 0.7, 0.2, 0.002); }
+  };
+  function cardRect() { var o = T.card, e = o.t < 1 ? 1 - Math.pow(1 - o.t, 3) : 1, p = T.pt(lerp(o.u0, o.u, e), lerp(o.v0, o.v, e)); return { x: p.x, y: p.y, w: 26 * p.s, h: 15 * p.s * 0.62, a: o.a + (1 - e) * o.spin, s: p.s }; }
+  T.cardAt = function (x, y) { if (!T.card || T.card.t < 1) return false; var r = cardRect(), dx = x - r.x, dy = y - r.y, c = Math.cos(-r.a), sn = Math.sin(-r.a); return Math.abs(dx * c - dy * sn) < r.w / 2 + 2 && Math.abs(dx * sn + dy * c) < r.h / 2 + 2; };
+  function bizcard(ctx) {
+    var r = cardRect(), w = r.w, h = 15 * r.s;
+    ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.a); ctx.scale(1, 0.62);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-w / 2 + 0.8, -h / 2 + 1.2, w, h);
+    ctx.fillStyle = '#3d1f5c'; ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = '#f7f3e8'; ctx.fillRect(-w / 2 + 0.9 * r.s, -h / 2 + 0.9 * r.s, w - 1.8 * r.s, h - 1.8 * r.s);
+    ctx.fillStyle = '#d9b040'; ctx.beginPath(); ctx.arc(w / 2 - 3.4 * r.s, -h / 2 + 3.4 * r.s, 1.9 * r.s, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3d1f5c'; ctx.font = 'bold ' + (2.6 * r.s).toFixed(2) + 'px Impact, "Arial Narrow", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('BARRY GLICK', -w / 2 + 2.2 * r.s, -h / 2 + 3.6 * r.s);
+    ctx.fillStyle = '#b2161c'; ctx.font = 'italic ' + (1.6 * r.s).toFixed(2) + 'px Georgia, serif'; ctx.fillText('YOU DID IT? I DON\'T CARE.', -w / 2 + 2.2 * r.s, -h / 2 + 7 * r.s);
+    ctx.fillStyle = 'rgba(40,30,60,0.6)'; ctx.fillRect(-w / 2 + 2.2 * r.s, h / 2 - 4.4 * r.s, w * 0.5, 0.7 * r.s); ctx.fillRect(-w / 2 + 2.2 * r.s, h / 2 - 2.8 * r.s, w * 0.36, 0.6 * r.s);
+    ctx.restore();
+  }
   function rect(o) { var e = o.t < 1 ? 1 - Math.pow(1 - o.t, 3) : 1, u = lerp(o.u0, o.u, e), v = lerp(o.v0, o.v, e), p = T.pt(u, v); return { x: p.x, y: p.y, w: PW * p.s, h: PH * p.s * 0.62, a: o.a + (1 - e) * o.spin, s: p.s }; }
 
   /* ---------------- every frame */
@@ -133,6 +154,7 @@
     if (T.spill && T.spill.r < T.spill.max) { T.spill.r += h * 9; }
     if (T.spill && T.spill.r >= T.spill.max * 0.8) T.spill.drip = Math.min(1, T.spill.drip + h * 0.15);
     for (var i = 0; i < T.photos.length; i++) { var o = T.photos[i]; if (o.t < 1) o.t = Math.min(1, o.t + h * 1.7); }
+    if (T.card && T.card.t < 1) T.card.t = Math.min(1, T.card.t + h * 2.2);
     if (T.hands) handsTick(h);
   };
   function clink(key, p) {
@@ -159,6 +181,7 @@
     var order = Object.keys(P).sort(function (a, b) { return P[a].v - P[b].v; });
     for (i = 0; i < order.length; i++) { var k = order[i]; if (P[k].held) continue; DRAW[k](ctx, P[k], T.at(k)); }
     for (i = 0; i < T.photos.length; i++) polaroid(ctx, T.photos[i]);
+    if (T.card) bizcard(ctx);
   };
   function shadow(ctx, x, y, w, k) { ctx.fillStyle = 'rgba(0,0,0,' + (0.28 * (k == null ? 1 : k)).toFixed(3) + ')'; ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.32, 0, 0, Math.PI * 2); ctx.fill(); }
   var DRAW = {
@@ -362,5 +385,5 @@
       ctx.beginPath(); ctx.ellipse(x, y, i % 2 ? 1.6 : 2.4, i % 2 ? 2.4 : 1.3, Math.atan2(y1 - y0, x1 - x0), 0, Math.PI * 2); ctx.stroke();
     }
   }
-  T.reset = function () { T.dents.length = 0; T.blood.length = 0; T.spill = null; T.photos.length = 0; P.cup.spilt = false; P.cup.fresh = 0; P.file.docs = 3; P.rec.on = true; room.cam.on = true; };
+  T.reset = function () { T.card = null; T.dents.length = 0; T.blood.length = 0; T.spill = null; T.photos.length = 0; P.cup.spilt = false; P.cup.fresh = 0; P.file.docs = 3; P.rec.on = true; room.cam.on = true; };
 })();

@@ -125,6 +125,8 @@
     'Last chance. Open the door.'
   ];
   var fx = { dogT: 3, dispI: 0, dispT: 1.5, hornI: 0, hornT: 1, idle: null, arrivedT: 0 };
+  /* the second time round, if the precinct has a name for you, they use it */
+  function hornLine(i) { if (i === 1 && TR.rec) { try { var nk = TR.rec.nickname(TR.rec.load()); if (nk && nk.name !== 'NEW GUY') return 'We know who you are, ' + nk.name.replace(/^THE /, '').toLowerCase().replace(/\b\w/g, function (c) { return c.toUpperCase(); }) + '. Come out with your hands up.'; } catch (e) {} } return BULLHORN[Math.min(BULLHORN.length - 1, i)]; }
   function sub(who, text, o) { return SUBS.say(who, text, o); }
   /* one stage up or down: the siren, the lights, the car out front */
   function setStage(s) {
@@ -219,7 +221,7 @@
     var wantL = st >= 4 ? 1 : st === 3 ? 0.12 : 0;
     HT.lights += (wantL - HT.lights) * Math.min(1, dt * 1.5);
     /* the bullhorn */
-    if (st >= 5) { fx.hornT -= dt; if (fx.hornT <= 0) { var line = BULLHORN[Math.min(BULLHORN.length - 1, fx.hornI++)]; fx.hornT = rnd(6, 9); sub('BULLHORN, OUTSIDE', line, { out: true }); Y.babble(Y.bus('horn'), line, { pitch: 128, shout: true, gain: 0.5 }); } }
+    if (st >= 5) { fx.hornT -= dt; if (fx.hornT <= 0) { var line = hornLine(fx.hornI++); fx.hornT = rnd(6, 9); sub('BULLHORN, OUTSIDE', line, { out: true }); Y.babble(Y.bus('horn'), line, { pitch: 128, shout: true, gain: 0.5 }); } }
     if (st < 2) fx.dispI = Math.min(fx.dispI, 1);
     if (st < 5) fx.hornI = Math.min(fx.hornI, 1);
     driveTick(dt);
