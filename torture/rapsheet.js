@@ -19,6 +19,8 @@
   function day(ms) { var d = new Date(ms || Date.now()); return two(d.getMonth() + 1) + '/' + two(d.getDate()) + '/' + two(d.getFullYear() % 100); }
   function when(ms) { try { return day(ms) + ' ' + new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return day(ms); } }
   var OUT = { jailed: ['CHARGED', 'j'], walked: ['RELEASED', 'w'], escaped: ['ESCAPED CUSTODY', 'e'], released: ['LET GO', 'w'], pending: ['IN CUSTODY', 'p'] };
+  /* walking out with their keys reads differently from the gas leak */
+  function outOf(a) { if (a.outcome === 'escaped' && a.press && a.press.kind === 'keys') return ['WALKED OUT', 'e']; if (a.outcome === 'walked' && a.press && a.press.why === 'rights') return ['TECHNICALITY', 'w']; return OUT[a.outcome] || ['?', 'p']; }
   var HOWS = { surrendered: 'SURRENDERED', tased: 'TASED', beanbagged: 'BEANBAGGED', tackled: 'TACKLED', gassed: 'GASSED', shot: 'SHOT DOWN' };
   var TIERS = ['', 'PATROL', 'BACKUP', 'SWAT', 'HEAVY SWAT'];
   var ROLE = { bad: 'bad cop', good: 'good cop', burned: 'burned out', book: 'by the book', dirty: 'dirty', truecrime: 'true crime podcast guy' };
@@ -44,12 +46,12 @@
       '<tr><td>HAIR / EYES</td><td>' + (y.hair === 'bald' ? 'BALD' : HAIRN[y.hairCol] || 'BROWN') + ' / ' + (EYEN[y.eye] || 'BROWN') + '</td></tr>' +
       '<tr><td>FIRST BOOKED</td><td>' + day(as[0].date) + '</td></tr>' +
       '<tr><td>STATUS</td><td>' + (r.wanted ? '<b class="red">WANTED</b>' : last.outcome === 'pending' ? 'IN CUSTODY' : 'AT LARGE, SOMEHOW') + '</td></tr></table></div>');
-    h.push('<div class="rs-strip" aria-label="booking photos">' + as.map(function (a, i) { var o = OUT[a.outcome] || ['?', 'p']; return '<figure><canvas data-mug="' + esc(a.id) + '" data-mode="front" data-scale="0.42"></canvas><figcaption>#' + (i + 1) + ' &middot; ' + day(a.date) + '<b class="o ' + o[1] + '">' + o[0] + '</b></figcaption></figure>'; }).join('') + '</div>');
+    h.push('<div class="rs-strip" aria-label="booking photos">' + as.map(function (a, i) { var o = outOf(a); return '<figure><canvas data-mug="' + esc(a.id) + '" data-mode="front" data-scale="0.42"></canvas><figcaption>#' + (i + 1) + ' &middot; ' + day(a.date) + '<b class="o ' + o[1] + '">' + o[0] + '</b></figcaption></figure>'; }).join('') + '</div>');
     h.push('<div class="rs-tally">' + [['ARRESTS', s.arrests], ['CONVICTED', s.jailed], ['WALKED', s.walked], ['ESCAPED CUSTODY', s.escaped], ['RAN FROM POLICE', s.ran], ['BODIES', s.bodies], ['OFFICERS KILLED', s.cops]].map(function (q) { return '<span><b>' + q[1] + '</b>' + q[0] + '</span>'; }).join('') + '</div>');
     h.push('<div class="rs-time"><span>TIME SENTENCED</span><b>' + served + '</b><span>TIME SERVED</span><b>0 DAYS</b><i>(records is looking into it)</i></div>');
     h.push('<h4>ARRESTS</h4><div class="rs-list">');
     as.slice().reverse().forEach(function (a) {
-      var o = OUT[a.outcome] || ['?', 'p'], dead = (a.victims || []).filter(function (v) { return v.dead && !v.dusty; }).length, cops = (a.copsKilled || []).length;
+      var o = outOf(a), dead = (a.victims || []).filter(function (v) { return v.dead && !v.dusty; }).length, cops = (a.copsKilled || []).length;
       var meta = ['TIER ' + (a.maxTier || a.tier || 1) + ' (' + (TIERS[a.maxTier || a.tier || 1] || '') + ')', HOWS[a.how] || String(a.how || '').toUpperCase(), dead + ' DEAD'];
       if (cops) meta.push(cops + ' OFFICER' + (cops > 1 ? 'S' : ''));
       if (a.hat) meta.push('THE HAT');
@@ -67,7 +69,7 @@
     if (ds.length) {
       h.push('<h4>KNOWN ASSOCIATES</h4><table class="rs-dets"><thead><tr><th>DETECTIVE</th><th>ROLE</th><th>TIMES</th><th>LAST TIME</th><th>STATUS</th></tr></thead><tbody>' + ds.map(function (p) {
         var m = p.met[p.met.length - 1];
-        return '<tr><td>' + esc((p.rank === 'Detective Sergeant' ? 'Det. Sgt. ' : 'Det. ') + p.first + ' ' + p.last) + '</td><td>' + esc(ROLE[p.role] || p.role) + '</td><td>' + p.met.length + '</td><td>' + esc(m.outcome) + '</td><td>' + (p.retired === 'head' ? '<b class="red">DECEASED (GAS LEAK)</b>' : 'ACTIVE') + '</td></tr>';
+        return '<tr><td>' + esc((p.rank === 'Detective Sergeant' ? 'Det. Sgt. ' : 'Det. ') + p.first + ' ' + p.last) + '</td><td>' + esc(ROLE[p.role] || p.role) + '</td><td>' + p.met.length + '</td><td>' + esc(m.outcome) + '</td><td>' + (p.retired === 'head' ? '<b class="red">DECEASED (GAS LEAK)</b>' : p.demoted ? '<b class="red">DEMOTED (YOUR FAULT)</b>' : 'ACTIVE') + '</td></tr>';
       }).join('') + '</tbody></table>');
     }
     if (r.lawyer && r.lawyer.calls) h.push('<h4>COUNSEL OF RECORD</h4><p class="rs-law">Barry Glick, Esq. Retained ' + r.lawyer.calls + ' time' + (r.lawyer.calls > 1 ? 's' : '') + '. Won: 0. <button type="button" data-v="card">HIS CARD</button></p>');

@@ -11,12 +11,20 @@
    door's open, and you run.
    it's saved after every exchange: leave, reload, come back
    tomorrow, and you're still in this chair.
+   stage 4a: the room fights back. the tape runs out, the power
+   goes, phones ring, the captain comes on the intercom, the fire
+   alarm empties the room, a temper redlines and the table goes
+   over, and your hands can reach what they can reach. the corner
+   camera takes the big moments. everything that happens goes into
+   the case status the detectives are given every exchange.
 ============================================================ */
 (function () {
   'use strict';
   var G = window.__G3, M = Matter, R = window.TR_ROOM, room = TR.room, T = TR.table, D = TR.dets, AI = TR.ai, U = TR.iui;
   /* stage 3: the record (your face, your name at the precinct, the judge, the paper), the paperwork, your lawyer */
   var REC = TR.rec, PRESS = TR.press, LW = TR.lawyer;
+  /* stage 4a: the tape, the room's own trouble, your reach, the keys, the camera in the corner */
+  var TP = TR.tape, EV = TR.ev, RC = TR.reach, KY = TR.keys, CC = TR.cctv;
   var clamp = G.clamp, rnd = G.rnd, pick = G.pick;
   var W = R.W, H = R.H;
   var view = document.getElementById('ir-view'), ctx = view.getContext('2d'), dried = document.getElementById('driedBloodCanvas');
@@ -27,13 +35,13 @@
 
   /* ---------------- the camera: you, in the chair. the whole room on a wide screen; on a tall one, the middle of
      it, panning to the door when something's happening there. it comes in close when one of them leans in */
-  var cam = TR.cam = { z: 1, ox: 0, oy: 0, dpr: 1, shake: 0, zk: 1, zkT: 1, fx: W / 2, fy: 168, fxT: W / 2, base: 1, narrow: false };
+  var cam = TR.cam = { z: 1, ox: 0, oy: 0, dpr: 1, shake: 0, zk: 1, zkT: 1, fx: W / 2, fy: 168, fxT: W / 2, base: 1, narrow: false, floorK: 0, floorT: 0, roll: 0 };
   var UIB = 78, UIT = 30;
   TR.fit = function () {
     var dpr = Math.min(2, window.devicePixelRatio || 1), cw = window.innerWidth, ch = window.innerHeight;
     /* the input and the small print at the bottom, and a band over them for the line being said (a film's subtitles,
        under the picture, so they never sit on your hands) */
-    UIB = ch >= 520 ? 148 : 108; UIT = ch >= 520 ? 30 : 24;
+    UIB = ch >= 520 ? 148 : 108; UIT = ch >= 520 ? 30 : 24; cam.uib = UIB;
     view.width = Math.round(cw * dpr); view.height = Math.round(ch * dpr); view.style.width = cw + 'px'; view.style.height = ch + 'px';
     cam.dpr = dpr; cam.cw = cw; cam.ch = ch;
     var availH = Math.max(120, ch - UIB - UIT), full = Math.min(cw / room.VW, availH / room.VH);
@@ -46,10 +54,14 @@
     var k = Math.min(1, dt * 3);
     cam.zk += (cam.zkT - cam.zk) * Math.min(1, dt * 2.2);
     cam.fx += (cam.fxT - cam.fx) * k;
-    var z = cam.base * cam.zk, cw = cam.cw, availH = cam.availH;
+    /* on the floor, with the table: the view drops to the floor and tilts (you're lying on your side) */
+    cam.floorK += (cam.floorT - cam.floorK) * Math.min(1, dt * (cam.floorT > cam.floorK ? 5 : 2));
+    cam.roll = -T.flip.dir * 0.055 * cam.floorK;
+    var z = cam.base * cam.zk, cw = cam.cw, availH = cam.availH, ext = room.EXT * cam.floorK;
     var halfW = cw / z / 2, halfH = availH / z / 2;
     var cx = clamp(cam.fx, room.VX0 + Math.min(halfW, room.VW / 2), room.VX0 + room.VW - Math.min(halfW, room.VW / 2));
     var cy = cam.zk > 1.01 ? clamp(cam.fy, room.VY0 + Math.min(halfH, room.VH / 2), room.VY0 + room.VH - Math.min(halfH, room.VH / 2)) : room.VY0 + room.VH / 2;
+    if (cam.floorK > 0.001) cy = clamp(room.VY0 + room.VH / 2 + 150 * cam.floorK, room.VY0 + Math.min(halfH, (room.VH + ext) / 2), room.VY0 + room.VH + ext - Math.min(halfH, (room.VH + ext) / 2));
     if (room.VW * z <= cw) cx = room.VX0 + room.VW / 2;
     cam.z = z; cam.ox = cw / 2 - cx * z; cam.oy = UIT + availH / 2 - cy * z;
   }
@@ -57,7 +69,7 @@
   cam.toScreen = function (wx, wy) { return { x: wx * cam.z + cam.ox, y: wy * cam.z + cam.oy }; };
   cam.kick = function (k) { cam.shake = Math.max(cam.shake, k); };
   /* in on one of them, and back out */
-  function closeUp(d, s) { if (!d || !d.g || d.g.cleared) return; var hd = d.g.parts.head; if (hd.gone) return; cam.zkT = 1.34; cam.fxT = hd.body.position.x; cam.fy = hd.body.position.y + 34; cam.closeUntil = performance.now() + (s || 3) * 1000; }
+  function closeUp(d, s) { if (!d || !d.g || d.g.cleared || cam.floorT > 0) return; var hd = d.g.parts.head; if (hd.gone) return; cam.zkT = 1.34; cam.fxT = hd.body.position.x; cam.fy = hd.body.position.y + 34; cam.closeUntil = performance.now() + (s || 3) * 1000; }
 
   /* ---------------- the physics: 60 a second, like the room upstairs */
   var STEP = 1000 / 60;
@@ -68,16 +80,20 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.width, view.height);
     var sx = 0, sy = 0;
     if (cam.shake > 0) { sx = (Math.random() - 0.5) * cam.shake; sy = (Math.random() - 0.5) * cam.shake; cam.shake *= 0.82; if (cam.shake < 0.05) cam.shake = 0; }
-    var k = cam.z * cam.dpr;
+    var k = cam.z * cam.dpr, ext = cam.floorK > 0.002 || T.flip.st !== 'up' ? room.EXT : 0;
     ctx.setTransform(k, 0, 0, k, (cam.ox + sx) * cam.dpr, (cam.oy + sy) * cam.dpr);
-    ctx.save(); ctx.beginPath(); ctx.rect(room.VX0, room.VY0, room.VW, room.VH); ctx.clip();
+    if (cam.roll) { var cc = cam.toWorld(cam.cw / 2, UIT + cam.availH / 2); ctx.translate(cc.x, cc.y); ctx.rotate(cam.roll); ctx.scale(1 + Math.abs(cam.roll) * 0.6, 1 + Math.abs(cam.roll) * 0.6); ctx.translate(-cc.x, -cc.y); }
+    ctx.save(); ctx.beginPath(); ctx.rect(room.VX0, room.VY0, room.VW, room.VH + ext); ctx.clip();
     room.drawBack(ctx);
+    if (ext) room.drawFloorExt(ctx);
     if (smoke.length) drawSmoke(ctx);
     ctx.drawImage(dried, room.VX0, room.VY0, room.VW, room.VH);
     try { G.draw(ctx); } catch (e) { G.err('draw', e); }
     T.draw(ctx);
     D.drawOver(ctx);
     T.drawHands(ctx);
+    if (KY) KY.draw(ctx);
+    if (RC) RC.drawFx(ctx);
     room.drawFixture(ctx);
     room.drawLight(ctx, 1);
     ctx.restore();
@@ -98,7 +114,7 @@
     prior.forEach(function (a) { if (a.outcome === 'walked') o.walks++; else if (a.outcome === 'jailed') o.jails++; else if (a.outcome === 'escaped') o.custody++; o.bodies += (a.victims || []).filter(function (v) { return v.dead && !v.dusty; }).length; o.cops += (a.copsKilled || []).length; });
     var t;
     if (!prior.length) t = 'no prior arrests. First time in this room.';
-    else t = prior.length + ' prior arrest' + (prior.length > 1 ? 's' : '') + ' (' + prior.slice(-5).map(function (a) { return '#' + a.n + ': ' + (a.outcome === 'walked' ? 'walked' : a.outcome === 'jailed' ? 'charged, ' + ((a.charges || [])[0] || 'booked') : a.outcome === 'escaped' ? 'escaped custody (the detectives\' heads exploded mid-interview; the department calls it a gas leak)' : 'booked and let go') + '; ' + (a.victims || []).filter(function (v) { return v.dead && !v.dusty; }).length + ' dead'; }).join(' | ') + ').' + (o.bodies ? ' ' + o.bodies + ' bodies across them.' : '') + (o.cops ? ' ' + o.cops + ' police officers killed across them.' : '');
+    else t = prior.length + ' prior arrest' + (prior.length > 1 ? 's' : '') + ' (' + prior.slice(-5).map(function (a) { return '#' + a.n + ': ' + (a.outcome === 'walked' ? 'walked' : a.outcome === 'jailed' ? 'charged, ' + ((a.charges || [])[0] || 'booked') : a.outcome === 'escaped' ? (a.press && a.press.kind === 'keys' ? 'escaped custody (walked out of Precinct 9 in the middle of the interview' + (a.press.how === 'keys' ? ', with a detective\'s keys)' : ')') : 'escaped custody (the detectives\' heads exploded mid-interview; the department calls it a gas leak)') : 'booked and let go') + '; ' + (a.victims || []).filter(function (v) { return v.dead && !v.dusty; }).length + ' dead'; }).join(' | ') + ').' + (o.bodies ? ' ' + o.bodies + ' bodies across them.' : '') + (o.cops ? ' ' + o.cops + ' police officers killed across them.' : '');
     if (o.escapes) t += ' Ran from police ' + o.escapes + ' time' + (o.escapes > 1 ? 's' : '') + '.';
     return { text: t, priors: o };
   }
@@ -123,7 +139,8 @@
       v: 1, id: e.id, case: e, mode: mode, lineup: lu.kind, keys: keys, present: lu.kind === 'tag' ? ['A'] : Object.keys(keys),
       turns: [], log: [], claims: [], charges: (e.charges || []).slice(), suspicion: clamp(Math.round(35 + sev * 0.6), 20, 92), recorder: true, silence: 0,
       started: Date.now(), elapsed: 0, rapText: rp.text, priors: rp.priors, clock: clockText(), docs: mode === 'all' ? 6 : 3, script: null, done: false, bangs: 0,
-      nick: nickBefore(r, e.id), confessed: false, nicky: false, lawyer: null
+      nick: nickBefore(r, e.id), confessed: false, nicky: false, lawyer: null,
+      confessions: [], extraCharges: [], moments: []
     };
   }
 
@@ -145,28 +162,42 @@
   /* ---------------- the table, set for this case */
   function setTable() {
     T.reset();
+    if (S.table) T.load(S.table);
+    /* some nights the last one in here left his pen on the table, on your side of it (kept with the table after that) */
+    else if (!S.penRolled) { S.penRolled = true; if (Math.random() < 0.3) T.props.pen.here = true; }
     T.props.file.label = S.case.id; T.props.file.docs = S.docs;
     T.recorder(S.recorder);
+    if (T.over()) { cam.floorT = cam.floorK = 1; }
     var e = S.case, dead = (e.victims || []).filter(function (v) { return v.dead && !v.dusty; }).length;
     var blood = clamp(dead * 0.18 + (e.victims || []).filter(function (v) { return v.hurt; }).length * 0.06 + ((e.chainsaw || 0) > 0 ? 0.25 : 0), 0, 1);
     var you = REC ? REC.you(REC.load()) : null;
     T.setYou({ hits: e.injuries || [], hp: e.hp, blood: blood, skin: you ? you.skin : null, sleeve: you ? you.sleeve : null });
-    S.photos.forEach(function (ph) { if (ph.shown) T.slide(ph, T.cx, true); });
+    S.photos.forEach(function (ph) { if (ph.shown) { var ob = T.slide(ph, T.cx, true); if (ob) T.applyPhoto(ob); } });
     if (S.mode === 'all' && !S.turns.length) S.photos.forEach(function (ph) { ph.shown = true; T.slide(ph, T.cx, true); });
   }
 
   /* ---------------- the night */
   var busy = false, notes = [], playing = null;
-  function log(kind, tag, text, off) { S.log.push({ t: Date.now() - S.started + (S.elapsed || 0), kind: kind, tag: tag, text: text, off: !!off }); if (S.log.length > 400) S.log.splice(0, S.log.length - 400); }
+  function log(kind, tag, text, off, extra) {
+    if (off == null) off = TP ? !TP.recording() : !S.recorder;
+    var e = { t: Date.now() - S.started + (S.elapsed || 0), kind: kind, tag: tag, text: text, off: !!off };
+    if (off && TP) e.why = TP.why() || 'off';
+    if (extra) for (var k in extra) e[k] = extra[k];
+    S.log.push(e); if (S.log.length > 400) S.log.splice(0, S.log.length - 400);
+    return e;
+  }
   function save() {
     if (!S || S.done) return;
+    try { S.table = T.save(); } catch (e) { G.err('table.save', e); }
     var st = Object.assign({}, S, { photos: S.photos.map(function (p) { return { id: p.id, shown: p.shown }; }), elapsed: (S.elapsed || 0) + (Date.now() - S.started), started: Date.now() });
     store(CKEY, { v: 1, id: S.id, state: st });
     S.elapsed = st.elapsed; S.started = st.started;
   }
   function listen() {
     if (dogg.pending) { dogg.pending = false; doggReact(); return; }
+    if (EV && EV.alone) return;
     busy = false; U.busy(false); U.focus();
+    if (KY) KY.show();
     D.here().forEach(function (d) { D.settle(d); });
     idleSince = performance.now();
   }
@@ -183,11 +214,18 @@
       S.knocked = true; turn.notes.push('somebody knocks on the glass from the observation room');
       setTimeout(function () { D.knockGlass(room.mirror.x0 + 90); room.watchers(true, watchers()); setTimeout(function () { room.watchers(false); }, 900); D.here().forEach(function (d) { d.lookAt = { x: room.mirror.x0 + 90, y: 110 }; }); note('somebody knocks on the glass'); }, 600);
     }
-    if (t) { U.line({ kind: 'you', tag: 'YOU', text: t }); log('you', 'YOU', t, !S.recorder); }
+    if (t) { U.line({ kind: 'you', tag: 'YOU', text: t }); log('you', 'YOU', t); }
     else { U.line({ kind: 'note', text: '[you say nothing]' }); log('note', '', 'the suspect says nothing'); }
     var cl = t ? AI.classify(t) : 'silence';
-    if (cl === 'confess') S.confessed = true;
+    if (cl === 'confess') {
+      S.confessed = true;
+      var onT = TP ? TP.recording() : !!S.recorder;
+      (S.confessions = S.confessions || []).push({ turn: S.turns.length - 1, onTape: onT, why: onT ? '' : TP ? TP.why() : 'off' });
+      if (CC) CC.shot('confess', { dur: 2.8 });
+    }
     if (cl === 'nicky') S.nicky = true;
+    /* nobody read you your rights, and you say so: they answer, and then it goes up to the captain */
+    if (cl === 'rights' && EV) { if (EV.callRights()) turn.notes.push('HE CALLED IT OUT: nobody has read him his rights tonight'); else turn.notes.push('he says nobody read him his rights' + (S.rights.read != null ? ', but they were read at exchange ' + S.rights.read : '')); }
     /* you asked for a lawyer: you get the one on call */
     if (t && LW && !S.lawyer && LW.wants(t)) { lawyerStart(turn); return; }
     if (S.lawyer && S.lawyer.here) { S.lawyer.beat++; turn.lawyerBeat = S.lawyer.beat; }
@@ -223,7 +261,7 @@
     }
     if (r.claims && r.claims.length) r.claims.forEach(function (c) { if (S.claims.indexOf(c) < 0) { S.claims.push(c); S.docs++; } });
     if (S.claims.length > 24) S.claims.splice(0, S.claims.length - 24);
-    if (r.charges && r.charges.length) S.charges = r.charges;
+    if (r.charges && r.charges.length) { var before = S.charges.slice(); S.charges = r.charges.filter(function (c) { return !(RC && RC.unproven && RC.unproven(c, before)); }); mergeCharges(); }
     if (r.suspicion != null) S.suspicion = r.suspicion;
     T.props.file.docs = S.docs;
     var entering = null;
@@ -245,11 +283,30 @@
       setTimeout(function () {
         var pause = 260 + Math.min(900, l.say.length * 7) + (i > 1 ? 280 : 0);
         var lead = 0;
+        /* the room's own ideas about what a man does when his temper goes, or when he leans in */
+        if (l.do === 'slam' && T.flip.st === 'up' && d.mood === 'furious' && d.p.temper >= 8 && S.turns.length >= 5 && Math.random() < 0.22) l.do = 'flip_table';
+        if (l.do === 'lean' && /bad|dirty|burned/.test(d.p.role) && !(S.wary && (S.wary.all || S.wary[d.key])) && Math.random() < 0.35) l.do = 'loom';
+        /* a night set up from the console (events.js): the table at the second exchange and two after; a loom */
+        var fz = S.force || {};
+        if (fz.flip && l === r.lines[0] && !d.p.lawyer && T.flip.st === 'up' && S.turns.length >= 3 && (!S.flipTry || S.turns.length - S.flipTry.at >= 2)) l.do = 'flip_table';
+        else if (fz.keys && l === r.lines[0] && S.turns.length >= 2 && !d.p.lawyer && !d.p.keysGone && !S.ring && !(S.wary && (S.wary.all || S.wary[d.key]))) { l.do = 'loom'; fz.keys = false; }
+        if (l.do === 'loom' && S.wary && (S.wary.all || S.wary[d.key])) l.do = 'lean';
         if (l.do && l.do !== 'none') {
-          lead = (D.act(d, l.do) || 0) * 1000;
-          if (l.do === 'lean') closeUp(d, 4);
+          lead = (D.act(d, l.do, { what: l.what }) || 0) * 1000;
+          if (l.do === 'lean' || l.do === 'loom') closeUp(d, 4);
+          if (l.do === 'slam' && CC && (!slamShotAt || performance.now() - slamShotAt > 25000) && (!slamShots || Math.random() < 0.35)) { slamShotAt = performance.now(); slamShots++; setTimeout(function () { CC.shot('slam', { dur: 2.2 }); }, 420); }
+          if (l.do === 'flip_table' && EV) { (function (dd) { setTimeout(function () { if (!S.done) EV.flipFrom(dd, true); }, lead + 300); })(d); lead += 600; }
+          if (l.do === 'rights' && EV) EV.rightsRead(D.name(d.p));
+          if (l.do === 'slide_near' || l.do === 'pull_away') { var pn = { coffee: 'the coffee', cup: 'the coffee', file: 'the case file', photo: 'a photo', recorder: 'the tape recorder' }[l.what] || 'the coffee'; (function (dd, nn, near) { setTimeout(function () { note(D.name(dd.p) + (near ? ' slides ' + nn + ' over, within your reach' : ' pulls ' + nn + ' back out of your reach')); }, 900); })(d, pn, l.do === 'slide_near'); }
           if (l.do === 'recorder_off') note('Detective ' + d.p.last + ' switches the recorder off');
-          if (l.do === 'recorder_on') note('the recorder is switched back on');
+          if (l.do === 'recorder_on') {
+            var tw = TP && S.tape ? S.tape.state : 'run';
+            if (room.power === false) note('Detective ' + d.p.last + ' jabs at the recorder. nothing: the power is out');
+            else if (tw === 'flip' && TP.finishNow()) note('the cassette goes back in, side ' + S.tape.side + ', and the recorder is switched back on');
+            else if (tw === 'broken') note('Detective ' + d.p.last + ' tries the recorder. the cassette is wrecked');
+            else if (tw === 'done') note('Detective ' + d.p.last + ' presses record. the tape is used up');
+            else note('the recorder is switched back on');
+          }
           if (l.do === 'knock') setTimeout(function () { room.watchers(true, watchers()); setTimeout(function () { room.watchers(false); }, 1400); }, 1500);
           if (l.do === 'slam') { setTimeout(function () { note(d.p.last + ' slams the table'); }, 560); }
           if (l.do === 'give_coffee') setTimeout(function () { note(d.p.last + ' slides you a coffee'); }, 700);
@@ -265,8 +322,9 @@
           if (!d.p.lawyer && !portraits[d.key]) requestAnimationFrame(function () { portraits[d.key] = portrait(d); });
           var dur = D.say(d, l.say, { shout: l.do === 'slam' });
           /* the hand gets to the switch a moment after the line starts: the line that goes with it counts with it */
-          var off = l.do === 'recorder_off' ? true : l.do === 'recorder_on' ? false : !S.recorder || !T.props.rec.on;
-          U.line({ tag: D.tag(d.p), text: l.say, dur: dur, col: TAGCOL[d.key], off: off });
+          if (EV && EV.readsRights(l.say)) EV.rightsRead(D.name(d.p));
+          var off = l.do === 'recorder_off' ? true : l.do === 'recorder_on' ? !(TP && S.tape && S.tape.state === 'run' && room.power !== false) : TP ? !TP.recording() : !S.recorder || !T.props.rec.on;
+          U.line({ tag: D.tag(d.p), text: l.say, dur: dur, col: TAGCOL[d.key], off: off, why: off && TP ? TP.why() : '' });
           log('det', D.tag(d.p), l.say, off);
           S.recorder = T.props.rec.on;
           setTimeout(next, dur * 1000 + 380);
@@ -284,12 +342,39 @@
         setTimeout(function () { end(v, { lines: [{ who: dz ? dz.key : 'A', say: t }] }); }, 2400);
         return;
       }
-      save();
-      listen();
+      /* then whatever the room has to say for itself: the tape, the generator, the weather, a phone, the captain, a man
+         patting his belt for his keys */
+      afterExchange(function () { if (!S || S.done) return; save(); listen(); });
     }
     next();
   }
+  var slamShotAt = 0, slamShots = 0;
+  function afterExchange(done) {
+    var steps = [function (n) { var ms = TP ? TP.exchange() : 0; setTimeout(n, ms); }, function (n) { if (EV) EV.after(n); else n(); }, function (n) { if (KY) KY.after(n); else n(); }];
+    (function run(i) { if (!S || S.done) return; if (i >= steps.length) return done(); try { steps[i](function () { run(i + 1); }); } catch (e) { G.err('after', e); run(i + 1); } })(0);
+  }
   function note(t) { U.line({ kind: 'note', text: '[' + t + ']' }); log('note', '', t); }
+  /* a mark in the transcript itself: [SIDE A ENDS], [POWER FAILURE], what the tape did */
+  function mark(t, why) { U.line({ kind: 'note', text: '[' + t + ']' }); log('note', '', t, why ? true : TP ? !TP.recording() : false, { mark: true, why: why || (TP && !TP.recording() ? TP.why() : '') }); }
+  /* one of them says something the scene didn't ask for (a reaction, a bark): out loud, on screen, in the transcript.
+     returns how long it'll take, roughly, so whatever comes after can wait for it */
+  function bark(d, text, o) {
+    o = o || {};
+    var est = Math.max(0.8, String(text).length * 0.056);
+    if (!d || !d.g || d.g.cleared || !d.g.alive || KY && KY.bp) return est;
+    setTimeout(function () {
+      if (!S || S.done && !o.after || !d.g || d.g.cleared || KY && KY.bp) return;
+      if (o.mood) D.mood(d, o.mood);
+      var dur = D.say(d, text, { shout: !!o.shout }) || est;
+      var off = TP ? !TP.recording() : !S.recorder;
+      U.line({ tag: D.tag(d.p), text: text, dur: dur, col: TAGCOL[d.key], off: off, why: off && TP ? TP.why() : '' });
+      log('det', D.tag(d.p), text, off);
+    }, o.delay || 0);
+    return est;
+  }
+  /* charges the room adds on its own (the model's list replaces itself every exchange; these stay) */
+  function charge(c) { S.extraCharges = S.extraCharges || []; if (S.extraCharges.indexOf(c) < 0) S.extraCharges.push(c); mergeCharges(); }
+  function mergeCharges() { (S.extraCharges || []).forEach(function (c) { if (S.charges.indexOf(c) < 0) S.charges.push(c); }); }
   function watchers() {
     /* who's behind the glass tonight. now and then, something that shouldn't be */
     if (!S.watch) S.watch = Math.random() < 0.09 ? [{ x: 0.3, kind: 'man', h: 30 }, { x: 0.68, kind: 'fridge' }] : [{ x: 0.32, kind: 'man', h: 28, glint: Math.random() < 0.5 }, { x: 0.62, kind: 'man', h: 33 }];
@@ -299,19 +384,36 @@
   /* ---------------- the end: you walk, or you don't */
   function end(verdict, r) {
     if (S.done) return;
-    S.done = true; busy = true; U.busy(true, ''); U.lock(true);
+    S.done = true; busy = true; U.busy(true, ''); U.lock(true); U.closeAll && U.closeAll(); stopRoom();
     if (S.lawyer && S.lawyer.here) verdict = 'jail';
     var walk = verdict === 'walk', last = r && r.lines.length ? r.lines[r.lines.length - 1] : null, by = last ? D.get(last.who) : null;
-    var kind = walk ? 'walk' : S.lawyer && S.lawyer.here ? 'lawyer' : 'jail';
+    var kind = walk ? 'walk' : S.lawyer && S.lawyer.here ? 'lawyer' : 'jail', why = r && r.why || '';
     S.endKind = kind;
     /* the photograph for the paper when you walk: the room, the way you left them in it */
     if (walk && REC) { var rp = snapRoom(); if (rp) REC.pressPut(S.id, { photo: rp, kind: 'walk' }); }
-    record(walk ? 'walked' : 'jailed', { headline: r && r.headline, kind: kind });
+    record(walk ? 'walked' : 'jailed', { headline: r && r.headline, kind: kind, why: why });
     var e = S.case, charges = S.charges.length ? S.charges : e.charges;
+    var byTag = r && r.byTag ? r.byTag : by ? D.tag(by.p) : '';
     setTimeout(function () {
-      if (walk) U.card({ kind: 'walk', stamp: 'RELEASED', title: 'PENDING FURTHER INVESTIGATION', quote: last ? last.say : '', by: by ? D.tag(by.p) : '', body: '<p>They let you go. The room is the way you left it.</p><p class="mut">There\'s a car on the street for a while. Anything loud counts for more.</p>', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) paper('walk'); else leave('walk'); } });
-      else U.card({ kind: 'jail', stamp: 'CHARGED', title: kind === 'lawyer' ? 'YOUR LAWYER DID THIS' : 'HELD WITHOUT BAIL', quote: last ? last.say : '', by: by ? D.tag(by.p) : '', body: '<ul>' + charges.slice(0, 8).map(function (c) { return '<li>' + U.esc(c) + '</li>'; }).join('') + '</ul><p class="mut">' + (kind === 'lawyer' ? 'Barry Glick has asked the court to "go big." The court is happy to.' : 'Next: a judge, who has already read the file.') + '</p>', button: PRESS ? 'TO SENTENCING' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) sentencing(kind); else leave('jail'); } });
+      if (walk) U.card({ kind: 'walk', stamp: 'RELEASED', title: why === 'rights' ? 'NOBODY READ YOU YOUR RIGHTS' : why === 'captain' ? 'THE CAPTAIN SAYS CUT HIM LOOSE' : 'PENDING FURTHER INVESTIGATION', quote: last ? last.say : '', by: byTag, body: (why === 'rights' ? '<p>The captain wasn\'t going to lose it in front of a judge. You\'re out on a technicality, and every detective in the building knows it.</p>' : why === 'captain' ? '<p>Nobody tells you why. Nobody in the room knows why either.</p>' : '<p>They let you go. The room is the way you left it.</p>') + '<p class="mut">There\'s a car on the street for a while. Anything loud counts for more.</p>', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) paper('walk'); else leave('walk'); } });
+      else U.card({ kind: 'jail', stamp: 'CHARGED', title: kind === 'lawyer' ? 'YOUR LAWYER DID THIS' : 'HELD WITHOUT BAIL', quote: last ? last.say : '', by: byTag, body: '<ul>' + charges.slice(0, 8).map(function (c) { return '<li>' + U.esc(c) + '</li>'; }).join('') + '</ul><p class="mut">' + (kind === 'lawyer' ? 'Barry Glick has asked the court to "go big." The court is happy to.' : 'Next: a judge, who has already read the file.') + '</p>', button: PRESS ? 'TO SENTENCING' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) sentencing(kind); else leave('jail'); } });
     }, 700);
+  }
+  /* whatever the room was doing stops when the night does: the alarm, the camera, the windows */
+  function stopRoom() { try { if (EV) { EV.stopAlarm(); } if (KY) KY.win = null; if (U.closeMinigame) U.closeMinigame(); } catch (e) {} }
+  /* ---------------- out the front: across the bullpen and through the exit, with a detective's keys (or not) */
+  function endKeys(mode) {
+    if (S.done) return;
+    S.done = true; busy = true; U.busy(true, ''); U.lock(true); stopRoom();
+    var how = S.freedBy && /keys/.test(S.freedBy) || S.ring ? 'keys' : S.freedBy && /pen/.test(S.freedBy) ? 'pen' : S.freedBy ? 'cuffkey' : 'keys';
+    var own = S.ring ? D.get(S.ring.from) : null, ownName = S.ring ? S.ring.name : null;
+    S.endKind = 'keys';
+    record('escaped', { kind: 'keys', how: how, lostKeys: S.ring ? S.ring.from : null, mode: mode });
+    var w = document.getElementById('ir-white'); w.classList.add('black'); U.white(true, 900);
+    setTimeout(function () {
+      U.card({ kind: 'escape', stamp: 'ESCAPED CUSTODY', title: how === 'keys' ? 'OUT THE FRONT DOOR WITH HIS KEYS' : 'OUT THE FRONT DOOR', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', body: '<p>' + (mode === 'fire' ? 'Down the fire stairs with everybody else, out into the cold with the whole precinct standing around in the lot. Nobody counts heads.' : mode === 'run' ? 'Through the bullpen at a dead run, through the exit, down the steps, gone.' : 'Head down, hands in your pockets, past the desks and the desk sergeant and out the exit. Nobody looked up.') + '</p><p>' + (how === 'keys' ? (ownName || 'The detective') + ' is going to have a very bad morning.' : how === 'pen' ? 'Somebody\'s going to find a ballpoint pen in an empty pair of cuffs.' : 'Somebody\'s going to wonder where that little key under the table came from.') + ' You\'re wanted: the street starts hot.</p>', onDone: function () { if (PRESS) paper('keys'); else leave('escape'); } });
+      w.classList.remove('black'); U.white(false, 600);
+    }, 1100);
   }
   /* the judge: every year itemised, your photo clipped to it, and sometimes somebody in the next cell over */
   function sentencing(kind) {
@@ -319,15 +421,15 @@
     var rr = REC.load(), a = REC.find(rr, S.id); if (!a) { leave('jail'); return; }
     var sv = S.sentence || REC.sentence(a, rr, { lawyer: kind === 'lawyer' });
     var nicky = S.nicky || REC.rng('nicky' + a.id)() < 0.3;
-    PRESS.show(PRESS.sentence(a, rr, sv, { lawyer: kind === 'lawyer', confessed: S.confessed, nicky: nicky }), { esc: false, record: rr, buttons: [{ label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'TOMORROW\'S PAPER', cls: 'go', onClick: function () { paper(kind); } }] });
+    PRESS.show(PRESS.sentence(a, rr, sv, { lawyer: kind === 'lawyer', confessed: S.confessed && confessOnTape(), nicky: nicky }), { esc: false, record: rr, buttons: [{ label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'TOMORROW\'S PAPER', cls: 'go', onClick: function () { paper(kind); } }] });
   }
   /* the morning paper: every ending gets one */
   function paper(kind) {
     U.hideCard();
-    var rr = REC.load(), a = REC.find(rr, S.id); if (!a) { leave(kind === 'escape' ? 'escape' : kind === 'walk' ? 'walk' : 'jail'); return; }
+    var rr = REC.load(), a = REC.find(rr, S.id); if (!a) { leave(kind === 'escape' || kind === 'keys' ? 'escape' : kind === 'walk' ? 'walk' : 'jail'); return; }
     var pr = REC.press(S.id) || {};
-    var o = { sentence: kind === 'jail' || kind === 'lawyer' ? (S.sentence || REC.sentence(a, rr, { lawyer: kind === 'lawyer' })) : null, photo: pr.photo, heads: S.heads || 1, lawyer: !!S.lawyerBurst, years: S.firstYears, confessed: S.confessed, aiHead: a.press && a.press.aiHead };
-    PRESS.show(PRESS.front(a, rr, kind, o), { esc: false, record: rr, buttons: [{ label: 'TRANSCRIPT', onClick: function () { transcriptView(kind); } }, { label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'BACK TO THE ROOM', cls: 'go', onClick: function () { leave(kind === 'escape' ? 'escape' : kind === 'walk' ? 'walk' : 'jail'); } }] });
+    var o = { sentence: kind === 'jail' || kind === 'lawyer' ? (S.sentence || REC.sentence(a, rr, { lawyer: kind === 'lawyer' })) : null, photo: pr.photo, heads: S.heads || 1, lawyer: !!S.lawyerBurst, years: S.firstYears, confessed: S.confessed && confessOnTape(), aiHead: a.press && a.press.aiHead };
+    PRESS.show(PRESS.front(a, rr, kind, o), { esc: false, record: rr, buttons: [{ label: 'TRANSCRIPT', onClick: function () { transcriptView(kind); } }, { label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'BACK TO THE ROOM', cls: 'go', onClick: function () { leave(kind === 'escape' || kind === 'keys' ? 'escape' : kind === 'walk' ? 'walk' : 'jail'); } }] });
   }
   function transcriptView(kind) {
     var rr = REC.load(), a = REC.find(rr, S.id); if (!a) { paper(kind); return; }
@@ -344,23 +446,33 @@
       var a = r.arrests.filter(function (x) { return x.id === S.id; })[0];
       if (a) {
         a.lawyer = S.lawyer && S.lawyer.here ? { calls: S.lawyer.calls } : a.lawyer || null;
-        a.press = { kind: extra && extra.kind || (outcome === 'escaped' ? 'escape' : outcome === 'walked' ? 'walk' : 'jail'), aiHead: extra && extra.headline || '' };
+        a.press = { kind: extra && extra.kind || (outcome === 'escaped' ? 'escape' : outcome === 'walked' ? 'walk' : 'jail'), aiHead: extra && extra.headline || '', why: extra && extra.why || '', how: extra && extra.how || '', mode: extra && extra.mode || '', lost: extra && extra.lostKeys && S.keys[extra.lostKeys] ? D.name(S.keys[extra.lostKeys]) : '' };
+        /* what tonight added to your face and your charges, and what happened to the tape */
+        (S.case.injuries || []).forEach(function (h) { if (h.caught && !(a.injuries || []).some(function (q) { return q.caught; })) (a.injuries = a.injuries || []).push(h); });
         a.outcome = outcome; a.detectives = Object.keys(S.keys).map(function (k) { return D.name(S.keys[k]); });
         a.interview = { turns: S.turns.length, mode: S.mode, lineup: S.lineup, claims: S.claims.slice(0, 12), charges: (S.charges || []).slice(0, 10), suspicion: S.suspicion, minutes: +(((S.elapsed || 0) + Date.now() - S.started) / 60000).toFixed(1), transcript: S.log.slice(-120), failed: extra && extra.code || null };
         if (S.charges.length && outcome === 'jailed') a.charges = S.charges.slice(0, 12);
         if (outcome === 'walked') r.walks = (r.walks || 0) + 1;
         if (outcome === 'escaped') { r.custody = (r.custody || 0) + 1; r.wanted = { since: Date.now(), custody: true, id: S.id }; }
         a.interview.confessed = !!S.confessed;
+        a.interview.tape = S.tape ? { side: S.tape.side, tapes: S.tape.tapes, flips: S.tape.flips, snapped: S.tape.state === 'broken', ended: S.tape.state === 'done', confessOnTape: confessOnTape(), offConfess: !!(S.confessions || []).length && !confessOnTape() } : null;
+        a.interview.flipped = !!S.flipped; a.interview.flipTry = !!S.flipTry; a.interview.power = S.power && S.power.cuts || 0; a.interview.caught = S.caught || 0;
+        a.interview.rights = S.rights ? { read: S.rights.read, late: !!S.rights.late, called: S.rights.called } : null;
+        a.interview.wrecked = S.ev ? S.ev.log.length : 0;
+        if (S.extraCharges && S.extraCharges.length && outcome === 'jailed') S.extraCharges.forEach(function (c) { if ((a.charges || []).indexOf(c) < 0) (a.charges = a.charges || []).push(c); });
         if (outcome === 'jailed' && REC) { S.sentence = REC.sentence(a, r, { lawyer: !!(S.lawyer && S.lawyer.here) }); a.sentence = REC.sentenceBrief(S.sentence); }
         if (REC) REC.save(r); else store(RKEY, r);
       }
     }
-    var ds = D.load(), heads = outcome === 'escaped' ? S.present.slice(0, 2) : [];
+    var ds = D.load(), heads = outcome === 'escaped' && !(extra && extra.kind === 'keys') ? S.present.slice(0, 2) : [];
     Object.keys(S.keys).forEach(function (k) {
       var p = S.keys[k], o = ds.list.filter(function (q) { return q.id === p.id; })[0];
       if (!o) { o = JSON.parse(JSON.stringify(p)); delete o.returning; ds.list.push(o); }
-      o.met = (o.met || []).concat([{ case: S.id, n: S.case.n, date: Date.now(), outcome: outcome === 'walked' ? 'he walked' : outcome === 'jailed' ? 'charged' : 'he escaped', notes: S.claims.slice(0, 2).map(function (c) { return 'claimed "' + c + '"'; }).join(', ') }]).slice(-6);
+      o.met = (o.met || []).concat([{ case: S.id, n: S.case.n, date: Date.now(), outcome: outcome === 'walked' ? 'he walked' : outcome === 'jailed' ? 'charged' : extra && extra.kind === 'keys' ? (extra.lostKeys === k ? 'he walked out with my keys' : 'he walked out of the building') : 'he escaped', notes: S.claims.slice(0, 2).map(function (c) { return 'claimed "' + c + '"'; }).join(', ') }]).slice(-6);
+      delete o.keysGone;
       if (heads.indexOf(k) >= 0) o.retired = 'head';
+      /* the one who lost his keys to you: demoted, bitter, and likelier to be the one waiting for you next time */
+      if (extra && extra.lostKeys === k) { o.demoted = true; o.lostKeys = S.id; if (o.rank === 'Detective Sergeant') o.rank = 'Detective'; }
     });
     D.save(ds);
   }
@@ -378,9 +490,10 @@
     if (why === 'site') return 'the whole site used up its ' + (n ? n + ' ' : '') + 'messages for today.';
     return '';
   }
+  function confessOnTape() { return (S.confessions || []).some(function (c) { return c.onTape && !c.lost; }) || S.confessed && !(S.confessions || []).length; }
   function fail(code, why, cap) {
     if (S.done) return;
-    S.done = true; busy = true; U.busy(true, ''); U.lock(true);
+    S.done = true; busy = true; U.busy(true, ''); U.lock(true); stopRoom(); if (KY && KY.bp) return;
     S.failCode = code; S.failWhy = why || null; S.failCap = cap || null;
     var here = D.here(); if (!here.length) here = D.alive();
     /* the detective goes first (the lawyer, if he's here, last) */
@@ -399,6 +512,7 @@
       L.cutAt && L.cutAt(Math.round(text.length * cutAt));
       try { var ac = TR.syn.ctx(); if (ac) { var o = TR.syn.room(d.g.parts.head.body.position.x), t = ac.currentTime; TR.syn.noise(o, t, 0.5, 'lowpass', 2400, 160, 0.7, 1, 0.001); TR.syn.tone(o, t, 0.6, 'sine', 70, 34, 0.6, 0.002); } } catch (e) {}
       D.burst(d); redK = 1; room.flicker(2.5); log('note', '', D.name(d.p) + '\'s head bursts');
+      if (CC) CC.shot('heads', { dur: 3.4 });
       setTimeout(function () {
         if (other && other.g.alive) {
           D.mood(other, 'shocked'); other.lookAt = d.g.parts.chest.body.position; D.setPose(other, 'flail');
@@ -437,22 +551,41 @@
     if (window.ensureAudioContext) ensureAudioContext();
     down = { x: e.clientX, y: e.clientY };
   });
+  /* a tap on a phone is followed by a click the browser makes up, at the same spot, a moment later. if this tap opened a
+     menu or held up a photo, that click would land on it (and pick whatever button is under your thumb, or put the
+     photo straight back down). so the one click after a tap goes nowhere */
+  var ghostUntil = 0;
+  document.addEventListener('click', function (e) { if (ghostUntil && performance.now() < ghostUntil) { ghostUntil = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+  /* a real second touch is never the made-up click: it comes with its own pointerdown (the made-up one doesn't) */
+  document.addEventListener('pointerdown', function (e) { if (e.target !== view) ghostUntil = 0; }, true);
   view.addEventListener('pointerup', function (e) {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || !S) { down = null; return; }
     down = null;
+    if (e.pointerType === 'touch') ghostUntil = performance.now() + 500;
+    if (S.done || KY && KY.bp) return;
     var p = cam.toWorld(e.clientX, e.clientY), m = room.mirror, dr = room.door;
+    if (cam.roll) { var cc = cam.toWorld(cam.cw / 2, UIT + cam.availH / 2), sc = 1 + Math.abs(cam.roll) * 0.6, dx = (p.x - cc.x) / sc, dy = (p.y - cc.y) / sc, cr = Math.cos(-cam.roll), sr = Math.sin(-cam.roll); p = { x: cc.x + dx * cr - dy * sr, y: cc.y + dx * sr + dy * cr }; }
+    /* the keys on his belt, while they're there to be had */
+    if (KY && KY.click(p)) return;
     /* his card lies on top of everything on the table, so it's first */
     if (T.cardAt && T.cardAt(p.x, p.y) && PRESS) { noteOnce('he reads his lawyer\'s business card'); PRESS.show(PRESS.bizcard(S.lawyer ? S.lawyer.calls : 1), { cls: 'card', sound: 'card', buttons: [{ label: 'PUT IT DOWN', cls: 'go', onClick: refocus }] }); return; }
-    var ph = T.photoAt(p.x, p.y);
-    if (ph) { U.photo(ph.ph); notes.push('he looks at the photo of ' + (ph.ph.victim || 'the scene')); return; }
-    var f = T.at('file'); if (!T.props.file.held && Math.abs(p.x - f.x) < 20 && p.y > f.y - 16 && p.y < f.y + 5) { U.renderFile(); document.querySelector('[data-a=file]').click(); return; }
-    var rc = T.at('rec'); if (Math.abs(p.x - rc.x) < 18 && Math.abs(p.y - rc.y + 4) < 9) { noteOnce('he stares at the tape recorder'); return; }
-    var cu = T.at('cup'); if (Math.abs(p.x - cu.x) < 8 && p.y > cu.y - 14 && p.y < cu.y + 3) { noteOnce(T.props.cup.fresh ? 'he tries to drink the coffee with his hands cuffed to the table' : 'he looks at the cold coffee'); U.toast(T.props.cup.fresh ? 'the chain stops your hands an inch short' : 'it\'s been cold for an hour'); return; }
+    /* your own hands: what you can do with them (and whatever's in them) */
+    var ha = T.handsAt(); if (Math.abs(p.x - ha.x) < 44 && p.y > ha.y - 30 && p.y < ha.y + 60) { RC.hands(e.clientX, e.clientY); return; }
+    /* anything on the table (or the floor): in reach, a menu; out of it, the chain */
+    var hit = T.propAt(p.x, p.y);
+    if (hit && RC.click(hit, e.clientX, e.clientY)) return;
+    if (T.over() && T.tapeAt && Math.hypot(p.x - T.tapeAt.x, p.y - T.tapeAt.y) < T.tapeAt.r + 4) { U.toast('duct tape, old and grey, round something heavy, right under the 38. it won\'t come loose. not tonight.', 4200); noteOnce('he stares at a wad of duct tape under the upturned table'); return; }
+    /* the wall: the rights on their placard, the intercom, the fire alarm, the light over the door */
+    if (p.x > 296 && p.x < 354 && p.y > 92 && p.y < 142) { U.toast('YOU HAVE THE RIGHT TO REMAIN SILENT. ANYTHING YOU SAY CAN AND WILL BE USED AGAINST YOU... (somebody drew a moustache on the C in COURT)', 4200); noteOnce('he reads the YOUR RIGHTS placard on the wall'); return; }
+    if (Math.abs(p.x - room.icom.x) < 10 && Math.abs(p.y - room.icom.y) < 11) { U.toast('PUSH TO TALK. it doesn\'t. it never has.'); return; }
+    if (Math.abs(p.x - room.fire.x) < 9 && Math.abs(p.y - room.fire.y) < 10) { U.toast('PULL. there\'s no handle. somebody took the handle.'); return; }
+    if (Math.abs(p.x - room.emer.x) < 11 && Math.abs(p.y - room.emer.y) < 7) { U.toast(room.power ? 'EMERGENCY LIGHT. the test button has a cobweb on it.' : 'the only light in here now'); return; }
     if (p.x > m.x0 && p.x < m.x1 && p.y > m.y0 && p.y < m.y1) { room.watchers(true, watchers()); setTimeout(function () { room.watchers(false); }, 500); noteOnce('he stares at the mirror'); knockBack(p.x); return; }
-    if (p.x > dr.x0 && p.x < dr.x1 && p.y > dr.top && p.y < R.H - R.seam) { noteOnce('he looks at the door'); return; }
-    if (T.on(p.x, p.y) && p.y > T.yN - 40) { if (T.bang()) { S.bangs = (S.bangs || 0) + 1; notes.push('he bangs his cuffs on the table'); if (!busy && S.bangs % 3 === 0) bangBack(); } refocus(); return; }
+    if (p.x > dr.x0 && p.x < dr.x1 && p.y > dr.top && p.y < R.H - R.seam) { noteOnce('he looks at the door'); if (room.door.open > 0.5 && S.cuffs === 'loose') RC.hands(e.clientX, e.clientY); return; }
+    if (T.on(p.x, p.y) && p.y > T.yN - 40) { doBang(); refocus(); return; }
     refocus();
   });
+  function doBang() { if (T.bang()) { S.bangs = (S.bangs || 0) + 1; notes.push(T.flip.st === 'up' ? 'he bangs his cuffs on the table' : 'he bangs his cuffs on the floor'); if (!busy && S.bangs % 3 === 0) bangBack(); } }
   /* back to typing after a click on the room (not on a phone: that would pop the keyboard up) */
   function refocus() { setTimeout(function () { if (!U.anyOpen() && !busy) U.focus(); }, 30); }
   function noteOnce(t) { if (notes.indexOf(t) < 0) notes.push(t); }
@@ -499,6 +632,7 @@
   function doggEnd() {
     dogg.on = false; room.watchers(false); if (!S || S.done) return;
     dogg.n++; smokeUntil = performance.now() + 95000;
+    if (EV) EV.afterDogg();
     notes.push('at 4:20 something played on the one-way mirror for a whole minute: a smiling man in a hoodie, music, the whole room saw it, nobody knows where it came from');
     if (busy) dogg.pending = true; else doggReact();
   }
@@ -574,6 +708,7 @@
         if (dl) { dl.home = dl.post = 372; dl.held = 'case'; D.mood(dl, 'amused'); }
         S.lawyer.here = true;
         log('note', '', 'Barry Glick, attorney at law, comes in');
+        if (CC) CC.shot('glick', { dur: 3 });
         setTimeout(function () {
           if (!S || S.done) return;
           var hp = dl && dl.g && dl.g.parts.handR; T.cardSlide(hp && !hp.gone ? hp.body.position.x : 360);
@@ -607,9 +742,13 @@
     if (TR.sfx && TR.sfx.frame) TR.sfx.frame();
     if (cam.closeUntil && performance.now() > cam.closeUntil) { cam.closeUntil = 0; cam.zkT = 1; cam.fxT = W / 2; }
     /* on a narrow screen, the camera goes where the people are */
-    if (cam.narrow && !cam.closeUntil && !(S && S.failCode)) { var mv = D.list.filter(function (d) { return d.state === 'entering' || d.state === 'walkout' || d.state === 'leaving'; })[0]; cam.fxT = mv ? BODYX(mv) : W / 2; }
+    if (cam.narrow && !cam.closeUntil && !(S && S.failCode)) { var mv = D.list.filter(function (d) { return d.state === 'entering' || d.state === 'walkout' || d.state === 'leaving'; })[0]; cam.fxT = mv ? BODYX(mv) : T.over() ? T.handsAt().x : W / 2; }
+    else if (!cam.closeUntil && T.over() && !(S && S.failCode)) cam.fxT = W / 2 + (T.handsAt().x - W / 2) * 0.5;
+    if (KY) KY.tick(h);
     camUpdate(h);
     draw();
+    if (CC) CC.frame();
+    if (EV) EV.tick();
     idleTick();
     clockTick();
     smokeTick(h);
@@ -651,7 +790,12 @@
     }
     U.bind(S); U.header(S); U.smallPrint(AI.live());
     busy = true;
+    /* stage 4a's share of the case: the tape, tonight's weather and interruptions, the rights, the evidence, the keys */
+    if (S.photos) S.photos.forEach(function (ph, i) { ph.n = i + 1; });
+    if (!S.confessions) S.confessions = []; if (!S.extraCharges) S.extraCharges = [];
     setTable();
+    try { TP.init(S); EV.init(S); RC.init(S); KY.init(S); if (S.moments && CC) CC.moments = S.moments.slice(); } catch (e) { G.err('4a.init', e); }
+    if (S.force && S.force.pen) { T.props.pen.here = true; S.force.pen = false; }
     document.body.classList.add('lit');
     if (window.ensureAudioContext) ensureAudioContext();
     requestAnimationFrame(function (t) { last = t; frame(t); });
@@ -661,6 +805,7 @@
     setTimeout(function () { U.white(false, 1600); }, 120);
     if (S.resumed) {
       spawnPresent(true);
+      if (KY) KY.init(S);
       if (S.lawyer && S.lawyer.here && S.lawyerP) { var dl0 = D.spawn(S.lawyerP, 'L', 372); if (dl0) { dl0.home = dl0.post = 372; dl0.held = 'case'; } var dz = D.here().filter(function (q) { return !q.p.lawyer; }); dz.forEach(function (q, i) { q.home = q.post = dz.length > 1 ? [168, 254][i] : 214; }); T.cardSlide(372); T.card.t = 1; }
       S.log.slice(-2).forEach(function (l) { if (l.kind === 'det') U.line({ tag: l.tag, text: l.text, dur: 0.01 }); });
       setTimeout(function () {
@@ -681,7 +826,28 @@
       }, 2600 + (S.present.length > 1 ? 900 : 0));
     }, 2400);
   }
+  /* ---------------- what the other stage-4a pieces get to do to the night */
+  TR.irx = {
+    S: function () { return S; }, notes: notes, note: note, noteOnce: noteOnce, mark: mark, bark: bark, line: function (o) { return U.line(o); },
+    log: function (kind, tag, text, off, extra) { return log(kind, tag, text, off, extra); }, save: save, charge: charge, busy: function () { return busy; },
+    setBusy: function (on, why) { if (on) { busy = true; U.busy(true, why || ''); } else if (!(EV && EV.alone) && !S.done) { busy = false; U.busy(false); } },
+    red: function (k) { redK = Math.max(redK, k || 1); }, watchers: watchers, bang: doBang, endKeys: endKeys,
+    endNow: function (v, r) { end(v, r); },
+    /* the table's gone over and you with it */
+    onFloor: function () { cam.floorT = 1; cam.closeUntil = 0; cam.zkT = 1; },
+    /* dragged back in from the bullpen: cuffed to the bar again, the detectives in their places */
+    backInRoom: function () {
+      U.lock(false); U.busy(true, '...'); busy = true;
+      var keys = S.present.filter(function (k) { return k !== 'L'; }), posts = keys.length > 1 ? D.posts.pair : D.posts.solo;
+      if (!(EV && EV.alone)) keys.forEach(function (k, i) { if (!D.get(k)) { var d = D.spawn(S.keys[k], k, posts[Math.min(i, posts.length - 1)]); if (d) { d.home = d.post = posts[Math.min(i, posts.length - 1)]; } } });
+      room.closeDoor();
+    }
+  };
   /* the test hooks: drive it without the network */
-  TR.interro = { S: function () { return S; }, say: youSay, fail: fail, end: end, play: play, closeUp: closeUp, busy: function () { return busy; }, dogg: function (on) { dogg.forced = on == null ? null : !!on; doggTick(); }, portraits: function () { return portraits; }, paper: function (k) { paper(k); }, smoke: function () { return smoke.length; } };
+  TR.interro = { S: function () { return S; }, say: youSay, fail: fail, end: end, play: play, closeUp: closeUp, busy: function () { return busy; }, dogg: function (on) { dogg.forced = on == null ? null : !!on; doggTick(); }, portraits: function () { return portraits; }, paper: function (k) { paper(k); }, smoke: function () { return smoke.length; },
+    /* stage 4a */
+    after: afterExchange, cut: function (c) { return EV.cut(c || 'wiring'); }, run: function (k) { busy = true; U.busy(true, ''); EV.run(k, function () { save(); listen(); }); }, flip: function (key) { var d = D.get(key || 'A') || D.here()[0]; if (d) { D.act(d, 'flip_table'); return EV.flipFrom(d); } return 0; },
+    loom: function (key) { var d = D.get(key || 'A') || D.here()[0]; if (d) return D.act(d, 'loom'); }, slide: function (what, near, key) { var d = D.get(key || 'A') || D.here()[0]; if (d) return D.act(d, near === false ? 'pull_away' : 'slide_near', { what: what || 'coffee' }); },
+    endKeys: function (m) { endKeys(m || 'walk'); }, status: function () { return AI.status(S); }, system: function () { return AI.system(S); }, cam: function () { return cam; }, draw: draw, listen: listen };
   boot();
 })();

@@ -7,6 +7,11 @@
    table, the card at the end, and the small print: what you type
    goes to a free AI model whose provider keeps logs, so don't
    type anything personal.
+   stage 4a: the little menus that open beside whatever your hands
+   can reach, the photo close-up with what you can do to it, a
+   chip for what's in your fist, the key ring and the pen on the
+   cuffs, a sheet of paper (the file, a note from under the table),
+   and the bullpen's buttons.
 ============================================================ */
 (function () {
   'use strict';
@@ -27,6 +32,11 @@
     '<div id="ir-card" role="dialog"></div>' +
     '<div id="ir-run"><button type="button">RUN</button><small>the door is open. nobody is looking at you.</small></div>' +
     '<div id="ir-toast"></div>' +
+    '<div id="ir-menu" role="menu"></div>' +
+    '<button type="button" id="ir-chip" aria-label="what\'s in your hands"></button>' +
+    '<div id="ir-sheet" role="dialog"><div class="sh-in"></div><button type="button" class="sh-bt">PUT IT BACK</button></div>' +
+    '<div id="ir-mg" role="dialog"><div class="mg-in"></div><button type="button" class="mg-x">STOP</button></div>' +
+    '<div id="ir-bp"><div class="bp-q"></div><div class="bp-row"><button type="button" class="bp-walk">HOLD TO WALK</button><button type="button" class="bp-run">RUN</button></div><small>head down. walk like you work here. (hold the arrow keys or space; shift runs)</small></div>' +
     '<div id="ir-white"></div>';
   var Q = function (s) { return root.querySelector(s); };
   var linesEl = Q('#ir-lines'), form = Q('#ir-say'), input = Q('#ir-in'), small = Q('#ir-small');
@@ -44,7 +54,7 @@
     /* o: { tag, text, dur, kind: 'det'|'you'|'note', col, off } */
     var row = el('div', 'ln ' + (o.kind || 'det') + (o.off ? ' off' : ''));
     if (o.kind === 'note') row.innerHTML = '<i>' + esc(o.text) + '</i>';
-    else row.innerHTML = '<b' + (o.col ? ' style="color:' + o.col + '"' : '') + '>' + esc(o.tag) + (o.off ? ' <em>OFF TAPE</em>' : '') + '</b><span></span>';
+    else row.innerHTML = '<b' + (o.col ? ' style="color:' + o.col + '"' : '') + '>' + esc(o.tag) + (o.off ? ' <em>' + ({ dark: 'IN THE DARK', flip: 'TAPE\'S OUT', end: 'NO TAPE', broken: 'NO TAPE' }[o.why] || 'OFF TAPE') + '</em>' : '') + '</b><span></span>';
     linesEl.appendChild(row);
     while (linesEl.children.length > 3) linesEl.removeChild(linesEl.firstChild);
     if (o.kind === 'note') setTimeout(function () { row.classList.add('gone'); setTimeout(function () { if (row.parentNode) row.remove(); }, 600); }, 4200);
@@ -89,8 +99,8 @@
   var openPan = null;
   function show(id) { hideAll(); var p = Q(id); p.classList.add('on'); openPan = p; }
   function hideAll() { root.querySelectorAll('.pan.on').forEach(function (p) { p.classList.remove('on'); }); openPan = null; }
-  U.anyOpen = function () { return !!openPan || Q('#ir-photo').classList.contains('on'); };
-  U.closeAll = function () { hideAll(); Q('#ir-photo').classList.remove('on'); };
+  U.anyOpen = function () { return !!openPan || Q('#ir-photo').classList.contains('on') || menuEl.classList.contains('on') || sheetEl.classList.contains('on') || mgEl.classList.contains('on'); };
+  U.closeAll = function () { hideAll(); Q('#ir-photo').classList.remove('on'); U.closeMenu(); sheetEl.classList.remove('on'); };
   root.addEventListener('click', function (e) {
     var b = e.target.closest('[data-a]'); if (!b) return;
     var a = b.getAttribute('data-a');
@@ -106,10 +116,11 @@
     var b = Q('#ir-trans .pb'), h = [];
     h.push('<div class="th">INTERVIEW TRANSCRIPT · CASE ' + esc(S.case.id) + ' · PRECINCT 9<br>PRESENT: ' + Object.keys(S.keys).map(function (k) { return esc(TR.dets.name(S.keys[k])); }).join(', ') + ', THE SUSPECT</div>');
     if (!S.log.length) h.push('<p class="nt">nothing on the tape yet.</p>');
+    var WHY = { dark: ' (IN THE DARK)', flip: ' (TAPE BEING FLIPPED)', end: ' (NO TAPE LEFT)', broken: ' (NO TAPE)', off: ' (OFF TAPE)' };
     S.log.forEach(function (l) {
       var t = '<span class="tm">' + mmss(l.t) + '</span>';
-      if (l.kind === 'note') h.push('<p class="nt">' + t + '[' + esc(l.text) + ']</p>');
-      else h.push('<p class="' + (l.kind === 'you' ? 'yo' : 'de') + (l.off ? ' off' : '') + '">' + t + '<b>' + esc(l.tag) + (l.off ? ' (OFF TAPE)' : '') + ':</b> ' + esc(l.text) + '</p>');
+      if (l.kind === 'note') h.push('<p class="nt' + (l.mark ? ' mk' : '') + (l.secret ? ' sc' : '') + (l.lost ? ' lost' : '') + '">' + t + '[' + esc(l.mark ? String(l.text).toUpperCase() : l.text) + (l.secret ? ', nobody saw' : '') + ']</p>');
+      else h.push('<p class="' + (l.kind === 'you' ? 'yo' : 'de') + (l.off ? ' off' : '') + (l.lost ? ' lost' : '') + '">' + t + '<b>' + esc(l.tag) + (l.off ? WHY[l.why] || ' (OFF TAPE)' : l.lost ? ' (LOST WITH THE TAPE)' : '') + ':</b> ' + esc(l.text) + '</p>');
     });
     b.innerHTML = h.join('');
     b.scrollTop = b.scrollHeight;
@@ -133,7 +144,15 @@
   };
   /* ---------------- a photograph, held up close */
   var phEl = Q('#ir-photo');
-  U.photo = function (ph) { phEl.querySelector('img').src = ph.url; phEl.querySelector('p').textContent = ph.caption || ph.short || ''; phEl.classList.add('on'); if (U.onPhoto) U.onPhoto(ph); };
+  phEl.insertAdjacentHTML('beforeend', '<div class="acts"></div>');
+  var phActs = phEl.querySelector('.acts');
+  U.photo = function (ph, items, ob) {
+    phEl.querySelector('img').src = ph.url; phEl.querySelector('p').textContent = ph.caption || ph.short || '';
+    phEl.classList.toggle('torn', !!(ob && ob.torn)); phEl.classList.toggle('soak', !!(ob && ob.soak));
+    phActs.innerHTML = ''; phEl.querySelector('small').textContent = items && items.length ? 'it\'s within reach. or click anywhere to put it down' : 'click anywhere to put it down';
+    (items || []).forEach(function (it) { var b = el('button', it.cls || '', esc(it.label)); b.type = 'button'; b.onclick = function (e) { e.stopPropagation(); phEl.classList.remove('on'); it.act(); }; phActs.appendChild(b); });
+    phEl.classList.add('on'); if (U.onPhoto) U.onPhoto(ph);
+  };
   phEl.addEventListener('click', function () { phEl.classList.remove('on'); });
 
   /* ---------------- the card at the end */
@@ -150,7 +169,56 @@
   U.run = function (on, fn) { runEl.classList.toggle('on', !!on); if (on) { var b = runEl.querySelector('button'); b.onclick = fn; setTimeout(function () { try { b.focus({ preventScroll: true }); } catch (e) {} }, 100); } };
   /* ---------------- a word in the corner */
   var toastEl = Q('#ir-toast'), toastT = 0;
-  U.toast = function (t, ms) { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove('on'); }, ms || 2400); };
+  U.toast = function (t, ms) { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove('on'); }, ms || Math.max(2400, String(t).length * 55)); };
+  /* ---------------- a menu beside what you clicked: what you could do with it */
+  var menuEl = Q('#ir-menu');
+  U.menu = function (o) {
+    var h = '<div class="mh">' + esc(o.title || '') + '</div>' + (o.sub ? '<div class="ms">' + esc(o.sub) + '</div>' : '');
+    menuEl.innerHTML = h;
+    (o.items || []).forEach(function (it) {
+      var b = el('button', (it.cls || '') + (it.disabled ? ' dis' : ''), esc(it.label) + (it.hint ? '<i>' + esc(it.hint) + '</i>' : '')); b.type = 'button'; b.setAttribute('role', 'menuitem');
+      b.onclick = function (e) { e.stopPropagation(); if (it.disabled) return; U.closeMenu(); it.act(); };
+      menuEl.appendChild(b);
+    });
+    if (!(o.items || []).length) menuEl.insertAdjacentHTML('beforeend', '<div class="ms">nothing to do with it.</div>');
+    menuEl.classList.add('on');
+    var w = menuEl.offsetWidth, hh = menuEl.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    var x = clampN((o.x || vw / 2) + 12, 6, vw - w - 6), y = clampN((o.y || vh / 2) - hh / 2, 40, vh - hh - 96);
+    menuEl.style.left = x + 'px'; menuEl.style.top = y + 'px';
+    setTimeout(function () { var f = menuEl.querySelector('button:not(.dis)'); if (f && !(window.matchMedia && matchMedia('(pointer: coarse)').matches)) try { f.focus({ preventScroll: true }); } catch (e) {} }, 30);
+  };
+  U.closeMenu = function () { menuEl.classList.remove('on'); menuEl.innerHTML = ''; };
+  function clampN(x, a, b) { return x < a ? a : x > b ? b : x; }
+  document.addEventListener('pointerdown', function (e) { if (menuEl.classList.contains('on') && !menuEl.contains(e.target)) U.closeMenu(); }, true);
+  /* ---------------- the chip: what's in your fist. it pulses when there's a moment to use it */
+  var chipEl = Q('#ir-chip');
+  U.chip = function (text, hot) { chipEl.textContent = text || ''; chipEl.classList.toggle('on', !!text); chipEl.classList.toggle('hot', !!(text && hot)); };
+  chipEl.onclick = function () { if (TR.reach && TR.table) { var a = TR.table.handsAt(), sp = TR.cam.toScreen(a.x, a.y); TR.reach.hands(sp.x, sp.y - 30); } };
+  /* ---------------- a sheet of paper over everything: the file, a note from under the table */
+  var sheetEl = Q('#ir-sheet');
+  U.sheet = function (html, o) { o = o || {}; sheetEl.className = 'on ' + (o.cls || ''); sheetEl.querySelector('.sh-in').innerHTML = html; sheetEl.querySelector('.sh-bt').textContent = o.button || 'PUT IT BACK'; if (TR.press && TR.press.sound) TR.press.sound('card'); };
+  sheetEl.querySelector('.sh-bt').onclick = function () { sheetEl.classList.remove('on'); };
+  /* ---------------- the cuffs: the key ring, the pen */
+  var mgEl = Q('#ir-mg'), mgClose = null;
+  U.minigame = function (html, o) { o = o || {}; mgEl.querySelector('.mg-in').innerHTML = html; mgEl.classList.add('on'); mgClose = o.onClose || null; return mgEl.querySelector('.mg-in'); };
+  U.closeMinigame = function () { if (!mgEl.classList.contains('on')) return; mgEl.classList.remove('on'); mgEl.querySelector('.mg-in').innerHTML = ''; var f = mgClose; mgClose = null; if (f) f(); };
+  mgEl.querySelector('.mg-x').onclick = function () { U.closeMinigame(); };
+  /* ---------------- the bullpen: hold to walk, or run */
+  var bpEl = Q('#ir-bp'), bpO = null, walkKeys = 0;
+  U.bullpen = function (on, o) { bpO = on ? o : null; bpEl.classList.toggle('on', !!on); U.bullpenChoice(null); if (!on) walkKeys = 0; };
+  U.bullpenChoice = function (labels) {
+    var q = bpEl.querySelector('.bp-q'); q.innerHTML = '';
+    if (!labels) { q.classList.remove('on'); return; }
+    var keys = ['nod', 'say', 'ignore'];
+    labels.forEach(function (l, i) { var b = el('button', '', esc(l)); b.type = 'button'; b.onclick = function () { if (bpO && bpO.onChoice) bpO.onChoice(keys[i]); }; q.appendChild(b); });
+    q.classList.add('on');
+  };
+  var bw = bpEl.querySelector('.bp-walk');
+  ['pointerdown'].forEach(function (ev) { bw.addEventListener(ev, function (e) { e.preventDefault(); if (bpO) bpO.onWalk(true); bw.classList.add('dn'); }); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { bw.addEventListener(ev, function () { if (bpO && !walkKeys) bpO.onWalk(false); bw.classList.remove('dn'); }); });
+  bpEl.querySelector('.bp-run').onclick = function () { if (bpO) bpO.onRun(); };
+  window.addEventListener('keydown', function (e) { if (!bpO) return; if (/^(ArrowRight|ArrowUp|d|w| )$/i.test(e.key)) { walkKeys = 1; bpO.onWalk(true); e.preventDefault(); } if (e.key === 'Shift' || e.key === 'r' || e.key === 'R') bpO.onRun(); if (e.key === '1') bpO.onChoice('nod'); if (e.key === '2') bpO.onChoice('say'); if (e.key === '3') bpO.onChoice('ignore'); });
+  window.addEventListener('keyup', function (e) { if (!bpO) return; if (/^(ArrowRight|ArrowUp|d|w| )$/i.test(e.key)) { walkKeys = 0; bpO.onWalk(false); } });
   /* ---------------- white: coming in from the flash, and going out */
   var white = Q('#ir-white');
   U.white = function (on, ms) { white.style.transitionDuration = (ms || 900) + 'ms'; white.classList.toggle('on', !!on); };
@@ -158,7 +226,8 @@
   /* the room's own keys: T for the transcript, F for the file, Esc to put things down */
   window.addEventListener('keydown', function (e) {
     var typing = document.activeElement === input && input.value.length > 0;
-    if (e.key === 'Escape') { if (U.anyOpen()) { U.closeAll(); e.preventDefault(); } return; }
+    if (e.key === 'Escape') { if (mgEl.classList.contains('on')) { U.closeMinigame(); e.preventDefault(); return; } if (U.anyOpen()) { U.closeAll(); e.preventDefault(); } return; }
+    if (bpO) return;
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (document.activeElement === input && input.value.length === 0 && (e.key === 't' || e.key === 'f')) return;
     if (e.key === 't' || e.key === 'T') { root.querySelector('[data-a=trans]').click(); }

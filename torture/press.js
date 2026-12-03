@@ -30,7 +30,7 @@
     var body = h.body.map(function (p, i) { return '<p' + (i ? '' : ' class="lede"') + '>' + esc(p).replace('{DL}', '<b class="dl">MARLOW</b> ') + '</p>'; }).join('');
     var side = h.briefs.map(function (b) { return '<div class="bx ' + (b.k === 'ad' ? 'ad ' + (b.cls || '') : 'brief') + '"><h5>' + esc(b.h) + '</h5><p>' + esc(b.t) + '</p></div>'; }).join('');
     return '<article class="np' + (kind === 'escape' ? ' mourn' : '') + '" aria-label="the front page">' +
-      '<header class="np-mast"><div class="ear"><b>LATE CITY FINAL</b><span>' + esc(M.price) + '</span></div><h1 class="np-title"><small>THE MARLOW</small>CRISPER</h1><div class="ear r"><b>' + (kind === 'escape' ? 'GAS ADVISORY' : 'COLD TODAY') + '</b><span>' + (kind === 'escape' ? 'PRECINCT 9' : 'COLDER TONIGHT') + '</span></div></header>' +
+      '<header class="np-mast"><div class="ear"><b>LATE CITY FINAL</b><span>' + esc(M.price) + '</span></div><h1 class="np-title"><small>THE MARLOW</small>CRISPER</h1><div class="ear r"><b>' + (kind === 'escape' ? 'GAS ADVISORY' : kind === 'keys' ? 'WANTED' : 'COLD TODAY') + '</b><span>' + (kind === 'escape' || kind === 'keys' ? 'PRECINCT 9' : 'COLDER TONIGHT') + '</span></div></header>' +
       '<div class="np-rule"><span>' + esc(M.date) + '</span><span>VOL. ' + M.vol + ' &middot; NO. ' + M.no + '</span><span>ALL THE NEWS THAT\'S FIT TO CHILL</span></div>' +
       '<div class="np-kick">' + esc(h.kicker) + '</div>' +
       '<h2 class="np-head">' + esc(h.head) + '</h2>' +
@@ -52,7 +52,7 @@
       '<div class="so-cap"><div class="l">THE PEOPLE OF THE CITY OF MARLOW,<br><i>Plaintiff,</i><br><span class="v">v.</span><br>JOHN DOE (declined to give a name)' + (nick ? ',<br>known at Precinct 9 as &ldquo;' + esc(nick) + '&rdquo;' : '') + ',<br><i>Defendant.</i></div>' +
       '<div class="r">Case No. <b>' + esc(a.id) + '</b><br>Arrest No. ' + (a.n || 1) + '<br><b class="t">JUDGMENT AND SENTENCE</b><br>(Felony)</div></div>' +
       '<figure class="so-mug"><canvas data-mug="' + esc(a.id) + '" data-mode="pair" data-scale="1"></canvas><figcaption>EXHIBIT A &middot; booking photographs, Precinct 9</figcaption></figure>' +
-      '<p class="so-p">The defendant having been ' + (o.confessed ? 'heard to confess on tape' : o.lawyer ? 'entered a plea of guilty through counsel, over his own visible confusion' : 'held to answer on the evidence') + ', and counsel for the defense being ' + esc(counsel) + ', IT IS THE JUDGMENT OF THIS COURT that the defendant is guilty of the following, and is sentenced as follows:</p>' +
+      '<p class="so-p">The defendant having been ' + (o.confessed ? 'heard to confess on tape' : o.lawyer ? 'entered a plea of guilty through counsel, over his own visible confusion' : a.interview && a.interview.tape && a.interview.tape.offConfess ? 'held to answer on the evidence (a confession was heard by the detectives but never recorded, and the court has disregarded it)' : 'held to answer on the evidence') + ', and counsel for the defense being ' + esc(counsel) + ', IT IS THE JUDGMENT OF THIS COURT that the defendant is guilty of the following, and is sentenced as follows:</p>' +
       '<table class="so-t"><thead><tr><th>#</th><th>OFFENSE</th><th>M.P.C.</th><th>TERM</th></tr></thead><tbody>' + rows + '</tbody></table>' +
       (enh ? '<h4>ENHANCEMENTS AND CREDITS</h4><table class="so-t e"><tbody>' + enh + '</tbody></table>' : '') +
       (s.strikes ? '<div class="so-strikes">THIRD STRIKE (&sect; 667(e)(2)): EVERY TERM ABOVE IS DOUBLED</div>' : '') +
@@ -115,11 +115,17 @@
     o = o || {};
     var t = (a.interview && a.interview.transcript) || [];
     var start = (a.date || Date.now()) + 120000, dets = (a.detectives || []).join(', ');
-    var out = [], gap = null;
+    var out = [], gap = null, lostN = 0, lost0 = null, lost1 = null;
     var mark = function (x) { return '[' + x.toUpperCase() + ']'; };
+    var flush = function (tEnd) { if (gap) { out.push({ k: 'gap', t0: gap.t0, t1: tEnd, n: gap.n, why: gap.why }); gap = null; } };
     t.forEach(function (l) {
-      if (l.off) { if (!gap) gap = { t0: l.t, n: 0 }; gap.n++; gap.t1 = l.t; return; }
-      if (gap) { out.push({ k: 'gap', t0: gap.t0, t1: l.t, n: gap.n }); gap = null; }
+      /* what nobody saw never made it to paper; what the snapped tape took is one line, where it used to be */
+      if (l.secret) return;
+      if (l.lost) { if (!lostN) lost0 = l.t; lostN++; lost1 = l.t; return; }
+      if (lostN) { out.push({ k: 'lost', t0: lost0, t1: lost1, n: lostN }); lostN = 0; }
+      if (l.mark) { flush(l.t); out.push({ k: 'mk', s: mark(l.text) }); return; }
+      if (l.off) { if (!gap) gap = { t0: l.t, n: 0, why: l.why || 'off' }; gap.n++; gap.t1 = l.t; return; }
+      flush(l.t);
       if (l.kind === 'note') {
         var s = String(l.text);
         if (/recorder off/.test(s)) out.push({ k: 'nt', s: '[RECORDING STOPPED, ' + clock(start + l.t) + ']' });
@@ -128,10 +134,15 @@
         else out.push({ k: 'nt', s: mark(s.replace(/\byour\b/g, 'the suspect\'s').replace(/\byou\b/g, 'the suspect')) });
       } else if (String(l.text || '').trim()) out.push({ k: l.kind === 'you' ? 'yo' : 'de', sp: l.kind === 'you' ? 'THE SUSPECT' : String(l.tag || '').toUpperCase(), s: l.text });
     });
-    if (gap) out.push({ k: 'gap', t0: gap.t0, t1: gap.t1 + 20000, n: gap.n });
-    var outcome = { walked: 'RELEASED', jailed: 'CHARGED', escaped: 'INTERVIEW ENDED BY AN INCIDENT (SEE ATTACHED: GAS)', pending: 'IN PROGRESS', released: 'RELEASED PENDING' }[a.outcome] || String(a.outcome || '').toUpperCase();
+    if (lostN) out.push({ k: 'lost', t0: lost0, t1: lost1, n: lostN });
+    if (gap) out.push({ k: 'gap', t0: gap.t0, t1: gap.t1 + 20000, n: gap.n, why: gap.why });
+    var keysOut = a.press && a.press.kind === 'keys';
+    var outcome = { walked: a.press && a.press.why === 'rights' ? 'RELEASED (RIGHTS NOT READ)' : 'RELEASED', jailed: 'CHARGED', escaped: keysOut ? 'SUSPECT LEFT THE BUILDING (SEE ATTACHED: KEYS)' : 'INTERVIEW ENDED BY AN INCIDENT (SEE ATTACHED: GAS)', pending: 'IN PROGRESS', released: 'RELEASED PENDING' }[a.outcome] || String(a.outcome || '').toUpperCase();
+    var WHY = { dark: ' (POWER FAILURE)', flip: ' (TAPE BEING CHANGED)', end: ' (NO TAPE)', broken: ' (RECORDER DAMAGED)', off: '' };
     var lines = out.map(function (q) {
-      if (q.k === 'gap') return '<li class="gap"><span>' + mins(q.t1 - q.t0) + ' NOT RECORDED</span></li>';
+      if (q.k === 'gap') return '<li class="gap"><span>' + mins(q.t1 - q.t0) + ' NOT RECORDED' + (WHY[q.why] || '') + '</span></li>';
+      if (q.k === 'lost') return '<li class="gap lost"><span>' + mins(Math.max(1000, q.t1 - q.t0)) + ' LOST: THE TAPE WAS DAMAGED</span></li>';
+      if (q.k === 'mk') return '<li class="nt mk">' + esc(q.s) + '</li>';
       if (q.k === 'nt') return '<li class="nt">' + esc(q.s) + '</li>';
       return '<li class="' + q.k + '"><b>' + esc(q.sp) + ':</b> ' + esc(q.s) + '</li>';
     });

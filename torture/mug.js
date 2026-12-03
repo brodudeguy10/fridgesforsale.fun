@@ -31,6 +31,8 @@
       if (/gas/i.test(what)) m.gas = true;
       if (/concrete/.test(what)) { m.scrape = true; m.nose = true; }
       if (h.afterSurrender || /baton/.test(what)) { m.beat = true; m.lip = true; }
+      /* the one from after they caught you leaving */
+      if (/black eye/.test(what)) m.beat = true;
       if (/taser/.test(what)) { if (/chest|stomach/.test(w)) m.darts++; }
       else if (/left arm|left forearm/.test(w)) m.sling = m.sling || 'L';
       else if (/right arm|right forearm/.test(w)) m.sling = m.sling || 'R';

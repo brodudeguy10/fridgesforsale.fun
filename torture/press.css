@@ -204,6 +204,8 @@
 .rs button.burn { background: none; color: #a3171b; border: 1px solid #a3171b; } .rs button.burn.armed { background: #a3171b; color: #fff; }
 .rs.empty { text-align: center; } .rs-none { font: 400 40px Anton, sans-serif; letter-spacing: 3px; margin: 26px 0 6px; } .rs-hint { color: #5a5649; max-width: 520px; margin: 0 auto 10px; }
 @media (max-width: 720px) { .rs { padding: 16px 14px; font-size: 12.5px; } .rs-hd b { font-size: 20px; } .rs-stamp { display: none; } .rs-id { grid-template-columns: 110px 1fr; gap: 10px; } .rs-who .nk { font-size: 17px; } .rs-who td { padding: 3px 4px; } }
+/* a small phone: the nickname column is barely wider than a long nickname, so long words may break */
+@media (max-width: 420px) { .rs-id { grid-template-columns: 92px 1fr; } .rs-who td { overflow-wrap: anywhere; } .rs-who td:first-child { white-space: normal; letter-spacing: 1px; width: 30%; } .rs-who .nk { font-size: 15px; letter-spacing: 1px; } }
 
 /* ---------- printing it for real: only the sheet */
 @media print {

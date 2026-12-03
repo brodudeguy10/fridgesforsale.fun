@@ -10,6 +10,12 @@
    two chains over the table, real enough to swing when somebody
    hits the table hard. same concrete-grey world as the torture
    room, same grain, same light, a different building.
+   stage 4a: the building fights back too. the power goes (a
+   storm, the wiring City Hall never fixed, coffee in the wrong
+   place) and the red emergency light over the door is all there
+   is until the generator catches. the intercom by the door is the
+   captain. the strobe under it is the fire alarm. and when you're
+   on the floor there's more floor: the part under your chair.
 ============================================================ */
 (function () {
   'use strict';
@@ -32,6 +38,12 @@
   var CAM = room.cam = { x: 14, y: 8, on: true };
   var PLAC = { x0: 296, x1: 354, y0: 92, y1: 142 };
   var SIGN = { x0: 465, x1: 517, y0: 34, y1: 46 };
+  var EMER = room.emer = { x: 491, y: 22 };
+  var ICOM = room.icom = { x: 408, y: 72 };
+  var FIRE = room.fire = { x: 408, y: 112 };
+  /* below the bottom of the frame: the floor under your chair, for when you end up on it */
+  var EXT = room.EXT = 190;
+  room.power = true;
 
   /* ---------------- value noise and a seeded random, for the paint and the block */
   var seed = 2209;
@@ -136,6 +148,17 @@
     /* the vent up high, grey with dust, a streak of it on the wall under each slat */
     x.fillStyle = '#5b5a52'; x.fillRect(96, 10, 36, 14); x.fillStyle = '#26261f'; for (i = 0; i < 5; i++) x.fillRect(98, 12 + i * 2.4, 32, 1.2);
     x.fillStyle = 'rgba(40,36,28,0.12)'; x.fillRect(98, 24, 32, 10);
+    /* the intercom: a beige box with a grille, PUSH TO TALK worn off the button years ago */
+    x.fillStyle = '#b9b39c'; x.fillRect(ICOM.x - 8, ICOM.y - 9, 16, 18); x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(ICOM.x - 8, ICOM.y + 8, 16, 1);
+    x.fillStyle = '#3a372e'; for (i = 0; i < 6; i++) x.fillRect(ICOM.x - 6, ICOM.y - 7 + i * 1.8, 12, 0.8);
+    x.fillStyle = '#7a7466'; x.fillRect(ICOM.x - 3, ICOM.y + 4, 6, 2.6); x.fillStyle = '#2a2822'; x.font = 'bold 1.4px Arial'; x.textAlign = 'center'; x.fillText('PUSH', ICOM.x, ICOM.y + 5.8);
+    /* the fire alarm: red box, FIRE in white, the clear strobe lens on top */
+    x.fillStyle = '#a3241c'; x.fillRect(FIRE.x - 7, FIRE.y - 8, 14, 16); x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(FIRE.x - 7, FIRE.y + 7, 14, 1);
+    x.fillStyle = '#f2e8e0'; x.font = 'bold 3.4px Arial'; x.fillText('FIRE', FIRE.x, FIRE.y + 5);
+    x.fillStyle = '#d9dcd8'; x.fillRect(FIRE.x - 5, FIRE.y - 6.5, 10, 4.5);
+    /* the emergency light over the door: a grey box, a red lens, a test button nobody has pressed */
+    x.fillStyle = '#5d5d56'; x.fillRect(EMER.x - 9, EMER.y - 4, 18, 8); x.fillStyle = '#3a1210'; x.beginPath(); x.ellipse(EMER.x, EMER.y + 4, 5, 2.4, 0, 0, Math.PI); x.fill();
+    x.fillStyle = '#2c2c28'; x.fillRect(EMER.x + 6, EMER.y - 2, 2, 2);
     /* the floor: vinyl tile, grey and an off-white that gave up, in a checker going away from you */
     x.save(); x.beginPath(); x.moveTo(0, BACK); x.lineTo(W, BACK); x.lineTo(fr.x, H + FRONT); x.lineTo(fl.x, H + FRONT); x.closePath(); x.clip();
     var rows = [BACK, BACK + 9, BACK + 20, BACK + 33, H + FRONT];
@@ -205,8 +228,9 @@
 
   room.tick = function (dt) {
     var h = Math.min(dt, 0.05);
-    if (lamp.state === 'ok') {
-      lamp.nextFlick -= h;
+    if (lamp.state === 'dead') { lamp.lvl = 0; }
+    else if (lamp.state === 'ok') {
+      lamp.nextFlick -= h * (room.storm ? 2.4 : 1);
       if (lamp.nextFlick <= 0) { lamp.flickT = rnd(0.2, 0.9); lamp.nextFlick = 12 + Math.random() * 26; }
       if (lamp.flickT > 0) { lamp.flickT -= h; lamp.lvl = Math.random() < 0.5 ? rnd(0.3, 0.75) : 1; if (Math.random() < 0.18 && TR.sfx) TR.sfx.tick(); if (lamp.flickT <= 0) lamp.lvl = 1; }
       else lamp.lvl += (1 - lamp.lvl) * Math.min(1, h * 8);
@@ -219,7 +243,61 @@
     watch.k += (watch.want - watch.k) * Math.min(1, h * (watch.want ? 6 : 1.4));
     for (var i = 0; i < motes.length; i++) { var m = motes[i]; m.ph += h; m.x += m.vx + Math.sin(m.ph * 0.7) * 0.02; m.y += m.vy + Math.cos(m.ph * 0.5) * 0.015; if (m.x < W * 0.15) m.x = W * 0.85; if (m.x > W * 0.85) m.x = W * 0.15; if (m.y < 10) m.y = H - 10; if (m.y > H) m.y = 12; }
     for (i = sparks.length - 1; i >= 0; i--) { var s = sparks[i]; s.vy += 0.22; s.x += s.vx; s.y += s.vy; if (s.y > H - 0.5) { s.y = H - 0.5; s.vy *= -0.35; } if (--s.life <= 0) sparks.splice(i, 1); }
+    /* the strobe: a white flash every half second, as long as the alarm goes */
+    if (strobe.on) { strobe.t -= h; if (strobe.t <= 0) { strobe.t = 0.62; room.flash(FIRE.x, FIRE.y - 4, 0.75, '235,240,255', 560); } }
+    if (icom.t > 0) icom.t -= h;
+    emer.k += ((room.power ? 0 : 1) - emer.k) * Math.min(1, h * (room.power ? 3 : 1.6));
   };
+  /* ---------------- the power: out (the tube dies, the red light over the door comes on, the hall goes dark with it),
+     and back (the generator catches, the tube stutters and holds) */
+  var emer = { k: 0 }, strobe = { on: false, t: 0 }, icom = { t: 0 };
+  room.powerCut = function () {
+    if (!room.power) return;
+    room.power = false; lamp.state = 'dead'; lamp.lvl = 0; room.cam.on = false;
+    var Y = TR.syn, ac = Y && Y.ctx(); if (ac) { var o = Y.room(W / 2), t = ac.currentTime + 0.01; Y.noise(o, t, 0.08, 'highpass', 3000, 2000, 0.7, 0.25, 0.001); Y.tone(o, t, 0.6, 'sawtooth', 120, 40, 0.06, 0.002); Y.noise(o, t + 0.05, 0.9, 'lowpass', 300, 60, 0.6, 0.1, 0.01); }
+    room.sparkAt(lamp.body.position.x + rnd(-30, 30), lamp.body.position.y + 4, 10);
+  };
+  room.powerOn = function () {
+    if (room.power) return;
+    room.power = true; lamp.state = 'ok'; lamp.flickT = 1.4; lamp.lvl = 0.2;
+    var Y = TR.syn, ac = Y && Y.ctx(); if (ac) { var b = Y.bus('wall'), t = ac.currentTime + 0.02; Y.tone(b, t, 2.2, 'sawtooth', 38, 60, 0.18, 0.4); Y.noise(b, t, 2, 'lowpass', 180, 260, 0.5, 0.2, 0.5); for (var i = 0; i < 5; i++) Y.noise(Y.room(W / 2), t + 1.1 + i * rnd(0.05, 0.16), 0.03, 'highpass', 3000, 3000, 0.8, 0.12, 0.001); }
+  };
+  room.strobe = function (on) { strobe.on = !!on; strobe.t = 0; };
+  room.strobing = function () { return strobe.on; };
+  /* the captain's voice comes out of the box by the door: its little light is on while he talks */
+  room.intercom = function (secs) { icom.t = Math.max(icom.t, secs || 2); };
+  /* thunder, through a metre of concrete; the tube stutters with it */
+  room.thunder = function (k) {
+    k = k == null ? 1 : k;
+    var Y = TR.syn, ac = Y && Y.ctx(); if (ac) { var b = Y.bus('wall'), t = ac.currentTime + rnd(0.2, 1.2); Y.noise(b, t, 3.2 * k, 'lowpass', 160, 50, 0.4, 0.5 * k, 0.25); Y.noise(b, t + 0.1, 1.4 * k, 'lowpass', 320, 90, 0.5, 0.22 * k, 0.03); }
+    if (k > 0.6 && lamp.state === 'ok') lamp.flickT = Math.max(lamp.flickT, 0.4 * k);
+  };
+  /* ---------------- the floor under your chair: more of the same vinyl, going away from you, for when you're down on it.
+     the tiles carry on from the bake's (same width at the seam) and widen the way the table does */
+  room.drawFloorExt = function (ctx) {
+    var y0 = H + FRONT, T0 = TR.table, rows = [y0], dy = 13;
+    while (rows[rows.length - 1] < y0 + EXT) { rows.push(rows[rows.length - 1] + dy); dy *= 1.2; }
+    var vOf = function (y) { return (y - 302.96) / 169.42; }, du = 42.56 / T0.hw(vOf(y0));
+    ctx.save(); ctx.beginPath(); ctx.rect(VX0, y0 - 0.5, VW, EXT + 1); ctx.clip();
+    ctx.fillStyle = '#4c4c46'; ctx.fillRect(VX0, y0 - 0.5, VW, EXT + 1);
+    for (var r = 0; r < rows.length - 1; r++) {
+      var ya = rows[r], yb = rows[r + 1], ha = T0.hw(vOf(ya)), hb = T0.hw(vOf(yb));
+      for (var n = -12; n < 12; n++) {
+        var xa0 = W / 2 + n * du * ha, xa1 = W / 2 + (n + 1) * du * ha, xb0 = W / 2 + n * du * hb, xb1 = W / 2 + (n + 1) * du * hb;
+        if (Math.max(xa1, xb1) < VX0 || Math.min(xa0, xb0) > VX0 + VW) continue;
+        quad(ctx, [xa0, ya, xa1, ya, xb1, yb, xb0, yb], (n + 7 + r + 4) % 2 ? '#6a685f' : '#52524c');
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(VX0, ya, VW, 0.6);
+    }
+    /* what's down here: scuffs, a dried coffee ring, a lost button, a flattened Glick flyer */
+    ctx.fillStyle = 'rgba(14,14,14,0.3)'; for (var i = 0; i < floorBits.length; i++) { var fb = floorBits[i]; ctx.fillRect(fb[0], y0 + fb[1] * EXT, fb[2], 0.8); }
+    ctx.strokeStyle = 'rgba(70,46,24,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(W / 2 - 120, y0 + 60, 11, 4, 0.1, 0.4, 5.6); ctx.stroke();
+    ctx.fillStyle = '#2a2a3a'; ctx.beginPath(); ctx.arc(W / 2 + 152, y0 + 96, 2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(W / 2 + 151.4, y0 + 95.2, 0.6, 0.6); ctx.fillRect(W / 2 + 152.4, y0 + 96.2, 0.6, 0.6);
+    ctx.save(); ctx.translate(W / 2 - 200, y0 + 120); ctx.rotate(-0.3); ctx.scale(1, 0.45); ctx.fillStyle = '#d9cfee'; ctx.fillRect(-16, -11, 32, 22); ctx.fillStyle = '#3d1f5c'; ctx.font = 'bold 6px Impact, Arial'; ctx.textAlign = 'center'; ctx.fillText('BARRY GLICK', 0, -2); ctx.fillStyle = '#b2161c'; ctx.font = 'italic 3.4px Georgia'; ctx.fillText('YOU DID IT? I DON\'T CARE.', 0, 4); ctx.fillStyle = 'rgba(90,70,40,0.35)'; ctx.beginPath(); ctx.ellipse(6, 2, 12, 8, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    var g = ctx.createLinearGradient(0, y0, 0, y0 + EXT); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.5)'); ctx.fillStyle = g; ctx.fillRect(VX0, y0, VW, EXT);
+    ctx.restore();
+  };
+  var floorBits = []; for (var fbi = 0; fbi < 40; fbi++) floorBits.push([VX0 + srand() * VW, srand(), 3 + srand() * 14]);
 
   /* ---------------- drawing the back: the baked room, then what moves on the wall */
   room.drawBack = function (ctx) {
@@ -230,6 +308,11 @@
     /* the camera's light: on while the tape runs */
     if (CAM.on) { var on = (Date.now() % 1600) < 1150; ctx.fillStyle = on ? 'rgba(255,40,30,0.95)' : 'rgba(110,20,16,0.8)'; ctx.beginPath(); ctx.arc(CAM.x + 3.4, CAM.y + 3.6, 0.9, 0, Math.PI * 2); ctx.fill(); }
     else { ctx.fillStyle = 'rgba(40,14,12,0.9)'; ctx.beginPath(); ctx.arc(CAM.x + 3.4, CAM.y + 3.6, 0.9, 0, Math.PI * 2); ctx.fill(); }
+    /* the emergency light's lens, lit when the power's gone */
+    if (emer.k > 0.02) { ctx.fillStyle = 'rgba(255,' + Math.round(40 + 30 * emer.k) + ',30,' + (0.9 * emer.k).toFixed(3) + ')'; ctx.beginPath(); ctx.ellipse(EMER.x, EMER.y + 4, 5, 2.4, 0, 0, Math.PI); ctx.fill(); }
+    /* the intercom's light while somebody talks through it; the strobe's lens */
+    ctx.fillStyle = icom.t > 0 ? (Date.now() % 400 < 260 ? '#ffb02a' : '#7a4a10') : '#2a2416'; ctx.beginPath(); ctx.arc(ICOM.x + 5.5, ICOM.y - 7.8, 0.7, 0, Math.PI * 2); ctx.fill();
+    if (strobe.on && strobe.t > 0.5) { ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fillRect(FIRE.x - 5, FIRE.y - 6.5, 10, 4.5); }
   };
   function mirror(ctx) {
     var p = room.lampPos(), lv = lamp.state === 'ok' ? lamp.lvl : 0.2;
@@ -269,7 +352,7 @@
     var d = DOOR, w = d.x1 - d.x0, hgt = BACK - d.top, o = d.open;
     if (o > 0.01) {
       /* the hall: a strip of hard light, a far wall, a bulletin board, the floor going off to the left */
-      var hg = ctx.createLinearGradient(d.x0, 0, d.x1, 0); hg.addColorStop(0, '#d8d6c8'); hg.addColorStop(1, '#a8a698');
+      var dark = !room.power, hg = ctx.createLinearGradient(d.x0, 0, d.x1, 0); hg.addColorStop(0, dark ? '#3a1612' : '#d8d6c8'); hg.addColorStop(1, dark ? '#200a08' : '#a8a698');
       ctx.fillStyle = hg; ctx.fillRect(d.x0, d.top, w, hgt);
       ctx.fillStyle = '#8f8c7d'; ctx.fillRect(d.x0, d.top + hgt * 0.62, w, hgt * 0.38);
       ctx.fillStyle = '#6c6a5f'; ctx.fillRect(d.x0, BACK - 18, w, 18);
@@ -288,7 +371,7 @@
       /* the window: wired glass, the hall's light through it */
       var wx0 = d.x0 + (58 / 86) * w * k, ww = 12 * k;
       if (ww > 0.6) {
-        ctx.fillStyle = o > 0.01 ? '#2b2e2b' : '#c9c8b8'; ctx.fillRect(wx0, d.top + 22, ww, 76);
+        ctx.fillStyle = o > 0.01 ? '#2b2e2b' : room.power ? '#c9c8b8' : '#2a100e'; ctx.fillRect(wx0, d.top + 22, ww, 76);
         ctx.strokeStyle = 'rgba(40,40,40,0.45)'; ctx.lineWidth = 0.3; ctx.beginPath(); for (var yy = d.top + 24; yy < d.top + 98; yy += 3.2) { ctx.moveTo(wx0, yy); ctx.lineTo(wx0 + ww, yy + 1.6); ctx.moveTo(wx0 + ww, yy); ctx.lineTo(wx0, yy + 1.6); } ctx.stroke();
         ctx.strokeStyle = '#1c1e1d'; ctx.lineWidth = 1; ctx.strokeRect(wx0, d.top + 22, ww, 76);
         if (room.windowFig && o < 0.02) room.windowFig(ctx, wx0, d.top + 22, ww, 76);
@@ -328,22 +411,34 @@
      cone, the hall's light through the door when it's open, flashes and sparks */
   room.flashes = [];
   room.flash = function (x, y, k, col, rad) { room.flashes.push({ x: x, y: y, k: k, t: 0, col: col || '255,200,140', rad: rad || 260 }); };
-  var LM = document.createElement('canvas'), LMS = 0.5; LM.width = Math.ceil(VW * LMS); LM.height = Math.ceil(VH * LMS);
+  var LM = document.createElement('canvas'), LMS = 0.5; LM.width = Math.ceil(VW * LMS); LM.height = Math.ceil((VH + EXT) * LMS);
   var lmx = LM.getContext('2d'), lmKey = '';
   function lightMap(p, lv, dk) {
-    var key = Math.round(p.x * 2) + ',' + Math.round(p.y * 2) + ',' + Math.round(lv * 100) + ',' + Math.round(dk * 20);
+    var ek = Math.round(emer.k * 12), key = Math.round(p.x * 2) + ',' + Math.round(p.y * 2) + ',' + Math.round(lv * 100) + ',' + Math.round(dk * 20) + ',' + ek;
     if (key === lmKey) return; lmKey = key;
     var amb = 0.08 + dk * 0.1;
     lmx.setTransform(LMS, 0, 0, LMS, -VX0 * LMS, -VY0 * LMS);
+    if (ek > 0) {
+      /* the dark: the room gone to almost nothing, and red from over the door */
+      var eK = ek / 12;
+      lmx.fillStyle = 'rgb(' + Math.round(lerpN(30, 16, eK)) + ',' + Math.round(lerpN(30, 6, eK)) + ',' + Math.round(lerpN(28, 6, eK)) + ')'; lmx.fillRect(VX0, VY0, VW, VH + EXT);
+      var eg = lmx.createRadialGradient(EMER.x, EMER.y + 30, 4, EMER.x - 40, EMER.y + 120, 520);
+      eg.addColorStop(0, 'rgba(255,90,70,' + eK.toFixed(3) + ')'); eg.addColorStop(0.25, 'rgba(190,40,30,' + (0.85 * eK).toFixed(3) + ')'); eg.addColorStop(0.6, 'rgba(90,18,14,' + (0.7 * eK).toFixed(3) + ')'); eg.addColorStop(1, 'rgba(30,8,8,' + (0.5 * eK).toFixed(3) + ')');
+      lmx.fillStyle = eg; lmx.fillRect(VX0, VY0, VW, VH + EXT);
+      if (lv > 0.02) { var gr0 = lmx.createRadialGradient(p.x, p.y + 40, 6, p.x, p.y + 110, 470); gr0.addColorStop(0, 'rgba(255,255,248,' + (lv * 0.9).toFixed(3) + ')'); gr0.addColorStop(1, 'rgba(255,255,248,0)'); lmx.globalCompositeOperation = 'lighter'; lmx.fillStyle = gr0; lmx.fillRect(VX0, VY0, VW, VH + EXT); lmx.globalCompositeOperation = 'source-over'; }
+      var vg0 = lmx.createRadialGradient(W / 2, H * 0.5, Math.min(VW, VH) * 0.3, W / 2, H * 0.5, VW * 0.72); vg0.addColorStop(0, 'rgba(0,0,0,0)'); vg0.addColorStop(1, 'rgba(0,0,0,0.7)'); lmx.fillStyle = vg0; lmx.fillRect(VX0, VY0, VW, VH + EXT);
+      return;
+    }
     var gr = lmx.createRadialGradient(p.x, p.y + 40, 6, p.x, p.y + 110, 470);
     var st = [[0, 1.05], [0.16, 0.92], [0.34, 0.64], [0.55, 0.38], [0.78, 0.22], [1, 0.12]];
     for (var i = 0; i < st.length; i++) { var b = amb + (st[i][1] - amb) * lv; gr.addColorStop(st[i][0], 'rgb(' + Math.round(255 * Math.min(1, b) * 0.97) + ',' + Math.round(255 * Math.min(1, b)) + ',' + Math.round(255 * Math.min(1, b) * 0.93) + ')'); }
-    lmx.fillStyle = gr; lmx.fillRect(VX0, VY0, VW, VH);
+    lmx.fillStyle = gr; lmx.fillRect(VX0, VY0, VW, VH + EXT);
     /* the hall, lit, through the open door */
     if (dk > 0.02) { var dg = lmx.createRadialGradient(DOOR.cx, BACK, 10, DOOR.cx, BACK - 40, 220); dg.addColorStop(0, 'rgba(255,255,240,' + (0.7 * dk).toFixed(3) + ')'); dg.addColorStop(1, 'rgba(255,255,240,0)'); lmx.globalCompositeOperation = 'lighter'; lmx.fillStyle = dg; lmx.fillRect(VX0, VY0, VW, VH); lmx.globalCompositeOperation = 'source-over'; }
     var vg = lmx.createRadialGradient(W / 2, H * 0.5, Math.min(VW, VH) * 0.32, W / 2, H * 0.5, VW * 0.7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)');
-    lmx.fillStyle = vg; lmx.fillRect(VX0, VY0, VW, VH);
+    lmx.fillStyle = vg; lmx.fillRect(VX0, VY0, VW, VH + EXT);
   }
+  function lerpN(a, b, k) { return a + (b - a) * k; }
   room.drawLight = function (ctx, q) {
     var p = room.lampPos(), lv = lamp.lvl, i;
     lightMap(p, lv, DOOR.open);
@@ -351,6 +446,8 @@
     ctx.globalCompositeOperation = 'multiply';
     ctx.drawImage(LM, VX0, VY0, LM.width / LMS, LM.height / LMS);
     ctx.globalCompositeOperation = 'screen';
+    /* the red lens glows in the dark */
+    if (emer.k > 0.05) { var eg2 = ctx.createRadialGradient(EMER.x, EMER.y + 4, 1, EMER.x, EMER.y + 4, 40); eg2.addColorStop(0, 'rgba(255,70,50,' + (0.5 * emer.k).toFixed(3) + ')'); eg2.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = eg2; ctx.fillRect(EMER.x - 42, EMER.y - 38, 84, 84); }
     if (lv > 0.05) {
       var bl = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, 70); bl.addColorStop(0, 'rgba(220,240,230,' + (0.2 * lv).toFixed(3) + ')'); bl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = bl; ctx.fillRect(p.x - 80, p.y - 80, 160, 160);
       if (q > 0) {
@@ -364,6 +461,7 @@
     ctx.restore();
   };
   G.lightAt = function (x, y) {
+    if (!room.power) { var ex = EMER.x - x, ey = EMER.y - y, ed = Math.hypot(ex, ey) || 1; return { x: ex / ed, y: ey / ed, k: clamp(0.5 - ed / 1400, 0.15, 0.5) }; }
     var p = room.lampPos(), dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy) || 1, lv = lamp.lvl;
     return { x: dx / d, y: dy / d, k: clamp((1.35 - d / 330) * lv, 0.15, 1.3) };
   };

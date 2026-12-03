@@ -19,6 +19,14 @@
 
    the ones you meet are remembered. arrested again, you might get
    the same one, and he'll remember you.
+
+   stage 4a: more for their hands. they slide things over to you
+   and pull them back (keep-away with the coffee), come round the
+   table to get right beside you (with their keys swinging off the
+   belt, a foot from your hands), flip the tape when a side runs
+   out, read you your rights off a card, and, when the temper
+   redlines, try to flip the table. it's bolted down. the first
+   time.
 ============================================================ */
 (function () {
   'use strict';
@@ -245,6 +253,14 @@
       case 'ring': o.L = { x: x + 3 * S, y: c.y + 12 * S, bend: true }; o.R = { x: x - 1 * S + Math.sin(G.t * 7) * 1.2, y: c.y + 12 * S, bend: true }; break;
       case 'badge': o.R = { x: pp.x + 7 * S, y: pp.y - 6 * S, bend: true }; break;
       case 'flail': o.L = { x: x + 22 * S, y: hp.y - 10 * S, bend: false }; o.R = { x: x - 22 * S, y: hp.y - 8 * S, bend: false }; break;
+      /* under the far edge, both hands, heaving: shaking with it */
+      case 'heave': var hv = Math.sin(G.t * 31) * 1.2 * (d.poseT < 1.4 ? 1 : 0); a = tab(-12 * S, 0.02); b = tab(12 * S, 0.02); o.R = { x: a.x, y: a.y + 5 + hv, bend: true, on: true, hard: true }; o.L = { x: b.x, y: b.y + 5 - hv, bend: true, on: true, hard: true }; break;
+      /* after: a hand pressed into the small of his back */
+      case 'back': o.L = { x: pp.x + 3 * S, y: pp.y - 1 * S, bend: true }; o.R = { x: pp.x - 3 * S, y: pp.y - 1 * S, bend: true }; break;
+      /* come round, bent over you: both hands on your end of the table, his face in yours */
+      case 'loom': a = tab(-10 * S, 0.3); b = tab(10 * S, 0.3); o.R = { x: a.x, y: a.y, bend: true, on: true }; o.L = { x: b.x, y: b.y, bend: true, on: true }; break;
+      /* reading off a card held up in front of him */
+      case 'card': o.L = { x: x + 5 * S, y: c.y + 6 * S, bend: true }; o.R = { x: x - 4 * S, y: c.y + 7 * S, bend: true }; break;
       default: return null;
     }
     return o;
@@ -294,15 +310,18 @@
   };
 
   /* ---------------- what they do (the scene says it, or they do it while they think) */
-  var AT_TABLE = { slam: 1, lean: 1, table: 1, photo: 1, give_coffee: 1, recorder_off: 1, recorder_on: 1, pen: 1 };
+  var AT_TABLE = { slam: 1, lean: 1, table: 1, photo: 1, give_coffee: 1, recorder_off: 1, recorder_on: 1, pen: 1, slide_near: 1, pull_away: 1, flip_table: 1, flip_tape: 1 };
+  /* once the table's over, what they meant to do on it turns into what they can do without it */
+  var NO_TABLE = { slam: 'point', lean: 'loom', table: 'cross', give_coffee: 'point', pen: 'none', flip_table: 'point' };
   D.span = function (d) { var n = D.here().length; return n > 1 ? (d.home < 280 ? [196, 266] : [294, 364]) : [196, 364]; };
   D.act = function (d, what, o) {
     o = o || {};
     if (!d || !d.g || d.g.cleared || !d.g.alive) return 0;
+    if (T.flip.st !== 'up' && NO_TABLE[what]) what = NO_TABLE[what];
     /* something done at the table, from away from it: he walks over first */
     if (AT_TABLE[what] && !o.now) {
       var sp = D.span(d), cx = BODY.com(d.g).x, to = clamp(d.post, sp[0], sp[1]);
-      if (Math.abs(cx - to) > 16) { d.post = to; d.queue = what; d.queueT = G.t; d.lookAt = 'you'; return Math.min(3, Math.abs(cx - to) / 62) + 0.5; }
+      if (Math.abs(cx - to) > 16) { d.post = to; d.queue = what; d.queueO = o; d.queueT = G.t; d.lookAt = 'you'; return Math.min(3, Math.abs(cx - to) / 62) + 0.5; }
     }
     d.queue = null;
     d.act = what; d.actT = 0; d.idle = null;
@@ -322,9 +341,59 @@
       case 'tell': return tell(d);
       case 'sit_back': d.post = d.home; D.setPose(d, chance(0.5) ? 'cross' : 'hips'); return 0;
       case 'table': D.setPose(d, 'table'); return 0.2;
+      case 'slide_near': case 'pull_away': return slidePull(d, what === 'slide_near', o.what);
+      case 'flip_table': D.setPose(d, 'heave'); d.lookAt = 'you'; return 0.4;
+      case 'loom': return loom(d);
+      case 'flip_tape': D.setPose(d, 'reach'); s = T.at('rec'); d.reach = { x: s.x + 2, y: s.y - 5 }; return 0.7;
+      case 'rights': D.setPose(d, 'card'); d.held = 'card'; d.lookAt = { x: d.g.parts.chest.body.position.x, y: d.g.parts.chest.body.position.y + 40 }; setTimeout(function () { if (d.held === 'card') { d.held = null; if (d.pose === 'card') D.setPose(d, 'cross'); d.lookAt = 'you'; } }, 5200); return 0.3;
+      case 'back': D.setPose(d, 'back'); d.lookAt = 'you'; return 0.2;
       default: D.setPose(d, 'rest'); return 0;
     }
   };
+  /* the thing he means, by name: the coffee, the file, a photo (one in your reach when he's taking it back, one
+     out of it when he's giving), the recorder */
+  D.prop = function (what, near) {
+    var w = String(what || '').toLowerCase(), P = T.props;
+    if (/coffee|cup|drink|water/.test(w)) return P.cup;
+    if (/file|folder|case|report/.test(w)) return P.file;
+    if (/rec|tape|mic/.test(w)) return P.rec;
+    if (/mug/.test(w)) return P.mug;
+    if (/pen/.test(w)) return P.pen.here ? P.pen : null;
+    if (/photo|picture|polaroid|evidence/.test(w)) { var ps = T.photos.filter(function (q) { return !q.gone && !q.f && (near ? !T.inReach(q) : T.inReach(q)); }); return ps[ps.length - 1] || null; }
+    return null;
+  };
+  function slidePull(d, near, what) {
+    var o = D.prop(what || 'coffee', near) || (near ? D.prop('coffee', true) : null); if (!o || o.gone) { D.setPose(d, 'point'); return 0.2; }
+    var P = T.props, cx = d.g.parts.chest.body.position.x;
+    if (o === P.file && P.file.held === d) { P.file.held = null; d.held = null; var hp0 = T.uv(cx, T.yF); o.u = clamp(hp0.u, -0.7, 0.7); o.v = 0.12; }
+    if (o === P.mug && P.mug.held === d) { P.mug.held = null; d.held = null; }
+    D.setPose(d, 'reach'); var at = T.P(o.u, o.v, o.h || 0); d.reach = { x: at.x, y: at.y - 4 };
+    d.lookAt = 'you';
+    setTimeout(function () {
+      if (o.gone) return;
+      if (T.flip.st !== 'up') {
+        /* there's no table: he toes it over to you across the floor, or picks it up off the floor and keeps it */
+        var c = T.handsUV();
+        if (near) { o.floor = false; o.h = Math.max(o.h || T.FLOOR, T.FLOOR); T.fly(o, (c.u + (Math.random() - 0.5) * 0.4 - o.u) * 1.2, (c.v - 0.05 - o.v) * 1.2, 0.5, 0, { land: T.LAND[o === P.cup ? 'cup' : ''] }); }
+        else { o.floor = false; T.fly(o, (T.uv(cx, T.yF).u - o.u) * 1.1, -0.9, 1.1, 2, {}); }
+      } else {
+        var to = near ? T.nearSpot(o) : T.farSpot(cx);
+        T.moveTo(o, to.u, to.v, 0.5);
+      }
+      setTimeout(function () { if (d.pose === 'reach') D.setPose(d, 'cross'); }, 520);
+    }, 520);
+    return 0.6;
+  }
+  /* round the table and bent right over you, a foot away: the keys on his belt swing into view for a second or two */
+  function loom(d) {
+    if (d.noLoom) { D.setPose(d, 'lean'); d.lookAt = 'you'; return 0.3; }
+    var side = d.home < T.cx ? -1 : 1;
+    d.post = clamp(T.cx + side * 128, 120, 440); d.loomT = G.t; d.looming = true;
+    D.setPose(d, 'loom'); d.lookAt = 'you';
+    setTimeout(function () { if (D.onLoom) D.onLoom(d, side); }, 900);
+    setTimeout(function () { d.looming = false; if (d.pose === 'loom') D.setPose(d, 'cross'); d.post = d.home; }, 3600);
+    return 0.9;
+  }
   /* the tell, if it's one you can see */
   function tell(d) {
     var v = d.p.tell && d.p.tell.vis;
@@ -354,8 +423,10 @@
     if (r === 'truecrime') opts = ['file', 'file', 'stare', 'partner'];
     /* the lawyer doesn't touch the evidence or the coffee: he checks his watch, he looks at himself in the glass */
     if (r === 'lawyer') opts = ['watch', 'mirror', 'stare', 'partner'];
+    if (d.hurtBack) opts = opts.concat(['back', 'back']);
     var pickd = pick(opts);
     if (pickd === 'partner' && D.here().length < 2) pickd = 'stare';
+    if (T.flip.st !== 'up' && pickd === 'table') pickd = 'stare';
     d.idle = pickd; d.idleT = 0;
     switch (pickd) {
       case 'file': D.act(d, 'file'); break;
@@ -367,6 +438,7 @@
       case 'table': D.setPose(d, 'table'); break;
       case 'mirror': D.setPose(d, 'cross'); d.lookAt = { x: room.mirror.x0 + 80, y: 110 }; break;
       case 'partner': var o2 = D.here().filter(function (q) { return q !== d; })[0]; if (o2) d.lookAt = o2.g.parts.head.body.position; D.setPose(d, 'cross'); break;
+      case 'back': D.setPose(d, 'back'); d.lookAt = 'you'; break;
       default: D.setPose(d, 'cross'); d.lookAt = 'you';
     }
     d.idle = pickd;
@@ -379,7 +451,7 @@
     if (d.held === 'pen') d.held = null;
     if (d.held === 'mug' && !(d.sip > 0 && d.sip < 1)) { P.mug.held = null; d.held = null; }
     d.lookAt = 'you'; d.idle = null;
-    if (d.pose !== 'lean' && d.pose !== 'table') D.setPose(d, pick(['cross', 'rest', 'table', 'hips']));
+    if (d.pose !== 'lean' && d.pose !== 'table' && d.pose !== 'loom') D.setPose(d, pick(T.flip.st === 'up' ? ['cross', 'rest', 'table', 'hips'] : ['cross', 'rest', 'hips']));
   };
 
   /* ---------------- every frame, each of them */
@@ -408,7 +480,7 @@
     var com = br.s.com, standing = br.mode === 'stand' && (!g.dm || g.dm.cons > 0.45);
     br.walkTo = null;
     if (standing) drive(g, com.x - d.post, com.vx, dt);
-    if (d.queue && (Math.abs(com.x - d.post) < 12 || G.t - d.queueT > 4)) { var qa = d.queue; d.queue = null; D.act(d, qa, { now: true }); }
+    if (d.queue && (Math.abs(com.x - d.post) < 12 || G.t - d.queueT > 4)) { var qa = d.queue, qo = Object.assign({}, d.queueO || {}, { now: true }); d.queue = null; d.queueO = null; D.act(d, qa, qo); }
     if (d.paceBack && G.t > d.paceBack) { d.paceBack = 0; d.post = d.home; }
     /* the slam: when the fists come down, the table takes it */
     if (d.pose === 'slam') {
@@ -429,6 +501,8 @@
     if (d.act === 'point' && d.poseT > 1.6) { D.setPose(d, 'cross'); d.act = null; }
     if (d.pose === 'pen' && d.poseT > 2.4) { D.setPose(d, 'table'); d.held = null; }
     if ((d.pose === 'glasses' || d.pose === 'ring' || d.pose === 'badge' || d.pose === 'watch' || d.pose === 'temples' || d.pose === 'knuckles') && d.poseT > 2.2) D.setPose(d, 'cross');
+    if (d.pose === 'heave' && d.poseT > 1.7) { D.setPose(d, d.hurtBack ? 'back' : 'cross'); }
+    if (d.pose === 'back' && d.poseT > 2.6) D.setPose(d, 'cross');
   }
   function drive(g, e, vx, dt) {
     var top = Math.abs(e) > 60 ? 1.05 : 0.75;
@@ -518,6 +592,8 @@
       /* the lawyer's: a gold chain on the open collar, a pocket square that matches nothing */
       if (L.chain) { ctx.strokeStyle = '#d9b040'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(-w * 0.13, -h * 0.5); ctx.quadraticCurveTo(0, -h * 0.28, w * 0.13, -h * 0.5); ctx.stroke(); ctx.fillStyle = '#f3d35a'; ctx.beginPath(); ctx.arc(0, -h * 0.33, 0.9, 0, Math.PI * 2); ctx.fill(); }
       if (L.square && J) { ctx.fillStyle = '#f0c030'; ctx.beginPath(); ctx.moveTo(w * 0.24, -h * 0.2); ctx.lineTo(w * 0.31, -h * 0.28); ctx.lineTo(w * 0.36, -h * 0.2); ctx.closePath(); ctx.fill(); }
+      /* coffee, thrown: down the front of him, still dripping */
+      if (L.stain) { ctx.fillStyle = 'rgba(70,40,16,0.72)'; ctx.beginPath(); ctx.ellipse(-w * 0.1, -h * 0.1, w * 0.26, h * 0.2, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(w * 0.14, h * 0.18, w * 0.12, h * 0.28, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(-w * 0.02, h * 0.1, w * 0.05, h * 0.38); }
       if (L.badge === 'neck') { ctx.strokeStyle = '#9a9a92'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-w * 0.12, -h * 0.5); ctx.lineTo(0, h * 0.05); ctx.lineTo(w * 0.12, -h * 0.5); ctx.stroke(); badge(ctx, 0, h * 0.12, 2.8 * S * 0.7); }
       if (L.lanyard) { ctx.strokeStyle = '#2a4a8a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-w * 0.14, -h * 0.5); ctx.lineTo(-w * 0.02, h * 0.3); ctx.lineTo(w * 0.14, -h * 0.5); ctx.stroke(); ctx.fillStyle = '#f0ede4'; ctx.fillRect(-w * 0.12, h * 0.28, w * 0.2, h * 0.2); ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-w * 0.1, h * 0.31, w * 0.07, h * 0.08); }
       return;
@@ -538,6 +614,8 @@
       ctx.fillStyle = '#b9bcc0'; ctx.fillRect(-1.1 * S * 0.7, -h * 0.5 + 0.2, 2.2 * S * 0.7, 1.8 * S * 0.7);
       if (L.badge === 'belt') badge(ctx, w * 0.28, -h * 0.5 + 2 * S, 2.6 * S * 0.7);
       if (!L.holster) { rr(ctx, -w * 0.6, -h * 0.48, 3.4 * S * 0.7, 7 * S * 0.7, 1, '#1a120b'); ctx.fillStyle = '#0f0f10'; ctx.fillRect(-w * 0.58, -h * 0.5, 2.6 * S * 0.7, 2.4 * S * 0.7); }
+      /* his keys, on a ring off the belt loop (gone, once you've got them) */
+      if (!d.p.lawyer && !d.p.keysGone) { var kx = w * 0.46, ky = -h * 0.3, kr = 1.2 * S * 0.7; ctx.strokeStyle = '#9da2a4'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.arc(kx, ky, kr, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = '#b9bec0'; ctx.fillRect(kx - 0.3, ky + kr * 0.6, 0.6, kr * 2.4); ctx.fillStyle = '#c9a646'; ctx.fillRect(kx + 0.4, ky + kr * 0.6, 0.6, kr * 2); }
       if (J) { ctx.fillStyle = J; [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.moveTo(sd * w * 0.04, -h * 0.5); ctx.lineTo(sd * w * 0.58, -h * 0.5); ctx.lineTo(sd * w * 0.6, -h * 0.12); ctx.lineTo(sd * w * 0.08, -h * 0.18); ctx.closePath(); ctx.fill(); }); }
       return;
     }
@@ -637,6 +715,8 @@
     /* his briefcase: tan vinyl, brass clasps, a sticker from the Palace */
     if (d.held === 'case' && a) { var bx = a.x - 7, by = a.y + 2; ctx.fillStyle = '#8a6a3a'; ctx.fillRect(bx, by, 14, 10); ctx.fillStyle = '#6e5228'; ctx.fillRect(bx, by, 14, 1.4); ctx.strokeStyle = '#3a2a14'; ctx.lineWidth = 0.6; ctx.strokeRect(bx, by, 14, 10); ctx.fillStyle = '#d9b040'; ctx.fillRect(bx + 2.5, by + 1.6, 2, 1.2); ctx.fillRect(bx + 9.5, by + 1.6, 2, 1.2); ctx.fillStyle = '#c3161c'; ctx.beginPath(); ctx.arc(bx + 10, by + 6.5, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#3a2a14'; ctx.beginPath(); ctx.moveTo(a.x - 2, by); ctx.quadraticCurveTo(a.x, by - 3, a.x + 2, by); ctx.stroke(); }
     if (d.held === 'pen' && a) { ctx.strokeStyle = '#1c2a4a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x - 1, a.y + 1); ctx.lineTo(a.x + 2, a.y + 9); ctx.stroke(); }
+    /* the rights, on a card worn soft at the corners */
+    if (d.held === 'card' && a && b) { var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - 1; ctx.fillStyle = '#eee9da'; ctx.fillRect(mx - 5, my - 7, 10, 7); ctx.fillStyle = 'rgba(30,30,30,0.55)'; for (var ci = 0; ci < 4; ci++) ctx.fillRect(mx - 4, my - 6 + ci * 1.5, 8 - (ci % 2) * 2, 0.4); }
     if (d.pose === 'point' && a && d.poseW > 0.6) { ctx.fillStyle = G.flesh ? G.flesh.skinCol(g) : '#c8a080'; ctx.strokeStyle = 'rgba(14,8,6,0.62)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.ellipse(a.x, a.y + 4.5, 1.5, 3.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   }
   /* their hands again, over the table, when they're on it */

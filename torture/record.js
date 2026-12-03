@@ -67,9 +67,9 @@
   /* ---------------- what the sheet adds up to (up to arrest number "upto", for how it read back then) */
   REC.stats = function (r, upto) {
     var as = r.arrests.slice(0, upto == null ? r.arrests.length : upto);
-    var o = { arrests: as.length, jailed: 0, walked: 0, escaped: 0, released: 0, pending: 0, ran: 0, bodies: 0, victims: 0, cops: 0, copsHurt: 0, dusty: 0, lawyer: 0, hat: 0, lifes: 0, months: 0, tools: {}, chainsaw: 0, shots: 0, maxTier: 0 };
+    var o = { arrests: as.length, jailed: 0, walked: 0, escaped: 0, keys: 0, gas: 0, released: 0, pending: 0, ran: 0, bodies: 0, victims: 0, cops: 0, copsHurt: 0, dusty: 0, lawyer: 0, hat: 0, lifes: 0, months: 0, tools: {}, chainsaw: 0, shots: 0, maxTier: 0 };
     as.forEach(function (a) {
-      if (a.outcome === 'jailed') o.jailed++; else if (a.outcome === 'walked') o.walked++; else if (a.outcome === 'escaped') o.escaped++; else if (a.outcome === 'pending') o.pending++; else o.released++;
+      if (a.outcome === 'jailed') o.jailed++; else if (a.outcome === 'walked') o.walked++; else if (a.outcome === 'escaped') { o.escaped++; if (a.press && a.press.kind === 'keys') o.keys++; else o.gas++; } else if (a.outcome === 'pending') o.pending++; else o.released++;
       (a.victims || []).forEach(function (v) { o.victims++; if (v.dusty) o.dusty++; else if (v.dead) o.bodies++; (v.tools || []).forEach(function (t) { o.tools[t] = (o.tools[t] || 0) + 1; }); });
       o.cops += (a.copsKilled || []).length; o.copsHurt += (a.copsHurt || []).length;
       if (a.lawyer) o.lawyer++; if (a.hat) o.hat++; if (a.fled) o.ran++;
@@ -106,7 +106,8 @@
   REC.nickname = function (r, upto) {
     var s = REC.stats(r, upto), y = r.you || { seed: 7 };
     if (!s.arrests) return null;
-    if (s.escaped >= 2) return { name: 'GAS LEAK', why: s.escaped + ' interview rooms with nobody left alive in them' };
+    if (s.gas >= 2) return { name: 'GAS LEAK', why: s.gas + ' interview rooms with nobody left alive in them' };
+    if (s.keys >= 2) return { name: 'THE LOCKSMITH', why: 'walked out of Precinct 9 ' + s.keys + ' times without being let out' };
     if (s.walked >= 3) return { name: 'THE NEXT REN', why: 'walked out ' + s.walked + ' times. nobody gets that lucky' };
     if (s.cops >= 3) return { name: 'COP KILLER', why: s.cops + ' officers' };
     if (s.lawyer >= 2) return { name: 'BARRY\'S BEST CUSTOMER', why: 'keeps hiring the same lawyer' };
@@ -152,7 +153,9 @@
     [/theft|robbery|burglary/i, { y: 4, stat: '211' }],
     [/trespass/i, { m: 6, stat: '602' }],
     [/animal/i, { y: 1, stat: '597' }],
-    [/perjury|lying/i, { y: 2, stat: '118' }]
+    [/perjury|lying/i, { y: 2, stat: '118' }],
+    [/tamper|destruction of evidence/i, { y: 3, stat: '135' }],
+    [/destruction of (city )?property|vandal/i, { m: 8, stat: '594' }]
   ];
   var JUDGES = ['Margaret Ostrowski', 'Harold Pembrook', 'Delphine Achterberg', 'Raymond Kuczynski', 'Winifred Oyelaran', 'Clarence Duval', 'Beatrice Hollingsworth', 'Augustin Ferro', 'Lorna Szabo', 'Ignatius Thorne'];
   function termText(mo) {
@@ -191,9 +194,15 @@
     if (cops) add('peace officer victim' + (cops > 1 ? 's' : ''), 60 * cops, '190.2(a)(7)', 'the department would like it noted');
     if (vs.some(function (v) { return !v.dusty && (v.headGone || v.partsOff > 1); })) add('the condition of the remains', 24, '190.2(a)(18)', 'see the photographs');
     if (a.hat) add('the hat', 18, '12022.9', 'headwear in the commission');
-    var priorJail = prior.filter(function (p) { return p.outcome === 'jailed'; }).length, priorEsc = prior.filter(function (p) { return p.outcome === 'escaped'; }).length;
+    var priorJail = prior.filter(function (p) { return p.outcome === 'jailed'; }).length, priorEsc = prior.filter(function (p) { return p.outcome === 'escaped'; }).length, priorKeys = prior.filter(function (p) { return p.outcome === 'escaped' && p.press && p.press.kind === 'keys'; }).length;
     if (priorJail) add('prior convictions (' + priorJail + ')', 24 * priorJail, '667.5(b)', 'habitual offender');
-    if (priorEsc) add('escape from custody (' + priorEsc + ')', 48 * priorEsc, '4532(b)', priorEsc > 1 ? 'the gas leaks' : 'the gas leak');
+    if (priorEsc) add('escape from custody (' + priorEsc + ')', 48 * priorEsc, '4532(b)', priorKeys === priorEsc ? (priorKeys > 1 ? 'the keys, every time' : 'the keys') : priorKeys ? 'the gas leaks, and the keys' : priorEsc > 1 ? 'the gas leaks' : 'the gas leak');
+    /* what happened to the tape, the rights and the evidence, in the defense's favour */
+    var iv = a.interview || {}, tp = iv.tape || {};
+    if (tp.offConfess) add('the confession', -12, '1101', 'heard, but never on the tape');
+    if (tp.snapped) add('the recording', -8, '1102', 'the tape snapped; most of it is gone');
+    if (iv.rights && iv.rights.late) add('his rights', -6, '1103', 'read late, after he asked');
+    if (iv.wrecked >= 3) add('the evidence', -4, '1104', 'some of it did not survive the interview');
     if (o.lawyer) add('at the request of defense counsel', 120, '1170(b)', 'nobody objected');
     if (a.surrendered) add('came quietly', -3, '2933', 'credit');
     add('time served', -1 / 30, '2900.5', 'one night in Interview 2');
@@ -257,6 +266,7 @@
     var q = REC.quoteOf(a, R), yq = REC.youQuote(a, R);
     var killer = cops.length ? 'COP KILLER' : sig && N ? sig.killer : N ? 'BASEMENT KILLER' : 'BASEMENT CREEP';
     var head, sub, kicker, body = [], caption = '', photo = kind === 'escape' ? 'detective' : kind === 'walk' ? 'room' : 'mug';
+    var pz = a.press || {}, iv = a.interview || {};
     var where = 'a basement at Marlow and Fifth';
     var loud = (a.loudest || []).slice(0, 3);
     var heard = loud.length ? list(loud.map(function (x) { return x.replace(/^the (chainsaw|nail gun|staple gun)/, 'a $1').replace(/^(nail gun|staple gun|suppressed shot)/, 'a $1').replace(/^gunshot$/, 'gunshots'); })) : 'something they could not describe';
@@ -269,9 +279,18 @@
       head = two ? (law ? 'TWO DETECTIVES AND A LAWYER DIE IN FREAK INTERROGATION INCIDENT' : 'TWO DETECTIVES DIE IN FREAK INTERROGATION INCIDENT') : law ? 'DETECTIVE AND LAWYER DIE IN FREAK INTERROGATION INCIDENT' : 'DETECTIVE DIES IN FREAK INTERROGATION INCIDENT';
       sub = pick(R, ['Department blames a gas leak; suspect walked out the back and is still at large', '"It was a gas leak," spokesman says, three times; suspect at large', 'Officials cite "a gas leak"; the man being questioned is gone']);
       body.push('{DL}' + cap(two ? 'two veteran detectives' : 'a veteran detective') + ' died ' + (law ? 'along with a local defense attorney ' : '') + 'in what the department is calling "a gas leak" in Interview Room 2 at Precinct 9 late last night. The man they were questioning, arrested hours earlier in ' + where + ', walked out the back of the building during the confusion and has not been seen since.');
-      body.push(det0 + ', ' + (o.years ? o.years + ' years' : 'two decades') + ' on the force, was mid-sentence, according to the tape recorder that kept running. ' + (two ? (dets[1] || 'His partner') + ' died seconds later. ' : '') + 'A department spokesman would only say the building\'s gas lines "are being looked at" and asked that nobody look at the ceiling of Interview 2.');
+      body.push(det0 + ', ' + (o.years ? o.years + ' years' : 'two decades') + ' on the force, was mid-sentence, according to ' + (iv.tape && iv.tape.snapped ? 'the corner camera (the tape recorder had already been broken)' : 'the tape recorder that kept running') + '. ' + (two ? (dets[1] || 'His partner') + ' died seconds later. ' : '') + 'A department spokesman would only say the building\'s gas lines "are being looked at" and asked that nobody look at the ceiling of Interview 2.');
       body.push('The suspect had been arrested in connection with ' + victimsTxt + (cops.length ? ', including ' + list(cops.map(function (c) { return c.name; })) : '') + '. ' + (nick ? 'Officers know him as "' + titleName(nick) + '." ' : '') + 'Anyone who sees him is asked to call the precinct and not, the spokesman stressed, to talk to him.');
       caption = det0 + (o.years ? ', ' + o.years + ' years on the force' : '') + '. File photo.';
+    } else if (kind === 'keys') {
+      var how = pz.how || 'keys', fire = pz.mode === 'fire', loser = (a.detectives || []).filter(function (d) { return pz.lost ? d === pz.lost : true; })[0] || det0;
+      kicker = pick(R, ['ESCAPE', 'AT LARGE', 'RED FACES AT PRECINCT 9']);
+      head = how === 'keys' ? (fire ? 'SUSPECT WALKS OUT WITH DETECTIVE\'S KEYS DURING FIRE ALARM' : 'SUSPECT WALKS OUT OF PRECINCT 9 WITH DETECTIVE\'S KEYS') : how === 'pen' ? 'SUSPECT PICKS CUFFS WITH A BALLPOINT PEN, WALKS OUT' : 'SUSPECT WALKS OUT OF PRECINCT 9. "WHERE DID HE GET A KEY?"';
+      sub = pick(R, ['Department says it is "reviewing procedures"; suspect still at large', 'Man questioned over basement horror strolls past the front desk', '"He just walked out," desk sergeant says. "He nodded at me."']);
+      body.push('{DL}The man arrested in ' + where + ' walked out of Precinct 9 in the middle of his own interrogation last night, ' + (how === 'keys' ? 'using a set of keys he took off a detective\'s belt' : how === 'pen' ? 'after picking his handcuffs with a ballpoint pen a detective left on the table' : 'with a handcuff key nobody can account for') + (fire ? ', during a fire alarm that emptied the building' : '') + '. He crossed the bullpen, passed the front desk and left by the main exit. Nobody stopped him.');
+      body.push('Officers had arrested him in connection with ' + victimsTxt + (cops.length ? ', including ' + list(cops.map(function (c) { return c.name; })) : '') + '. ' + (how === 'keys' ? 'The detective whose keys were taken "will be spoken to," a spokesman said, and is "on desk duty pending a review of his belt."' : 'A spokesman said the department "is looking at its pens."') + (nick ? ' Officers know the suspect as "' + titleName(nick) + '."' : ''));
+      body.push('Anyone who sees him is asked to call the precinct. The front desk would like it known that he nodded at them on his way out, "like he worked here."');
+      caption = 'Booking photo, Precinct 9. Case ' + a.id + '. Wanted.'; photo = 'mug';
     } else if (kind === 'walk') {
       kicker = pick(R, ['FREE MAN', 'NOT ENOUGH', 'HE WALKS']);
       var detNames = dets.length ? list(dets) : 'detectives';
@@ -280,6 +299,8 @@
       body.push('{DL}The man arrested in ' + where + ' was released early this morning after an overnight interrogation at Precinct 9 ended without charges. Police had been called by neighbors who reported ' + heard + '.');
       body.push('Officers found ' + victimsTxt + '. The suspect ' + (HOW[a.how] || 'was taken into custody') + (a.resisted ? ' after a struggle' : '') + '. By dawn he was walking home. ' + (q ? '"' + q.text + '" ' + q.by + ' was heard to say at one point, according to the transcript.' : 'Detectives declined to comment.'));
       body.push((yq ? 'Asked for comment, the suspect said: "' + yq.text + '"' : 'The suspect did not comment.') + ' A patrol car will stay on the street "for a while," a department spokesman said, adding that "anything loud" would be taken personally.');
+      if (pz.why === 'rights') { kicker = 'TECHNICALITY'; head = pick(R, ['NOBODY READ HIM HIS RIGHTS', 'BASEMENT SUSPECT WALKS ON A TECHNICALITY', '"YOU HAVE THE RIGHT TO..." NOBODY SAID IT']); sub = 'Captain cuts suspect loose after detectives forget the one thing they had to say'; body.splice(1, 0, 'According to the department, nobody read the suspect his rights before questioning him, and the suspect pointed this out himself. The captain, listening on the intercom, ended the interview minutes later. "I am not losing this in front of a judge," he was heard to say.'); }
+      if (pz.why === 'captain') { kicker = 'NO COMMENT'; head = 'CAPTAIN ORDERS SUSPECT RELEASED, WON\'T SAY WHY'; sub = '"Cut him loose," the captain said over the intercom; nobody in the room knows why either'; }
       if (st.walked >= 3) body.push('It is the ' + nthW(st.walked) + ' time he has walked out of the building. Some at the precinct have started calling him "the next Ren," after the local legend who survived 38 pulls of the trigger in a row. Nobody there means it kindly.');
       caption = 'Interview Room 2, after. ' + (dets.length ? list(dets) + ' declined to be photographed.' : '');
     } else {
@@ -318,7 +339,14 @@
       { k: 'brief', h: 'POLICE BLOTTER', t: 'A mini fridge was observed running a cup game outside the Palace Club. Officers lost $60 investigating.' }
     ];
     if (kind === 'escape') pool.push({ k: 'brief', h: 'PUBLIC NOTICE', t: 'Precinct 9 asks residents to report the smell of gas. Also anyone running.' });
-    var out = [], used = {};
+    if (kind === 'keys') pool.push({ k: 'brief', h: 'PUBLIC NOTICE', t: 'Precinct 9 reminds officers that keys go in a pocket. A zipped one.' });
+    var iv = a.interview || {}, mine = [];
+    if (iv.flipped) mine.push({ k: 'brief', h: 'FURNITURE', t: 'A table in Interview 2 was "relocated" overnight. The department is reviewing the footage. All of it. Twice.' });
+    else if (iv.flipTry) mine.push({ k: 'brief', h: 'ON THE MEND', t: 'A Precinct 9 detective is recovering from a back injury sustained "lifting something that turned out to be bolted down."' });
+    if (iv.power) mine.push({ k: 'brief', h: 'BLACKOUT', t: 'Power failed at Precinct 9 again last night. City Hall says the wiring is "on the list." The list is on fire.' });
+    if (iv.tape && iv.tape.snapped) mine.push({ k: 'brief', h: 'MISSING TAPE', t: 'An interview recording from Precinct 9 has been "damaged beyond use." The DA used a word we cannot print.' });
+    if (iv.caught) mine.push({ k: 'brief', h: 'BLOTTER', t: 'A man in custody at Precinct 9 was "assisted back into his chair" after an attempt to leave. He has a black eye. Nobody knows how.' });
+    var out = mine.slice(0, 2), used = {}; out.forEach(function (b) { used[b.h] = 1; });
     while (out.length < 4) { var b = pick(R, pool); if (used[b.h]) continue; used[b.h] = 1; out.push(b); }
     return out;
   }
@@ -347,7 +375,8 @@
     var bits = [];
     if (s.jailed) bits.push(cap(num(s.jailed)) + ' conviction' + (s.jailed > 1 ? 's' : ''));
     if (s.walked) bits.push('You walked out ' + times(s.walked));
-    if (s.escaped) bits.push(cap(num(s.escaped)) + ' interview room' + (s.escaped > 1 ? 's' : '') + ' with nobody left alive in ' + (s.escaped > 1 ? 'them' : 'it'));
+    if (s.gas) bits.push(cap(num(s.gas)) + ' interview room' + (s.gas > 1 ? 's' : '') + ' with nobody left alive in ' + (s.gas > 1 ? 'them' : 'it'));
+    if (s.keys) bits.push('You walked out of our building with our keys ' + times(s.keys));
     if (s.cops) bits.push(cap(num(s.cops)) + ' of ours');
     if (bits.length) out.push(bits.join('. ') + '.');
     if (nk && nk.name !== 'NEW GUY') out.push('They call you ' + titleName(nk.name) + ' at the precinct. Come out, ' + titleName(nk.name.replace(/^THE /, '')) + '.');

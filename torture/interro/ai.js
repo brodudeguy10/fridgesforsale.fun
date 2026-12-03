@@ -28,7 +28,7 @@
   var CFG = window.TR_AI || {};
   AI.cfg = CFG;
   AI.live = function () { return !!(CFG.url && /^https:\/\/[^\s]+$/.test(String(CFG.url).trim())); };
-  var DO = ['slam', 'lean', 'pace', 'stare', 'coffee', 'give_coffee', 'recorder_off', 'recorder_on', 'knock', 'file', 'point', 'tell', 'sit_back', 'none'];
+  var DO = ['slam', 'lean', 'loom', 'pace', 'stare', 'coffee', 'give_coffee', 'slide_near', 'pull_away', 'recorder_off', 'recorder_on', 'rights', 'flip_table', 'knock', 'file', 'point', 'tell', 'sit_back', 'none'];
   AI.DO = DO;
 
   /* ---------------- the case, in words */
@@ -81,6 +81,7 @@
       '  Tell: ' + p.tell.t + ' (use do:"tell" when it shows).\n' +
       '  Looks: ' + looks(p) + '.\n' +
       '  Opinion of the suspect: ' + opinion(p, S) + '.';
+    if (p.demoted) t += '\n  Last time this suspect walked out of Precinct 9 with ' + pr.his + ' keys. ' + pr.he.charAt(0).toUpperCase() + pr.he.slice(1) + ' was demoted for it, and is bitter. Bring it up. Keep ' + pr.his + ' keys in a pocket tonight.';
     if (p.met && p.met.length) t += '\n  ' + pr.he.charAt(0).toUpperCase() + pr.he.slice(1) + ' has interrogated him before: ' + p.met.slice(-3).map(function (m) { return 'arrest #' + m.n + ' (' + m.outcome + (m.notes ? '; ' + m.notes : '') + ')'; }).join('; ') + '. Bring it up.';
     return t;
   };
@@ -132,12 +133,15 @@
     'When the tape is off, they get looser and meaner: more swearing, threats, things they would never say on the record.',
     'If he asks for coffee or water: a good cop slides him one (do "give_coffee"); a bad cop drinks it in front of him instead (do "coffee").',
     'Never write his lines for him. "[he says nothing]" means silence; react to it.',
-    'You decide when it ends. "walk" lets him go (not enough to hold him, he talked his way out, a deal, or the bosses say cut him loose). "jail" books him. There is no time limit, but do not end it in the first six exchanges unless he confesses or does something stupid.'
+    'You decide when it ends. "walk" lets him go (not enough to hold him, he talked his way out, a deal, or the bosses say cut him loose). "jail" books him. There is no time limit, but do not end it in the first six exchanges unless he confesses or does something stupid.',
+    'The CASE STATUS at the top is what is true in the room right now: react to it (a tape that ran out, the dark, a torn photo, coffee down a detective\'s shirt, the table on its side). Whenever the tape is not recording, for any reason, they talk like nobody can hear them.',
+    'A confession that never made it onto the tape is a problem for you, and you know it: try to get him to say it again on tape. If enough evidence is gone, or the tape is gone, or his rights were never read, letting him walk can be the honest call.',
+    'Keep-away is a tactic: slide_near puts something within reach of his cuffed hands (the coffee, a photo, the file, the recorder for "say it into the recorder"), pull_away takes it back. A detective whose temper redlines can flip_table (it is bolted down the first time). loom gets right beside him, in his face.'
   ];
   var JOKES = 'Running jokes (rarely, only when natural): Ren, a local legend who survived 38 pulls of Russian roulette in a row, and every cop in Marlow has a Ren story; the Palace Club, a casino run by fridges (Gus the bartender used to be a walk-in freezer); Three Cup Nicky, a mini fridge on a milk crate running a rigged cup game by the Palace restrooms (half the precinct has lost money to him).';
   var FORMAT = 'Reply with ONE JSON object and nothing else:\n' +
     '{"lines":[{"who":"A","say":"...","do":"none"}],"photo":0,"suspicion":50,"mood":{"A":"calm"},"claims":[],"charges":[],"verdict":"","headline":"","enter":"","leave":""}\n' +
-    '- lines: 1 to 3, in order. who: the key of a detective in the room. do: one of ' + DO.join(', ') + ' (slam the table, lean in, pace, stare him down, sip coffee, slide him a coffee, switch the tape off or on, knock on the mirror, read from the file, point, show the tell, step back).\n' +
+    '- lines: 1 to 3, in order. who: the key of a detective in the room. say: only the words said out loud, never a description of what anybody does (that goes in do). do: one of ' + DO.join(', ') + ' (slam the table, lean in, come round and loom right beside him, pace, stare him down, sip coffee, slide him a coffee, slide something within his reach, pull something back out of it, switch the tape off or on, read him his rights off a card (say them in that line), try to flip the table, knock on the mirror, read from the file, point, show the tell, step back). With slide_near or pull_away add "what": coffee, photo, file or recorder.\n' +
     '- photo: the number of a photo to slide across the table now (one, when it helps), or 0.\n' +
     '- suspicion: 0 to 100, how sure you are he did it (he never sees it).\n' +
     '- mood: each detective in the room: calm, amused, smug, annoyed, angry, furious, disgusted, tired, sympathetic, nervous, bored, shocked.\n' +
@@ -146,9 +150,39 @@
     '- verdict: "" to keep going; "walk" or "jail" to end it (then the last line tells him).\n' +
     '- headline: only together with a verdict: tomorrow\'s tabloid front-page headline about him, 4 to 9 words, in capitals, punchy and specific to this case. Otherwise "".\n' +
     '- enter / leave: a detective key to bring one in from the hall or send one out, else "".';
+  /* ---------------- the case status: what's true in the room this exchange (only what's worth saying) */
+  AI.status = function (S) {
+    var L = [], n = S.turns.length, T = TR.table;
+    if (TR.tape) L = L.concat(TR.tape.status());
+    var pw = S.power || {};
+    if (pw.out) L.push('Power: OUT since exchange ' + pw.at + ' (' + ({ storm: 'the storm', wiring: 'the building\'s wiring', broadcast: 'whatever played on the glass at 4:20', coffee: 'he tipped coffee onto the power strip under the table' }[pw.cause] || pw.cause) + '). Red emergency light only; the recorder and the corner camera are dead. In the dark the detectives get meaner and say things they never would on tape. The generator should catch in an exchange or two.');
+    var r = S.rights || {};
+    if (r.read != null) L.push('Rights: read' + (r.by ? ' by ' + r.by : '') + ' at exchange ' + r.read + (r.late ? ', LATE, after he called it out (everything he said before that is shaky in court)' : '') + '.');
+    else if (r.called != null) L.push('Rights: HE JUST CALLED IT OUT: nobody has read him his rights tonight. Everything he said before now is shaky in court, and the detectives know it. React to that (you can read them now with do "rights", but it does not fix what came before).');
+    else if (r.plan === 'forget') L.push('Rights: nobody has read him his rights tonight, and nobody in the room has noticed. Do not read them unless he brings it up.');
+    else L.push('Rights: not read yet. A careful detective reads them early, on the tape (do "rights", and say them).');
+    if (TR.reach) L = L.concat(TR.reach.status());
+    if (S.flipped) L.push('The table: ' + S.flipped.by + ' ripped it off its bolts and flipped it at exchange ' + S.flipped.at + ', on camera (a detective losing control). The suspect is on the floor, still cuffed to the upturned table, and everything that was on it is on the floor around him.');
+    else if (S.flipTry) L.push('The table: ' + S.flipTry.by + ' tried to flip it at exchange ' + S.flipTry.at + '. It is bolted to the floor; he hurt his back, and everybody is pretending not to notice. The bolts are loose now.');
+    var cf = (S.confessions || []);
+    if (cf.length) {
+      var onT = cf.filter(function (c) { return c.onTape && !c.lost; }), off = cf.filter(function (c) { return !c.onTape; }), lost = cf.filter(function (c) { return c.lost; });
+      if (onT.length) L.push('Confession: he confessed ON TAPE at exchange ' + onT[0].turn + '.');
+      else if (lost.length) L.push('Confession: he confessed on tape at exchange ' + lost[0].turn + ', but that tape snapped: it is gone.');
+      else if (off.length) L.push('Confession: he confessed at exchange ' + off[0].turn + ' while the tape was not recording (' + ({ flip: 'during the tape flip', dark: 'in the dark, during the power cut', off: 'with the recorder switched off', end: 'after the tape ran out', broken: 'after the recorder broke' }[off[0].why] || off[0].why) + '): the detectives heard it, the tape did not.');
+    }
+    (S.calls || []).slice(-2).forEach(function (c) { L.push('Earlier tonight ' + c.who + '\'s phone rang mid-interview (' + c.what + ') and the suspect heard his whole side of it. He may throw it back at him.'); });
+    if (S.lab) L.push('The lab called, on speakerphone: "' + S.lab.text + '" (' + (S.lab.help ? 'it helps him' : 'it sinks him') + ').');
+    if (S.caught) L.push('Escape attempts tonight: ' + S.caught + '. He has a black eye from ' + (S.blackEye || 'a detective') + ' for it. Attempted escape is on the charges. Nobody gets close to him now.');
+    if (S.wary && !S.caught) Object.keys(S.wary).forEach(function (k) { if (S.keys[k]) L.push('He went for ' + (D.name(S.keys[k])) + '\'s keys tonight and fumbled it. ' + D.name(S.keys[k]) + ' keeps them in a pocket now.'); });
+    if (TR.room && TR.room.cam && !TR.room.cam.on && !(S.power && S.power.out)) L.push('The corner camera is off (it goes with the recorder).');
+    return L;
+  };
   AI.system = function (S) {
     var keys = S.keys, L = [];
-    L.push('SCENE: Interview Room 2, Precinct 9, City of Marlow, ' + S.clock + '. The suspect (the player) was just arrested and sits cuffed to a steel table. A tape recorder is ' + (S.recorder ? 'running' : 'OFF (off the record)') + '. A one-way mirror; people may be watching.');
+    var st = AI.status(S);
+    if (st.length) { L.push('CASE STATUS (this exchange, true right now):\n- ' + st.join('\n- ')); L.push(''); }
+    L.push('SCENE: Interview Room 2, Precinct 9, City of Marlow, ' + S.clock + '. The suspect (the player) was just arrested and sits cuffed to a steel table' + (S.flipped ? ' (the table is on its side now, and he is on the floor)' : '') + '. A tape recorder is ' + (TR.tape ? (TR.tape.recording() ? 'running' : 'NOT recording right now') : S.recorder ? 'running' : 'OFF (off the record)') + '. A one-way mirror; people may be watching.');
     L.push('');
     L.push('DETECTIVES (you play ' + (Object.keys(keys).length > 1 ? 'both' : 'this one') + '):');
     Object.keys(keys).forEach(function (k) { L.push(AI.profile(keys[k], k, S)); });
@@ -200,7 +234,7 @@
     else if (n >= 48) s += '\n(It is getting late. Start bringing it to an end.)';
     return s;
   }
-  function compact(r) { var o = { lines: r.lines.map(function (l) { return { who: l.who, say: l.say, do: l.do }; }) }; if (r.photo) o.photo = r.photo; if (r.verdict) o.verdict = r.verdict; if (r.enter) o.enter = r.enter; if (r.leave) o.leave = r.leave; return o; }
+  function compact(r) { var o = { lines: r.lines.map(function (l) { var q = { who: l.who, say: l.say, do: l.do }; if (l.what) q.what = l.what; return q; }) }; if (r.photo) o.photo = r.photo; if (r.verdict) o.verdict = r.verdict; if (r.enter) o.enter = r.enter; if (r.leave) o.leave = r.leave; return o; }
 
   /* ---------------- reading what comes back */
   var STRONG = /\b(as an ai|an ai (language )?model|language model|i'?m an ai|i am an ai|openai|anthropic|nvidia|chatbot|i can(?:no|')t (?:help|assist|continue|engage|participate|create|generate|write|roleplay|role-play)|i(?: am|'m) (?:not able|unable) to (?:help|assist|continue|engage|participate|create|generate)|content polic|my guidelines|against (?:my|the) guidelines|i must decline|i won'?t be able to (?:continue|help))\b/i;
@@ -246,8 +280,12 @@
       if (!say) continue;
       if (say.length > 520) say = say.slice(0, 517).replace(/\s\S*$/, '') + '...';
       var who = nameKey(l.who); if (!who || inRoom.indexOf(who) < 0) who = inRoom[out.length % inRoom.length] || present[0];
-      var d0 = String(l.do || l.action || 'none').toLowerCase().replace(/[^a-z_]/g, ''); if (DO.indexOf(d0) < 0) d0 = 'none';
-      out.push({ who: who, say: say, do: d0 });
+      var d0 = String(l.do || l.action || 'none').toLowerCase().replace(/[^a-z_]/g, ''), what = String(l.what || l.prop || l.item || '').toLowerCase().replace(/[^a-z ]/g, '').slice(0, 20);
+      var sm = /^(slide_near|pull_away)_?(\w*)$/.exec(d0); if (sm) { d0 = sm[1]; if (sm[2] && !what) what = sm[2]; }
+      if (d0 === 'slide' || d0 === 'slidenear' || d0 === 'give') d0 = 'slide_near'; if (d0 === 'pullaway' || d0 === 'take' || d0 === 'pull') d0 = 'pull_away'; if (d0 === 'fliptable' || d0 === 'flip') d0 = 'flip_table'; if (d0 === 'read_rights' || d0 === 'miranda') d0 = 'rights';
+      if (DO.indexOf(d0) < 0) d0 = 'none';
+      var ln = { who: who, say: say, do: d0 }; if ((d0 === 'slide_near' || d0 === 'pull_away')) ln.what = what || 'coffee';
+      out.push(ln);
     }
     var verdict = String(o.verdict || '').toLowerCase().trim(); verdict = /^(walk|walks|walked|release|released|free|let (him )?go|cut (him )?loose)\b/.test(verdict) ? 'walk' : /^(jail|jailed|book|booked|charge|charged|lock|locked|arrest|hold|held)\b/.test(verdict) ? 'jail' : '';
     if (!out.length) { if (!verdict) return null; out.push({ who: present[0], say: verdict === 'walk' ? 'Get out of here.' : 'Book him.', do: 'none' }); }
@@ -295,7 +333,9 @@
     var tries = 0, refused = 0;
     function go(extra) {
       tries++;
-      var body = { messages: AI.messages(S, extra), max_tokens: 900, temperature: 0.9 };
+      /* the worker's ceiling: the model thinks before it answers, and the thinking comes out of the same budget. at 900,
+         a long night could get its answer cut off before the verdict */
+      var body = { messages: AI.messages(S, extra), max_tokens: 1400, temperature: 0.9 };
       return post(body, 60000).then(function (res) {
         if (!res || !res.ok) {
           var code = (res && res.code) || 'network';
@@ -320,6 +360,7 @@
   function classify(t) {
     var s = ' ' + String(t || '').toLowerCase().replace(/[’']/g, '\'') + ' ';
     if (!s.replace(/[\s.!?…-]/g, '')) return 'silence';
+    if (/\b(rights|miranda|mirandi[sz]e)\b/.test(s) && /\b(never|didn'?t|did not|nobody|no one|forgot|haven'?t|not|wasn'?t|weren'?t|didnt|havent)\b/.test(s) && !/\b(lawyer|attorney)\b/.test(s)) return 'rights';
     if (/\b(lawyer|attorney|counsel|public defender|my rights|phone call)\b/.test(s)) return 'lawyer';
     if (/\b(i did it|i killed|i murdered|it was me|i confess|i'm guilty|im guilty|guilty|yes i did|i did that|i cut him|i shot|i'd do it again|i would do it again|i enjoyed)\b/.test(s) && !/\b(didn't|did not|never|wasn't)\b/.test(s)) return 'confess';
     if (/\b(ren)\b|38 (pulls|times)|russian roulette/.test(s)) return 'ren';
@@ -347,7 +388,7 @@
       bad: ['Sit up. Look at me. You know why you\'re here, {k}?', 'I\'ve been doing this {years} years and I have never wanted to put somebody through a wall as bad as I want to right now. Sit up.', '{S}Look at you. {inj_cap}. And you still look smug. That\'s gonna change.'],
       good: ['Hey. I\'m Detective {self}. You want some coffee? It\'s terrible, but it\'s hot. We\'ve got time. Let\'s just talk.', 'How are you holding up? That looks like it hurts. Listen, nobody\'s gonna yell at you while I\'m in here.', 'I read your file. I don\'t think you\'re a monster. I think something happened tonight. Tell me what happened.'],
       burned: ['{year_note}Okay. It\'s late, I\'m tired, you\'re tired. Let\'s make this quick and nobody has to do anything stupid.', 'Twenty years of this room. You know what I\'ve learned? Everybody talks. Some take longer. Let\'s see which kind you are.', 'Coffee\'s cold, the clock\'s slow and you\'re the reason I\'m not home. So. Talk.'],
-      book: ['This interview is being recorded. It is {time}. Present are Detective {self} and the suspect. You have the right to remain silent. Do you understand your rights as I\'ve read them?', 'For the record: case {case}. You were arrested at Marlow and Fifth. I\'m going to ask you some questions. You can stop at any time. Do you understand?'],
+      book: ['This interview is being recorded. It is {time}. Present are Detective {self} and the suspect. You have the right to remain silent. Anything you say can and will be used against you in a court of law. You have the right to an attorney. Do you understand these rights?', 'For the record: case {case}. You were arrested at Marlow and Fifth. You have the right to remain silent. Anything you say can and will be used against you in a court of law. You have the right to an attorney. Do you understand?'],
       dirty: ['Relax. Nobody in this building is your friend, but I could be. Depends on you.', 'So. Quite a night. You know what I see when I look at you? An opportunity. Let\'s talk.', 'Nice room you had. Real professional. Who\'s paying for the cleanup, I wonder.'],
       truecrime: ['Okay, okay. Hi. Sorry. I just have to say, this is the most interesting case we\'ve had in this building in years. I have so many questions.', 'Do you mind if I take notes? Not for the case. Well, for the case. Mostly for the case. Tell me everything. Start at the beginning.', 'I\'ve read about guys like you. Never sat across from one. Tell me: was it planned, or did it just... happen?']
     },
@@ -392,7 +433,24 @@
     coffeeGive: ['Here. It\'s terrible. Drink it anyway.', 'Sure. Black, no sugar, no choice.', 'Coffee. Okay. See? I\'m on your side.'],
     coffeeDrink: ['Coffee? Sure. Mmm. That\'s good coffee. Too bad.', 'You want coffee? Watch me drink it.', 'Coffee\'s for people who talk. Mmm.'],
     nextRen: ['Well, look at that. The next Ren. That\'s what they call you upstairs. I don\'t.', 'You know what they\'re calling you in the squad room? The next Ren. You\'re not Ren. You\'re lucky. That\'s different.'],
-    roulette: ['Let me ask you something. You ever play Russian roulette?', 'You ever play Russian roulette? No? You should. You\'ve got the luck for it. Once.']
+    roulette: ['Let me ask you something. You ever play Russian roulette?', 'You ever play Russian roulette? No? You should. You\'ve got the luck for it. Once.'],
+    /* stage 4a: the room fighting back */
+    rights: { bad: ['Your rights? You want your RIGHTS? ...Somebody read him his rights.', 'Oh, now he\'s a lawyer.'], good: ['Oh. Oh, you\'re right. I\'m so sorry. Okay. Let me...', 'That\'s... yeah. That\'s on us.'], burned: ['Nobody read you... yeah, no. That\'s on us. Hang on.', 'Twenty years and I forget the one thing.'], book: ['Your rights were read at the start of this interview. It is on the tape.', 'They were read. Exchange one. On the record.'], dirty: ['Rights. Sure. You have the right to make me an offer.', 'Look at you, knowing stuff.'], truecrime: ['Oh no. Oh, that\'s a huge procedural error. That\'s going to be a whole segment.', 'He\'s right. Oh my god, he\'s right.'] },
+    rightsRead: ['We read them at the start, pal. It\'s on the tape.', 'Your rights got read. You weren\'t listening.'],
+    confessOff: ['Hold on. Say that again. When the tape\'s running.', 'Did you just... say that again. Into the recorder.', 'Great. Wonderful. Now say it when somebody\'s recording.'],
+    dark: ['Nobody can see you in here right now. Think about that.', 'It\'s dark, the tape\'s dead, and it\'s just us. So let\'s really talk.', 'You know what happens in the dark? Nothing anybody can prove.'],
+    coffee: ['You\'re gonna regret that. That\'s assault. On a police officer.', 'That\'s a new charge. Thanks for that. Really.', 'Do it again. Go on. I dare you.'],
+    torn: ['We have copies. We have so many copies.', 'You think that\'s the only print? There\'s a whole lab.', 'Tear them all. We have the negatives.'],
+    soaked: ['That\'s not the only copy, genius.', 'Great. Now it smells like coffee AND murder.'],
+    read: ['Find what you were looking for?', 'Enjoy your reading? Give it.'],
+    fumble: ['Touch my belt again and you lose the hand.', 'Keys stay with me, sport.'],
+    caught: ['Sit. Down. You\'re not going anywhere.', 'That\'s attempted escape. Add it to the pile.', 'Nice try. Hope the eye was worth it.'],
+    flipTry: ['...Don\'t. Say. Anything.', '...It\'s bolted. I knew that.'],
+    floor: ['Comfortable down there?', 'Look at you. On the floor. Where you belong.', 'Nobody\'s picking you up. Talk from down there.'],
+    slideCoffee: ['Here. Go on. It\'s right there.', 'Coffee. On me. Literally on the table, in front of you.'],
+    pullCoffee: ['Thirsty? Too bad.', 'Mm. Maybe later. If you talk.'],
+    slidePhoto: ['Closer. Look at it closer.', 'Here. Right in front of you. Look.'],
+    loom: ['Look at me. Look at me when I\'m talking to you.', 'Right here. I\'m right here. Say it to my face.', 'Closer. Tell me again. Closer.']
   };
   function fill(s, d, S) {
     var p = d.p, e = S.case, vs = e.victims || [], dead = vs.filter(function (v) { return v.dead && !v.dusty; });
@@ -408,6 +466,7 @@
     return out.charAt(0).toUpperCase() + out.slice(1);
   }
   function roleLine(bank, d) { return bank[d.p.role] ? pick(bank[d.p.role]) : pick(bank.bad || bank.other || []); }
+  function T4() { return TR.table; }
   AI.script = function (S) {
     var turn = S.turns[S.turns.length - 1] || {}, n = S.turns.length, sc = S.script = S.script || { photoI: 0, enterAt: 3 + Math.floor(Math.random() * 3), off: false, insults: 0 };
     var keys = S.present.slice(), A = D.get(keys[0]) || D.here()[0];
@@ -418,12 +477,28 @@
       var d0 = pickD();
       if (d0.p.met && d0.p.met.length) { var m = d0.p.met[d0.p.met.length - 1]; var lastT = { 'he walked': 'Last time you walked out of here. Not this time.', 'charged': 'Last time I put you away. And here you are again.', 'he escaped': 'Last time you ran. Nobody runs out of my room twice.' }[m.outcome] || 'Look who\'s back.'; say(d0, pick(['Well, well. Arrest number ' + S.case.n + '. Remember me? Because I remember you.', lastT, 'Look who\'s back. I told them you\'d be back.']), 'lean', 'smug'); if (keys.length > 1) { var d2 = D.get(keys[1]); say(d2, roleLine(L.open, d2), 'stare', D.ROLES[d2.p.role].moods[0]); } return r; }
       if (S.priors && S.priors.walks >= 3 && Math.random() < 0.6) { say(d0, pick(L.nextRen), 'lean', 'smug'); if (keys.length > 1) { var dr = D.get(keys[1]); say(dr, roleLine(L.open, dr), 'stare', D.ROLES[dr.p.role].moods[0]); } return r; }
-      say(d0, S.mode === 'all' ? pick(L.openAll) : roleLine(L.open, d0), S.mode === 'all' ? 'point' : d0.p.role === 'good' ? 'give_coffee' : d0.p.role === 'bad' ? 'lean' : 'file', D.ROLES[d0.p.role].moods[0]);
+      say(d0, S.mode === 'all' ? pick(L.openAll) : roleLine(L.open, d0), S.mode === 'all' ? 'point' : d0.p.role === 'good' ? 'give_coffee' : d0.p.role === 'bad' ? 'lean' : d0.p.role === 'book' ? 'rights' : 'file', D.ROLES[d0.p.role].moods[0]);
       if (keys.length > 1) { var d1 = D.get(keys[1]); say(d1, roleLine(L.open, d1), 'stare', D.ROLES[d1.p.role].moods[0]); }
       return r;
     }
     var c = classify(turn.you), d = pickD(), sus = S.suspicion;
+    var rec = TR.tape ? TR.tape.recording() : S.recorder, dark = S.power && S.power.out, n0 = S.turns.length - 1;
+    var evNow = (S.ev && S.ev.log || []).filter(function (l) { return l.turn >= n0 - 1 && l.turn <= n0 && l.seen !== 'none'; });
+    if (c === 'confess' && !rec) { var dc = pickD(); say(dc, pick(L.confessOff), TR.table && T4().inReach(T4().props.rec) || TR.tape && S.tape && S.tape.state === 'broken' ? 'lean' : 'slide_near', 'smug'); if (r.lines.length && r.lines[r.lines.length - 1].do === 'slide_near') r.lines[r.lines.length - 1].what = 'recorder'; r.suspicion = 96; return r; }
     if (c === 'confess') { say(d, pick(L.jailConfess), 'none', 'smug'); r.verdict = 'jail'; r.suspicion = 100; return r; }
+    if (c === 'rights') { var dr2 = pickD(); if (S.rights && S.rights.read != null && !S.rights.late) say(dr2, pick(L.rightsRead), 'point', 'annoyed'); else say(dr2, roleLine(L.rights, dr2), 'none', dr2.p.role === 'truecrime' ? 'amused' : 'nervous'); return r; }
+    /* what he just did, if they saw it: that first */
+    var evd = evNow.length ? evNow[evNow.length - 1].what : '';
+    if (/coffee in/.test(evd)) { say(pickD('bad'), pick(L.coffee), T4().flip.st === 'up' ? 'slam' : 'point', 'furious'); }
+    else if (/tears the photo/.test(evd)) say(d, pick(L.torn), 'point', 'angry');
+    else if (/coffee all over the case file|coffee over the photo/.test(evd)) say(d, pick(L.soaked), 'pull_away', 'angry');
+    else if (S.flipTry && S.flipTry.at === n0 && !S.flipped) say(D.get(S.flipTry.key) || d, pick(L.flipTry), 'none', 'nervous');
+    else if (S.flipped && S.turns.length - S.flipped.at <= 2 && Math.random() < 0.6) say(d, pick(L.floor), 'point', 'smug');
+    else if (S.caught && S.caughtTurn === n0) say(d, pick(L.caught), 'point', 'furious');
+    else if (dark && (c === 'silence' || c === 'other' || c === 'deny') && Math.random() < 0.6) { say(pickD('bad'), pick(L.dark), 'loom', 'smug'); sus += 2; c = 'done'; }
+    if (r.lines.length && r.lines[r.lines.length - 1].do === 'pull_away' && !r.lines[r.lines.length - 1].what) r.lines[r.lines.length - 1].what = 'file';
+    if (r.lines.length && c !== 'done') c = c === 'silence' || c === 'other' ? 'done' : c;
+    if (c === 'done') { }
     if (c === 'silence') { S.silence = (S.silence || 0); var lvl = Math.min(2, S.silence - 1); say(d, pick(L.silence[Math.max(0, lvl)]), lvl >= 2 && d.p.temper > 5 ? 'slam' : lvl >= 1 ? 'lean' : 'stare', lvl >= 2 ? 'angry' : 'annoyed'); sus += 3; }
     else if (c === 'deny') { say(d, roleLine(L.deny, d), d.p.role === 'bad' && Math.random() < 0.4 ? 'slam' : d.p.role === 'good' ? 'none' : 'point', d.p.role === 'bad' ? 'angry' : d.p.role === 'good' ? 'sympathetic' : 'annoyed'); sus += 2; }
     else if (c === 'alibi') { say(d, pick(L.alibi), 'file', 'smug'); r.claims.push(String(turn.you).slice(0, 120)); sus -= 3; }
@@ -441,7 +516,17 @@
     else if (c === 'greet') say(d, pick(L.greet), 'none', 'bored');
     else if (c === 'question') say(d, pick(L.question), 'stare', 'annoyed');
     else if (n === 3 && (S.priors.arrests >= 3 || S.priors.escapes >= 2) && !sc.roulette) { sc.roulette = true; say(d, pick(L.roulette), 'lean', 'smug'); }
-    else say(d, pick(L.other), 'none', null);
+    else if (c !== 'done') say(d, pick(L.other), 'none', null);
+    /* keep-away, getting in his face, and a temper that won't hold */
+    var T0 = T4(), bdd = pickD('bad'), gdd = pickD('good');
+    if (T0 && r.lines.length < 3 && T0.flip.st === 'up') {
+      if (bdd.p.role === 'bad' && T0.inReach(T0.props.cup) && !T0.props.cup.empty && Math.random() < 0.3) { r.lines.push({ who: bdd.key, say: fill(pick(L.pullCoffee), bdd, S), do: 'pull_away', what: 'coffee' }); }
+      else if (gdd.p.role === 'good' && n >= 3 && Math.random() < 0.18) { var shownFar = S.photos.filter(function (p) { return p.shown; }).length; r.lines.push({ who: gdd.key, say: fill(pick(shownFar ? L.slidePhoto : L.slideCoffee), gdd, S), do: 'slide_near', what: shownFar ? 'photo' : 'coffee' }); }
+      else if ((bdd.p.role === 'bad' || bdd.p.role === 'dirty') && n >= 2 && !(S.wary && (S.wary.all || S.wary[bdd.key])) && Math.random() < 0.22) { r.lines.push({ who: bdd.key, say: fill(pick(L.loom), bdd, S), do: 'loom' }); }
+      else if (bdd.p.role === 'bad' && bdd.p.temper >= 8 && sc.insults >= 2 && n >= 5 && (!sc.flips || sc.flips < 2 && n - (sc.flipAt || 0) >= 3) && Math.random() < 0.5) { sc.flips = (sc.flips || 0) + 1; sc.flipAt = n; r.lines.push({ who: bdd.key, say: fill(pick(['THAT\'S IT.', 'You think this is a game?!', 'I\'ve HAD it with you.']), bdd, S), do: 'flip_table' }); r.mood[bdd.key] = 'furious'; }
+    }
+    /* the rights, early, when somebody here would: on the tape */
+    if (S.rights && S.rights.read == null && S.rights.called == null && S.rights.plan === 'read' && n <= 2 && !r.lines.some(function (l) { return l.do === 'rights'; }) && Math.random() < 0.55) { var rd = pickD('book'); r.lines.push({ who: rd.key, say: TR.ev ? TR.ev.RIGHTS : 'You have the right to remain silent.', do: 'rights' }); }
     /* the photos, piece by piece */
     var unshown = S.photos.map(function (p, i) { return [p, i]; }).filter(function (q) { return !q[0].shown; });
     if (S.mode === 'piece' && unshown.length && n >= 2 && (n % 3 === 0 || c === 'deny' && Math.random() < 0.5)) {
@@ -456,7 +541,9 @@
     if (!sc.off && n >= 4 && keys.some(function (k) { return S.keys[k].role === 'dirty'; }) && Math.random() < 0.35) { var dk = keys.filter(function (k) { return S.keys[k].role === 'dirty'; })[0]; r.lines.push({ who: dk, say: fill(pick(L.offRec), D.get(dk) || { p: S.keys[dk], key: dk }, S), do: 'recorder_off' }); sc.off = true; }
     r.suspicion = clamp(Math.round(sus), 0, 100);
     /* the end: a bribe taken, enough of a night, too many insults */
-    var end = sc.bribe && n >= 6 && Math.random() < 0.5 ? 'walk' : n >= 12 ? (r.suspicion >= 55 ? 'jail' : r.suspicion < 35 ? 'walk' : Math.random() < 0.6 ? 'jail' : 'walk') : sc.insults >= 5 ? 'jail' : '';
+    var wreck = (S.ev && S.ev.log || []).filter(function (l) { return l.seen === 'none'; }).length + (S.tape && S.tape.state === 'broken' ? 2 : 0) + (S.rights && S.rights.late ? 1 : 0);
+    var noTape = (S.confessions || []).length && !(S.confessions || []).some(function (q) { return q.onTape && !q.lost; });
+    var end = sc.bribe && n >= 6 && Math.random() < 0.5 ? 'walk' : n >= 12 ? (wreck >= 3 && Math.random() < 0.6 ? 'walk' : r.suspicion >= 55 && !(noTape && Math.random() < 0.4) ? 'jail' : r.suspicion < 35 ? 'walk' : Math.random() < 0.6 ? 'jail' : 'walk') : sc.insults >= 5 ? 'jail' : '';
     if (n >= 8 && !end && Math.random() < 0.12) end = r.suspicion >= 50 ? 'jail' : 'walk';
     if (end) { var ed = pickD(); r.lines.push({ who: ed.key, say: fill(pick(L[end]), ed, S), do: end === 'jail' ? 'point' : 'sit_back' }); r.verdict = end; }
     if (r.lines.length > 3) r.lines = r.lines.slice(0, 1).concat(r.lines.slice(-2));
