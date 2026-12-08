@@ -23,7 +23,9 @@
   var RC = TR.reach = { fx: [] };
   function X() { return TR.irx; }
   function S() { var x = X(); return x && x.S ? x.S() : null; }
-  function dets() { return D.here().filter(function (q) { return !q.p.lawyer && q.state === 'here'; }); }
+  function dets() { return D.here().filter(function (q) { return !q.p.lawyer && !q.p.civ && q.state === 'here'; }); }
+  /* somebody in the room who isn't a detective still has eyes: the doctor, the polygraph tech, Ms. Moreau */
+  function civHere() { return D.here().some(function (q) { return q.p.civ && q.state === 'here'; }); }
   var P = T.props;
 
   RC.init = function (s) {
@@ -34,7 +36,7 @@
   /* ---------------- who saw it: the camera in the corner, the men in the room, or nobody */
   function witness() {
     var x = X(), q = TR.ev && TR.ev.quietNow ? TR.ev.quietNow() : null, cam = TR.cctv ? TR.cctv.seeing() : room.cam.on && room.power !== false;
-    var eyes = dets().length > 0 && !q;
+    var eyes = (dets().length > 0 || civHere()) && !q;
     return { cam: cam, eyes: eyes, why: q ? { alone: 'he was alone in the room', dark: 'it was dark', flip: 'they were busy with the tape', phone: 'everybody was watching the guy on the phone', icom: 'they were listening to the captain', lab: 'they were listening to the lab', door: 'everybody was looking at the door' }[q.kind] || 'nobody was looking' : '' };
   }
   RC.witness = witness;
@@ -91,14 +93,19 @@
     U.menu({ x: sx, y: sy, title: TITLE[k] ? TITLE[k](o) : k, items: items });
     return true;
   };
-  var NAME = { cup: 'the coffee', file: 'the case file', rec: 'the tape recorder', mug: 'the detective\'s mug', tray: 'the ashtray', pen: 'the pen', mic: 'the microphone' };
+  var NAME = { cup: 'the coffee', file: 'the case file', rec: 'the tape recorder', mug: 'the detective\'s mug', tray: 'the ashtray', pen: 'the pen', mic: 'the microphone', badge: 'the badge', rkeys: 'the rookie\'s keys', note: 'the note', tarot: 'the tarot card' };
   var TITLE = {
     cup: function (o) { return o.empty ? 'THE CUP. EMPTY.' : o.fresh ? 'THE COFFEE. STILL HOT.' : 'THE COFFEE. STONE COLD.'; },
     file: function (o) { return 'CASE ' + (o.label || '') + (o.soak > 0.3 ? ' (SOAKED)' : ''); },
     pen: function () { return 'A BALLPOINT PEN'; },
     mug: function () { return 'HIS MUG. "WORLD\'S OKAYEST COP"'; },
     tray: function () { return 'THE ASHTRAY'; },
-    mic: function () { return 'THE MICROPHONE'; }
+    mic: function () { return 'THE MICROPHONE'; },
+    /* stage 4b: what the people leave on the table */
+    badge: function (o) { return (o.by ? o.by.toUpperCase() + '\'S BADGE' : 'A DETECTIVE\'S BADGE') + ', LEFT ON THE TABLE'; },
+    rkeys: function () { return 'THE ROOKIE\'S KEYS. A PINK TAG THAT SAYS "HOME"'; },
+    note: function (o) { return o.key && o.keyLeft ? 'A NOTE. SOMETHING\'S TAPED TO THE BACK' : 'A NOTE, FOLDED TWICE'; },
+    tarot: function (o) { return 'A TAROT CARD: ' + (o.card || 'THE FRIDGE'); }
   };
   /* too far: the chain stops your hands an inch short, it rattles, and somebody notices */
   function strain(k, o) {
@@ -124,6 +131,8 @@
       if (T.inReach(P.file) && P.file.soak < 0.95) it.push({ label: 'POUR IT ON THE FILE', cls: 'hot', act: function () { pour(o, 'file'); } });
       var ph = T.photos.filter(function (q) { return T.inReach(q) && !q.soak && !q.torn; })[0]; if (ph) it.push({ label: 'POUR IT ON THE PHOTO', cls: 'hot', act: function () { pour(o, ph); } });
       if (S().ev.strip && T.flip.st === 'up' && room.power !== false) it.push({ label: 'TIP IT OVER THE EDGE (THE POWER STRIP)', cls: 'hot', act: function () { tipStrip(o); } });
+      /* stage 4b: the polygraph's right there on its cart, and it's a forty-thousand-dollar machine */
+      if (TR.poly && TR.poly.on && TR.poly.on()) it.push({ label: 'POUR IT INTO THE POLYGRAPH', cls: 'hot', act: function () { TR.poly.coffee(o); } });
       return it;
     },
     file: function (o) {
@@ -135,6 +144,10 @@
     pen: function (o) { return [{ label: 'POCKET IT', act: function () { pocketPen(o); } }]; },
     mug: function (o) { return [{ label: 'DRINK HIS COFFEE', act: function () { X().noteOnce('he drinks from the detective\'s own mug'); U.toast('it\'s worse than yours. and it\'s his.'); var d = dets()[0]; if (d && witness().eyes) X().bark(d, pick(['That\'s my mug.', 'Did he just... that\'s MY mug.']), { delay: 400 }); } }]; },
     tray: function () { return [{ label: 'PICK THROUGH IT', act: function () { U.toast('three butts. one of them still warm.'); X().noteOnce('he picks through the ashtray'); } }]; },
+    badge: function (o) { return TR.people ? TR.people.badgeMenu(o) : []; },
+    rkeys: function (o) { return TR.people ? TR.people.rkeysMenu(o) : []; },
+    note: function (o) { return TR.people ? TR.people.noteMenu(o) : []; },
+    tarot: function (o) { return TR.people ? TR.people.tarotMenu(o) : []; },
     mic: function () { return [{ label: 'TAP IT', act: function () { var Y = TR.syn, ac = Y && Y.ctx(); if (ac) { var o = Y.room(T.at('mic').x); for (var i = 0; i < 2; i++) Y.noise(o, ac.currentTime + i * 0.3, 0.06, 'lowpass', 900, 200, 0.7, 0.25, 0.001); } X().noteOnce('he taps the microphone. is this thing on'); } }]; }
   };
   /* ---------------- the coffee */

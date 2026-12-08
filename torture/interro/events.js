@@ -23,7 +23,11 @@
   var EV = TR.ev = { q: null, visitor: null, alone: false, doorOpen: 0 };
   function X() { return TR.irx; }
   function S() { var x = X(); return x && x.S ? x.S() : null; }
-  function dets() { return D.here().filter(function (q) { return !q.p.lawyer && q.state === 'here'; }); }
+  function dets() { return D.here().filter(function (q) { return !q.p.lawyer && !q.p.civ && q.state === 'here'; }); }
+  /* the special people in the room (the psychiatrist alone with him, his good lawyer, the polygraph running): nothing
+     interrupts that */
+  function scene() { var s = S(); return !!(s && (s.psych && s.psych.here || s.cel && s.cel.here || s.poly && s.poly.on || TR.people && TR.people.alone)); }
+  EV.scene = scene;
   function now() { return performance.now(); }
   var CAPT = 'CAPT. HALLORAN (INTERCOM)', CAPTCOL = '#f0b060';
 
@@ -65,6 +69,9 @@
   EV.quietNow = function () {
     var s = S(); if (!s || s.done) return null;
     if (EV.alone || !dets().length && D.here().length === 0 && !s.lawyer) return { kind: 'alone', risk: 0 };
+    if (TR.people && TR.people.alone) return { kind: 'alone', risk: 0 };
+    /* stage 4b: nobody but the refrigerator. it doesn't have eyes */
+    var ds = dets(); if (ds.length && ds.every(function (q) { return q.p.fridge; }) && D.here().every(function (q) { return q.p.fridge || q.state !== 'here'; })) return { kind: 'fridge', risk: 0.02 };
     if (EV.q && now() < EV.q.until) return { kind: EV.q.kind, risk: 0.07, left: (EV.q.until - now()) / 1000 };
     if (room.power === false) return { kind: 'dark', risk: 0.17 };
     return null;
@@ -85,6 +92,7 @@
   EV.cut = function (cause, quietly) {
     var s = S(); if (!s || s.done || room.power === false) return false;
     room.powerCut();
+    if (TR.poly && TR.poly.on && s.poly && s.poly.on) setTimeout(function () { TR.poly.void('power'); }, 600);
     var n = s.turns.length;
     s.power = { out: true, cause: cause, at: n, back: n + 2 + (Math.random() < 0.5 ? 1 : 0), cuts: (s.power.cuts || 0) + 1, chance: !!s.power.chance };
     var x = X();
@@ -111,7 +119,7 @@
   function chanceCut(next) {
     var f = S().force; if (f && f.cutAt && S().turns.length >= f.cutAt && room.power !== false) { f.cutAt = 0; setTimeout(function () { EV.cut(S().storm ? 'storm' : 'wiring'); setTimeout(next, 2200); }, 300); return; }
     /* once a night at most, and never right after the lights came back */
-    var s = S(); if (room.power === false || s.turns.length < 5 || s.power.chance || s.power.at != null && s.turns.length - s.power.at < 6 || s.lawyer && s.lawyer.here || s.intr && !s.intr.done && s.intr.at <= s.turns.length + 1) return next();
+    var s = S(); if (room.power === false || s.turns.length < 5 || s.power.chance || s.power.at != null && s.turns.length - s.power.at < 6 || s.lawyer && s.lawyer.here || s.psych && s.psych.here || s.cel && s.cel.here || s.intr && !s.intr.done && s.intr.at <= s.turns.length + 1) return next();
     if (Math.random() < (s.storm ? 0.05 : 0.012)) { s.power.chance = true; if (s.storm) room.thunder(1.3); setTimeout(function () { EV.cut(s.storm ? 'storm' : 'wiring'); setTimeout(next, 2200); }, s.storm ? 900 : 200); return; }
     next();
   }
@@ -183,7 +191,7 @@
   /* ---------------- the interruptions */
   function interruptCheck(next) {
     var s = S(), it = s.intr;
-    if (!it || it.done || s.turns.length < it.at || s.lawyer && s.lawyer.on || room.power === false && it.kind === 'fire') return next();
+    if (!it || it.done || s.turns.length < it.at || s.lawyer && s.lawyer.on || scene() || room.power === false && it.kind === 'fire') return next();
     if (!dets().length) return next();
     it.done = true; it.when = s.turns.length;
     EV.run(it.kind, next);
@@ -206,24 +214,24 @@
   /* the voice on the other end, tinny and too loud */
   function earpiece(text, gain) { var Y = TR.syn, ac = Y && Y.ctx(), rb = Y && Y.bus && Y.bus('radio'); if (!ac || !rb) return String(text).length * 0.05; return Y.babble(rb, text, { pitch: rnd(150, 230), gain: gain || 0.1, delay: 0.05 }) || String(text).length * 0.05; }
   var CALLS = [
-    [/divorced/, 'his ex-wife, about the boat payment', ['Yeah. I\'m working, Linda.', 'No, I can\'t talk about the boat right now.', 'Because I\'m in an interview. With a murderer. ...Yes, a real one.', 'Then sell the boat. ...Then sell it to Ray. ...FINE.']],
-    [/daughter/, 'his teenage daughter, who never calls', ['Hey. Hey, kiddo. ...No, I\'m not busy.', '...Yeah? That\'s great. That\'s really great.', 'I\'ll be there. I promise. ...Okay. Love you too.', '(to the room) Nobody say a word.']],
-    [/smoking/, 'somebody checking on him three days off cigarettes', ['Yeah. Day three. ...I\'m fine.', 'I\'m great. I\'m so great. ...No, I don\'t want to talk about it.', '(to you) Don\'t look at me like that.']],
-    [/half marathon/, 'his running club', ['Saturday? Six a.m.? Put me down.', '...The half. I said the half. Not the 10K.', 'Because I\'ve been training. ...I have been training.']],
-    [/mother/, 'his mother', ['Ma. Ma. I\'m at work.', '...No, I ate. ...I ate, Ma.', 'Okay. Okay. Bye. ...Love you. (quieter) Bye.']],
-    [/baby/, 'his wife: the baby will not sleep', ['Did you try the car? ...Drive around the block.', 'I know. I know. I\'ll be home at... (he looks at you) I\'ll be home late.']],
-    [/owes money/, 'Gus, from the Palace Club, about the money', ['Gus. Hey, Gus. ...Friday.', 'I said Friday. ...Don\'t send anybody, Gus, I\'m a cop.', '...Gus?']],
-    [/knee/, 'his physical therapist', ['Yeah, Thursday. ...The knee\'s fine.', 'It\'s fine. I chased a guy on it last week. ...That\'s not funny.']],
-    [/vinyl/, 'the record store', ['You found it? The first pressing?', 'Hold it. Hold it for me. I\'ll pay whatever. ...Not whatever. Hold it.']],
-    [/promotion/, 'the lieutenant, about the promotion', ['Sir. ...Yes, sir. We\'re close, sir.', 'Very close. (he looks at you) Extremely close.']],
-    [/retirement/, 'payroll, about his pension', ['Nineteen days. ...No, nineteen.', 'Then recount. ...Then get somebody who can count.']],
-    [/therapy/, 'his couples therapist', ['Thursday\'s fine. ...Yes, I\'ve been using the I-statements.', 'I feel like... this is a bad time.']],
-    [/goldfish/, 'the neighbor watching his goldfish, Miranda', ['Is she floating, or is she resting? ...They don\'t rest, Carol.', 'Then poke her. ...Gently. ...Okay. Okay. Thank you.']],
-    [/Nicky/, 'Three Cup Nicky, collecting forty dollars', ['Nicky? How\'d you get this number?', 'I\'m not paying forty bucks for a game where the ball was never under the cup.', '...Fine. FINE.']]
+    [/divorced/, 'his ex-wife, about the boat payment', ['Yeah. I\'m working, Linda.', 'No, I can\'t talk about the boat right now.', 'Because I\'m in an interview. With a murderer. ...Yes, a real one.', 'Then sell the boat. ...Then sell it to Ray. ...FINE.'], '\\b(linda|boat|ex-?wife|ray)\\b'],
+    [/daughter/, 'his teenage daughter, who never calls', ['Hey. Hey, kiddo. ...No, I\'m not busy.', '...Yeah? That\'s great. That\'s really great.', 'I\'ll be there. I promise. ...Okay. Love you too.', '(to the room) Nobody say a word.'], '\\b(kiddo|daughter|love you too|you promised|be there)\\b'],
+    [/smoking/, 'somebody checking on him three days off cigarettes', ['Yeah. Day three. ...I\'m fine.', 'I\'m great. I\'m so great. ...No, I don\'t want to talk about it.', '(to you) Don\'t look at me like that.'], '\\b(day three|cigarettes?|smok\\w*|nicotine|so great)\\b'],
+    [/half marathon/, 'his running club', ['Saturday? Six a.m.? Put me down.', '...The half. I said the half. Not the 10K.', 'Because I\'ve been training. ...I have been training.'], '\\b(marathon|the half|10k|training|running club)\\b'],
+    [/mother/, 'his mother', ['Ma. Ma. I\'m at work.', '...No, I ate. ...I ate, Ma.', 'Okay. Okay. Bye. ...Love you. (quieter) Bye.'], '\\b(ma|mom|mommy|mother|did you eat|i ate)\\b'],
+    [/baby/, 'his wife: the baby will not sleep', ['Did you try the car? ...Drive around the block.', 'I know. I know. I\'ll be home at... (he looks at you) I\'ll be home late.'], '\\b(baby|around the block|home late|sleep)\\b'],
+    [/owes money/, 'Gus, from the Palace Club, about the money', ['Gus. Hey, Gus. ...Friday.', 'I said Friday. ...Don\'t send anybody, Gus, I\'m a cop.', '...Gus?'], '\\b(gus|palace|friday|send anybody|the money)\\b'],
+    [/knee/, 'his physical therapist', ['Yeah, Thursday. ...The knee\'s fine.', 'It\'s fine. I chased a guy on it last week. ...That\'s not funny.'], '\\b(knee|physical therap\\w*|thursday)\\b'],
+    [/vinyl/, 'the record store', ['You found it? The first pressing?', 'Hold it. Hold it for me. I\'ll pay whatever. ...Not whatever. Hold it.'], '\\b(first pressing|record store|vinyl|hold it for me|pay whatever)\\b'],
+    [/promotion/, 'the lieutenant, about the promotion', ['Sir. ...Yes, sir. We\'re close, sir.', 'Very close. (he looks at you) Extremely close.'], '\\b(lieutenant|promotion|extremely close|very close|yes,? sir)\\b'],
+    [/retirement/, 'payroll, about his pension', ['Nineteen days. ...No, nineteen.', 'Then recount. ...Then get somebody who can count.'], '\\b(nineteen|pension|payroll|recount|count)\\b'],
+    [/therapy/, 'his couples therapist', ['Thursday\'s fine. ...Yes, I\'ve been using the I-statements.', 'I feel like... this is a bad time.'], '\\b(i-?statements?|couples|therap\\w*|i feel like)\\b'],
+    [/goldfish/, 'the neighbor watching his goldfish, Miranda', ['Is she floating, or is she resting? ...They don\'t rest, Carol.', 'Then poke her. ...Gently. ...Okay. Okay. Thank you.'], '\\b(miranda|goldfish|fish|carol|floating|poke her)\\b'],
+    [/Nicky/, 'Three Cup Nicky, collecting forty dollars', ['Nicky? How\'d you get this number?', 'I\'m not paying forty bucks for a game where the ball was never under the cup.', '...Fine. FINE.'], '\\b(nicky|forty|40|cups?|the ball)\\b']
   ];
-  function callFor(d) { var b = (d.p.backstory || []).join(' '); for (var i = 0; i < CALLS.length; i++) if (CALLS[i][0].test(b)) return CALLS[i]; return [null, 'a man about his car\'s extended warranty', ['No. ...No, I don\'t want to extend the warranty.', 'How do you have this number? ...This is a police department.', 'Don\'t call this number again.']]; }
+  function callFor(d) { var b = (d.p.backstory || []).join(' '); for (var i = 0; i < CALLS.length; i++) if (CALLS[i][0].test(b)) return CALLS[i]; return [null, 'a man about his car\'s extended warranty', ['No. ...No, I don\'t want to extend the warranty.', 'How do you have this number? ...This is a police department.', 'Don\'t call this number again.'], '\\b(warranty|extended|car)\\b']; }
   function phone(next) {
-    var x = X(), d = pick(dets()); if (!d) return next();
+    var x = X(), d = pick(dets().filter(function (q) { return !q.p.fridge; })); if (!d) return next();
     var c = callFor(d), lines = c[2], other = dets().filter(function (q) { return q !== d; })[0];
     ring(d, 2.4); d.lookAt = { x: d.g.parts.chest.body.position.x + 8, y: d.g.parts.chest.body.position.y + 30 };
     if (other) { other.lookAt = d.g.parts.head.body.position; D.mood(other, 'amused'); }
@@ -239,7 +247,7 @@
     });
     total = t;
     x.notes.push(D.name(d.p) + '\'s phone rang in the middle of the interview and he took it: ' + c[1] + '. The suspect heard every word of his side of it');
-    s0().calls = (s0().calls || []).concat([{ who: D.name(d.p), what: c[1] }]);
+    s0().calls = (s0().calls || []).concat([{ who: D.name(d.p), what: c[1], key: d.key, kw: c[3] || null }]);
     setTimeout(function () { if (other) { other.lookAt = 'you'; } D.mood(d, 'nervous'); next(); }, total + 300);
   }
   function s0() { return S(); }

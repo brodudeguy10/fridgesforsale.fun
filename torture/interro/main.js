@@ -17,6 +17,10 @@
    over, and your hands can reach what they can reach. the corner
    camera takes the big moments. everything that happens goes into
    the case status the detectives are given every exchange.
+   stage 4b: the people. a rookie, a psychic, the legend, and once
+   in a long while a refrigerator in a trench coat. a history
+   between the two of them, and how much of each of them is left.
+   the polygraph, the psychiatrist, and Celeste Moreau.
 ============================================================ */
 (function () {
   'use strict';
@@ -25,6 +29,11 @@
   var REC = TR.rec, PRESS = TR.press, LW = TR.lawyer;
   /* stage 4a: the tape, the room's own trouble, your reach, the keys, the camera in the corner */
   var TP = TR.tape, EV = TR.ev, RC = TR.reach, KY = TR.keys, CC = TR.cctv;
+  /* stage 4b: the people, the polygraph, the psychiatrist, Ms. Moreau */
+  var PE = TR.people, PG = TR.poly, PS = TR.psych, CEL = TR.celeste;
+  /* the refrigerator doesn't talk. it writes */
+  var FRIDGE_TAG = 'DET. FRIGIDAIRE (A NOTE)';
+  function fridgeText(t) { return String(t || '...').toUpperCase().slice(0, 120); }
   var clamp = G.clamp, rnd = G.rnd, pick = G.pick;
   var W = R.W, H = R.H;
   var view = document.getElementById('ir-view'), ctx = view.getContext('2d'), dried = document.getElementById('driedBloodCanvas');
@@ -85,13 +94,19 @@
     if (cam.roll) { var cc = cam.toWorld(cam.cw / 2, UIT + cam.availH / 2); ctx.translate(cc.x, cc.y); ctx.rotate(cam.roll); ctx.scale(1 + Math.abs(cam.roll) * 0.6, 1 + Math.abs(cam.roll) * 0.6); ctx.translate(-cc.x, -cc.y); }
     ctx.save(); ctx.beginPath(); ctx.rect(room.VX0, room.VY0, room.VW, room.VH + ext); ctx.clip();
     room.drawBack(ctx);
+    if (KY && KY.drawWall) KY.drawWall(ctx);
     if (ext) room.drawFloorExt(ctx);
     if (smoke.length) drawSmoke(ctx);
     ctx.drawImage(dried, room.VX0, room.VY0, room.VW, room.VH);
+    /* the polygraph on its cart, behind whoever's standing beside it */
+    if (PG) PG.draw(ctx);
     try { G.draw(ctx); } catch (e) { G.err('draw', e); }
+    /* the refrigerator, over the body nobody sees */
+    D.drawFridges(ctx);
     T.draw(ctx);
     D.drawOver(ctx);
     T.drawHands(ctx);
+    if (PG) PG.drawWires(ctx);
     if (KY) KY.draw(ctx);
     if (RC) RC.drawFx(ctx);
     room.drawFixture(ctx);
@@ -133,7 +148,10 @@
     var r = load(RKEY) || { arrests: [] }, rp = rapText(r, e.id);
     var sev = severity(e), messy = (e.victims || []).length >= 3 || (e.victims || []).some(function (v) { return v.headGone || v.partsOff >= 2; }) || (e.chainsaw || 0) > 5 || (e.copsKilled || []).length > 0;
     var mode = messy ? (Math.random() < 0.75 ? 'piece' : 'all') : (Math.random() < 0.7 ? 'all' : 'piece');
-    var lu = D.lineup({ severity: sev });
+    /* a lineup set up from the console (fridge, legend, rookie, psychic; pair, solo, tag). events.js reads the rest
+       of the words, and clears them, a moment later */
+    var fz = {}; try { String(localStorage.getItem('ffs_torture_force') || '').toLowerCase().split(/[^a-z]+/).forEach(function (k) { if (k) fz[k] = true; }); } catch (e) {}
+    var lu = D.lineup({ severity: sev }, fz);
     var keys = { A: lu.dets[0] }; if (lu.dets[1]) keys.B = lu.dets[1];
     return {
       v: 1, id: e.id, case: e, mode: mode, lineup: lu.kind, keys: keys, present: lu.kind === 'tag' ? ['A'] : Object.keys(keys),
@@ -145,10 +163,10 @@
   }
 
   /* ---------------- bringing them in */
-  var TAGCOL = { A: '#e8d27a', B: '#9fc3d8', L: '#d6a8f0' };
+  var TAGCOL = { A: '#e8d27a', B: '#9fc3d8', L: '#d6a8f0', T: '#9ad0a0', P: '#c8b49a', C: '#f0e6d0' };
   function tagOf(key) { return D.tag(S.keys[key]); }
   function spawnPresent(atPosts) {
-    var keys = S.present, posts = keys.length > 1 ? D.posts.pair : D.posts.solo;
+    var keys = S.present.filter(function (k) { return S.keys[k]; }), posts = keys.length > 1 ? D.posts.pair : D.posts.solo;
     keys.forEach(function (k, i) {
       if (D.get(k)) return;
       if (atPosts) { var d = D.spawn(S.keys[k], k, posts[i]); if (d) { d.home = d.post = posts[i]; D.setPose(d, 'cross'); } }
@@ -164,7 +182,7 @@
     T.reset();
     if (S.table) T.load(S.table);
     /* some nights the last one in here left his pen on the table, on your side of it (kept with the table after that) */
-    else if (!S.penRolled) { S.penRolled = true; if (Math.random() < 0.3) T.props.pen.here = true; }
+    else if (!S.penRolled) { S.penRolled = true; var rookieIn = Object.keys(S.keys).some(function (k) { return S.keys[k].rookie; }); if (Math.random() < (rookieIn ? 0.7 : 0.3)) T.props.pen.here = true; }
     T.props.file.label = S.case.id; T.props.file.docs = S.docs;
     T.recorder(S.recorder);
     if (T.over()) { cam.floorT = cam.floorK = 1; }
@@ -196,16 +214,27 @@
   function listen() {
     if (dogg.pending) { dogg.pending = false; doggReact(); return; }
     if (EV && EV.alone) return;
+    if (PE && PE.alone) return;
     busy = false; U.busy(false); U.focus();
     if (KY) KY.show();
+    /* the polygraph times your answer from here */
+    if (PG) PG.ready();
     D.here().forEach(function (d) { D.settle(d); });
     idleSince = performance.now();
   }
   /* what you said: on the record, and to them */
   function youSay(text) {
-    if (busy || !S || S.done) return;
+    if (busy || !S || S.done || PE && PE.alone) return;
     var t = String(text || '').slice(0, 400);
     if (/^(\.|…|\s)*$/.test(t)) t = '';
+    /* the polygraph's control questions: the answer goes on the chart, not to them */
+    if (PG && PG.phase() === 'calib') {
+      if (t) { U.line({ kind: 'you', tag: 'YOU', text: t }); log('you', 'YOU', t); }
+      else { U.line({ kind: 'note', text: '[you say nothing]' }); log('note', '', 'the suspect says nothing'); }
+      busy = true; U.busy(true, '');
+      PG.calibAnswer(t);
+      return;
+    }
     S.silence = t ? 0 : (S.silence || 0) + 1;
     var turn = { you: t, notes: notes.slice() }; notes.length = 0;
     S.turns.push(turn);
@@ -226,9 +255,20 @@
     if (cl === 'nicky') S.nicky = true;
     /* nobody read you your rights, and you say so: they answer, and then it goes up to the captain */
     if (cl === 'rights' && EV) { if (EV.callRights()) turn.notes.push('HE CALLED IT OUT: nobody has read him his rights tonight'); else turn.notes.push('he says nobody read him his rights' + (S.rights.read != null ? ', but they were read at exchange ' + S.rights.read : '')); }
+    /* Dr. Halloway's session: an answer for her (the detectives are outside) */
+    if (PS && PS.here()) { PS.onBeat(turn, t); ask(); return; }
+    /* Ms. Moreau is here: nobody's asking you anything any more */
+    if (CEL && CEL.here()) { S.cel.beat++; turn.celBeat = S.cel.beat; ask(); return; }
+    /* "get me Celeste": the best there is, if she's free and you haven't confessed on tape */
+    if (t && CEL && !S.cel && CEL.wants(t)) { if ((S.celAsks || 0) < 2) { CEL.start(turn); return; } turn.notes.push('he asks for Celeste Moreau again. She is not coming'); }
     /* you asked for a lawyer: you get the one on call */
     if (t && LW && !S.lawyer && LW.wants(t)) { lawyerStart(turn); return; }
     if (S.lawyer && S.lawyer.here) { S.lawyer.beat++; turn.lawyerBeat = S.lawyer.beat; }
+    /* stage 4b: a polygraph, asked for; an answer while the needles run; acting crazy; and what it all does to them */
+    if (t && PG && PG.wants(t)) PG.ask(turn);
+    if (PG && PG.phase() === 'test') PG.testAnswer(turn, t);
+    if (PS) PS.onYou(turn, t);
+    if (PE) PE.onYou(turn, t, cl);
     ask();
   }
   var thinkLoop = 0;
@@ -243,7 +283,7 @@
     var forced = null; try { forced = localStorage.getItem('ffs_torture_fail'); if (forced) localStorage.removeItem('ffs_torture_fail'); } catch (e) {}
     var p = forced ? new Promise(function (ok) { setTimeout(function () { ok({ ok: false, code: WHY[forced] ? forced : 'network' }); }, 1500); })
       : AI.live() ? AI.ask(S, function (code) { if (code === 'busy') U.toast('they\'re conferring...'); })
-      : new Promise(function (ok) { setTimeout(function () { var r; try { var lt = S.turns[S.turns.length - 1] || {}; r = S.lawyer && S.lawyer.here && LW ? LW.script(S, S.lawyer.beat, lt.you) : AI.script(S); } catch (e) { G.err('script', e); r = null; } ok(r ? { ok: true, reply: r } : { ok: false, code: 'garbled' }); }, rnd(900, 2100)); });
+      : new Promise(function (ok) { setTimeout(function () { var r; try { var lt = S.turns[S.turns.length - 1] || {}; r = S.cel && S.cel.here && CEL ? CEL.script(S, S.cel.beat, lt.you) : S.psych && S.psych.here && PS ? PS.script(S, S.psych.beat, lt.you) : S.lawyer && S.lawyer.here && LW ? LW.script(S, S.lawyer.beat, lt.you) : AI.script(S); } catch (e) { G.err('script', e); r = null; } ok(r ? { ok: true, reply: r } : { ok: false, code: 'garbled' }); }, rnd(900, 2100)); });
     p.then(function (res) {
       /* a reply that comes back instantly still waits a beat: nobody answers that fast in that room */
       var wait = Math.max(0, 700 - (performance.now() - t0));
@@ -253,12 +293,45 @@
   /* their answer: the lines in order, each with what goes with it */
   function play(r) {
     var turn = S.turns[S.turns.length - 1]; if (turn) turn.reply = r;
+    /* stage 4b: what the model says about how much of them is left (down only, and not all at once), and a quit it
+       asked for too early */
+    if (PE) PE.onReply(r);
     /* the lawyer's scene: three exchanges, and it only ends one way */
     if (S.lawyer && S.lawyer.here) {
       if (r.verdict === 'walk') r.verdict = 'jail';
       if (!r.verdict && S.lawyer.beat >= 3) { var dj = D.here().filter(function (q) { return !q.p.lawyer; })[0]; if (dj) r.lines.push({ who: dj.key, say: pick(['Thank you, counselor. Book him.', 'You heard your lawyer. Book him.', 'That\'s a plea. On tape. Book him.']), do: 'point' }); r.verdict = 'jail'; }
       r.lines.forEach(function (l) { if (l.who === 'L' && /^recorder_/.test(l.do)) l.do = 'point'; });
     }
+    /* Ms. Moreau's scene: two exchanges. she sits down, then she reads their night back to them. the holes in it
+       decide how it ends, not the model */
+    if (S.cel && S.cel.here) {
+      var cv = S.cel.outcome === 'walk' ? 'walk' : 'jail';
+      if (S.cel.beat >= 2) {
+        if (r.verdict !== cv) {
+          var dc = D.here().filter(function (q) { return !q.p.civ && !q.p.lawyer; })[0];
+          r.lines.push({ who: 'C', say: cv === 'walk' ? pick(['Cut him loose, detective. Now.', 'He leaves with me. Or you explain all of that to a judge.']) : pick(['The charges you can\'t prove go away. We discuss the rest at a discount.', 'Drop what won\'t stick, and we talk about years. Or I take this to a judge.']), do: 'none' });
+          if (dc) r.lines.push({ who: dc.key, say: cv === 'walk' ? '...Go.' : '...Fine. Fine.', do: 'none' });
+        }
+        r.verdict = cv; if (cv === 'walk') r.why = 'celeste';
+      } else r.verdict = '';
+      r.lines.forEach(function (l) { if (l.who === 'C' && !/^(none|stare|sit_back|point)$/.test(l.do || 'none')) l.do = 'none'; });
+      r.enter = null; r.leave = null;
+    }
+    /* Dr. Halloway's session: three plates and her finding. only she talks; the detectives are in the hall */
+    if (S.psych && S.psych.here) {
+      var mv = r.verdict;
+      if (S.psych.beat >= 4 || S.psych.beat >= 3 && (mv === 'unfit' || mv === 'faking')) {
+        r.psychV = PS.decide(r);
+        var ve = r.psychV === 'flip' ? 'faking' : r.psychV;
+        if (mv !== ve) r.lines.push({ who: 'P', say: PS.verdictLines(ve)[0], do: 'sit_back' });
+      }
+      r.verdict = ''; r.enter = null; r.leave = null;
+      r.lines = r.lines.filter(function (l) { return l.who === 'P'; });
+      if (!r.lines.length) r.lines.push({ who: 'P', say: pick(['Mm.', 'Mm-hm.', 'I see.']), do: 'none' });
+      r.lines.forEach(function (l) { if (!/^(none|stare|sit_back)$/.test(l.do || 'none')) l.do = 'none'; });
+    }
+    /* nobody comes back in who quit, stormed out, or went with the doctor */
+    if (r.enter && (S.left || []).indexOf(r.enter) >= 0) r.enter = null;
     if (r.claims && r.claims.length) r.claims.forEach(function (c) { if (S.claims.indexOf(c) < 0) { S.claims.push(c); S.docs++; } });
     if (S.claims.length > 24) S.claims.splice(0, S.claims.length - 24);
     if (r.charges && r.charges.length) { var before = S.charges.slice(); S.charges = r.charges.filter(function (c) { return !(RC && RC.unproven && RC.unproven(c, before)); }); mergeCharges(); }
@@ -291,8 +364,14 @@
         if (fz.flip && l === r.lines[0] && !d.p.lawyer && T.flip.st === 'up' && S.turns.length >= 3 && (!S.flipTry || S.turns.length - S.flipTry.at >= 2)) l.do = 'flip_table';
         else if (fz.keys && l === r.lines[0] && S.turns.length >= 2 && !d.p.lawyer && !d.p.keysGone && !S.ring && !(S.wary && (S.wary.all || S.wary[d.key]))) { l.do = 'loom'; fz.keys = false; }
         if (l.do === 'loom' && S.wary && (S.wary.all || S.wary[d.key])) l.do = 'lean';
+        /* stage 4b: the polygraph and the doctor only get called for if they can come; visions are the psychic's and
+           index cards are the rookie's */
+        if (l.do === 'polygraph' && !(PG && PG.order(d))) l.do = 'point';
+        if (l.do === 'psych' && !(PS && PS.order(d))) l.do = 'point';
+        if (l.do === 'vision' && d.p.role !== 'psychic' || l.do === 'cards' && d.p.role !== 'rookie') l.do = 'none';
         if (l.do && l.do !== 'none') {
           lead = (D.act(d, l.do, { what: l.what }) || 0) * 1000;
+          if (l.do === 'vision' && PE) PE.onVision(d);
           if (l.do === 'lean' || l.do === 'loom') closeUp(d, 4);
           if (l.do === 'slam' && CC && (!slamShotAt || performance.now() - slamShotAt > 25000) && (!slamShots || Math.random() < 0.35)) { slamShotAt = performance.now(); slamShots++; setTimeout(function () { CC.shot('slam', { dur: 2.2 }); }, 420); }
           if (l.do === 'flip_table' && EV) { (function (dd) { setTimeout(function () { if (!S.done) EV.flipFrom(dd, true); }, lead + 300); })(d); lead += 600; }
@@ -319,13 +398,16 @@
         }
         setTimeout(function () {
           if (!S || S.done) return;
-          if (!d.p.lawyer && !portraits[d.key]) requestAnimationFrame(function () { portraits[d.key] = portrait(d); });
-          var dur = D.say(d, l.say, { shout: l.do === 'slam' });
+          if (!d.p.lawyer && !d.p.civ && !portraits[d.key]) requestAnimationFrame(function () { portraits[d.key] = portrait(d); });
+          /* the refrigerator doesn't say it: it writes it down and slides it across */
+          var say = d.p.fridge ? fridgeText(l.say) : l.say, tg = d.p.fridge ? FRIDGE_TAG : D.tag(d.p);
+          var dur = D.say(d, say, { shout: l.do === 'slam' });
+          if (d.p.fridge && PE) PE.noteFrom(d, say);
           /* the hand gets to the switch a moment after the line starts: the line that goes with it counts with it */
-          if (EV && EV.readsRights(l.say)) EV.rightsRead(D.name(d.p));
+          if (EV && !d.p.fridge && EV.readsRights(say)) EV.rightsRead(D.name(d.p));
           var off = l.do === 'recorder_off' ? true : l.do === 'recorder_on' ? !(TP && S.tape && S.tape.state === 'run' && room.power !== false) : TP ? !TP.recording() : !S.recorder || !T.props.rec.on;
-          U.line({ tag: D.tag(d.p), text: l.say, dur: dur, col: TAGCOL[d.key], off: off, why: off && TP ? TP.why() : '' });
-          log('det', D.tag(d.p), l.say, off);
+          U.line({ tag: tg, text: say, dur: dur, col: TAGCOL[d.key], off: off, why: off && TP ? TP.why() : '' });
+          log('det', tg, say, off);
           S.recorder = T.props.rec.on;
           setTimeout(next, dur * 1000 + 380);
         }, Math.max(pause, lead));
@@ -333,12 +415,20 @@
     }
     function finish() {
       S.recorder = T.props.rec.on;
-      if (r.leave && S.present.length > 1) { var dl = D.get(r.leave); if (dl) { D.leave(dl); S.present = S.present.filter(function (k) { return k !== r.leave; }); note(D.name(dl.p) + ' leaves the room'); } }
-      if (r.verdict) { setTimeout(function () { end(r.verdict, r); }, 900); return; }
+      if (r.leave && S.keys[r.leave] && S.present.filter(function (k) { return S.keys[k]; }).length > 1) { var dl = D.get(r.leave); if (dl) { D.leave(dl); S.present = S.present.filter(function (k) { return k !== r.leave; }); note(D.name(dl.p) + ' leaves the room'); } }
+      /* Dr. Halloway's finding: unfit ends the night; faking brings them back in; the other one takes one of them away */
+      if (r.psychV) { PS.resolve(r, function () { afterExchange(function () { if (!S || S.done) return; save(); listen(); }); }); return; }
+      if (S.psych && S.psych.here) PS.blot(S.psych.beat);
+      if (r.verdict) {
+        var go = function () { setTimeout(function () { end(r.verdict, r); }, 900); };
+        /* a walk the psychic gave you goes past the captain first */
+        if (r.verdict === 'walk' && PE && !(S.cel && S.cel.here)) PE.beforeEnd(r, go); else go();
+        return;
+      }
       /* a night that won't end on its own: past sixty-odd exchanges, the game decides for them */
       if (S.turns.length >= 66) {
-        var dz = D.here()[0], v = S.suspicion >= 50 ? 'jail' : 'walk', t = v === 'jail' ? 'That\'s enough. We\'re done. Book him.' : 'That\'s enough. I can\'t look at you anymore. Get out.';
-        if (dz) { var du = D.say(dz, t); U.line({ tag: D.tag(dz.p), text: t, dur: du, col: TAGCOL[dz.key] }); log('det', D.tag(dz.p), t, !S.recorder); }
+        var dz = D.here().filter(function (q) { return !q.p.civ && !q.p.lawyer; })[0] || D.here()[0], v = S.suspicion >= 50 ? 'jail' : 'walk', t = v === 'jail' ? 'That\'s enough. We\'re done. Book him.' : 'That\'s enough. I can\'t look at you anymore. Get out.';
+        if (dz) bark(dz, t);
         setTimeout(function () { end(v, { lines: [{ who: dz ? dz.key : 'A', say: t }] }); }, 2400);
         return;
       }
@@ -350,7 +440,11 @@
   }
   var slamShotAt = 0, slamShots = 0;
   function afterExchange(done) {
-    var steps = [function (n) { var ms = TP ? TP.exchange() : 0; setTimeout(n, ms); }, function (n) { if (EV) EV.after(n); else n(); }, function (n) { if (KY) KY.after(n); else n(); }];
+    var steps = [function (n) { var ms = TP ? TP.exchange() : 0; setTimeout(n, ms); }, function (n) { if (EV) EV.after(n); else n(); },
+      /* stage 4b: the polygraph (wheeled in, or finished), the doctor (called, or not), the people (the history, a quit,
+         the rookie's tape and keys, the psychic, the legend, the refrigerator's notes, the badge) */
+      function (n) { if (PG) { PG.forceCheck(); PG.after(n); } else n(); }, function (n) { if (PS) PS.after(n); else n(); }, function (n) { if (PE) PE.after(n); else n(); },
+      function (n) { if (KY) KY.after(n); else n(); }];
     (function run(i) { if (!S || S.done) return; if (i >= steps.length) return done(); try { steps[i](function () { run(i + 1); }); } catch (e) { G.err('after', e); run(i + 1); } })(0);
   }
   function note(t) { U.line({ kind: 'note', text: '[' + t + ']' }); log('note', '', t); }
@@ -360,15 +454,17 @@
      returns how long it'll take, roughly, so whatever comes after can wait for it */
   function bark(d, text, o) {
     o = o || {};
+    var fr = !!(d && d.p && d.p.fridge); if (fr) text = fridgeText(text);
     var est = Math.max(0.8, String(text).length * 0.056);
     if (!d || !d.g || d.g.cleared || !d.g.alive || KY && KY.bp) return est;
     setTimeout(function () {
       if (!S || S.done && !o.after || !d.g || d.g.cleared || KY && KY.bp) return;
       if (o.mood) D.mood(d, o.mood);
       var dur = D.say(d, text, { shout: !!o.shout }) || est;
-      var off = TP ? !TP.recording() : !S.recorder;
-      U.line({ tag: D.tag(d.p), text: text, dur: dur, col: TAGCOL[d.key], off: off, why: off && TP ? TP.why() : '' });
-      log('det', D.tag(d.p), text, off);
+      if (fr && PE) PE.noteFrom(d, text);
+      var off = TP ? !TP.recording() : !S.recorder, tg = fr ? FRIDGE_TAG : D.tag(d.p);
+      U.line({ tag: tg, text: text, dur: dur, col: TAGCOL[d.key], off: off, why: off && TP ? TP.why() : '' });
+      log('det', tg, text, off);
     }, o.delay || 0);
     return est;
   }
@@ -386,19 +482,36 @@
     if (S.done) return;
     S.done = true; busy = true; U.busy(true, ''); U.lock(true); U.closeAll && U.closeAll(); stopRoom();
     if (S.lawyer && S.lawyer.here) verdict = 'jail';
-    var walk = verdict === 'walk', last = r && r.lines.length ? r.lines[r.lines.length - 1] : null, by = last ? D.get(last.who) : null;
-    var kind = walk ? 'walk' : S.lawyer && S.lawyer.here ? 'lawyer' : 'jail', why = r && r.why || '';
+    /* unfit is a walk, with an asterisk */
+    var unfit = verdict === 'unfit', walk = verdict === 'walk' || unfit, cel = !!(S.cel && S.cel.here), last = r && r.lines && r.lines.length ? r.lines[r.lines.length - 1] : null, by = last ? D.get(last.who) : null;
+    var kind = unfit ? 'unfit' : walk ? 'walk' : S.lawyer && S.lawyer.here ? 'lawyer' : cel ? 'celeste' : 'jail', why = r && r.why || (walk && cel ? 'celeste' : '');
     S.endKind = kind;
     /* the photograph for the paper when you walk: the room, the way you left them in it */
-    if (walk && REC) { var rp = snapRoom(); if (rp) REC.pressPut(S.id, { photo: rp, kind: 'walk' }); }
+    if (walk && !unfit && REC) { var rp = snapRoom(); if (rp) REC.pressPut(S.id, { photo: rp, kind: 'walk' }); }
     record(walk ? 'walked' : 'jailed', { headline: r && r.headline, kind: kind, why: why });
     var e = S.case, charges = S.charges.length ? S.charges : e.charges;
-    var byTag = r && r.byTag ? r.byTag : by ? D.tag(by.p) : '';
+    var byTag = r && r.byTag ? r.byTag : by ? (by.p.fridge ? FRIDGE_TAG : D.tag(by.p)) : '';
+    var badge = S.badge ? '<p>' + U.esc(S.badge.name) + '\'s badge is still up your sleeve.</p>' : '';
+    var W = WALKS[why] || WALKS[''];
     setTimeout(function () {
-      if (walk) U.card({ kind: 'walk', stamp: 'RELEASED', title: why === 'rights' ? 'NOBODY READ YOU YOUR RIGHTS' : why === 'captain' ? 'THE CAPTAIN SAYS CUT HIM LOOSE' : 'PENDING FURTHER INVESTIGATION', quote: last ? last.say : '', by: byTag, body: (why === 'rights' ? '<p>The captain wasn\'t going to lose it in front of a judge. You\'re out on a technicality, and every detective in the building knows it.</p>' : why === 'captain' ? '<p>Nobody tells you why. Nobody in the room knows why either.</p>' : '<p>They let you go. The room is the way you left it.</p>') + '<p class="mut">There\'s a car on the street for a while. Anything loud counts for more.</p>', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) paper('walk'); else leave('walk'); } });
-      else U.card({ kind: 'jail', stamp: 'CHARGED', title: kind === 'lawyer' ? 'YOUR LAWYER DID THIS' : 'HELD WITHOUT BAIL', quote: last ? last.say : '', by: byTag, body: '<ul>' + charges.slice(0, 8).map(function (c) { return '<li>' + U.esc(c) + '</li>'; }).join('') + '</ul><p class="mut">' + (kind === 'lawyer' ? 'Barry Glick has asked the court to "go big." The court is happy to.' : 'Next: a judge, who has already read the file.') + '</p>', button: PRESS ? 'TO SENTENCING' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) sentencing(kind); else leave('jail'); } });
+      if (unfit) U.card({ kind: 'walk', stamp: 'UNFIT', title: 'MARLOW STATE HOSPITAL', quote: last ? last.say : '', by: byTag, body: '<p>Dr. Halloway signs something without looking at it. Two orderlies come in, very gently, and nobody in the building argues with them.</p>' + badge + '<p class="mut">It counts as a walk. With an asterisk. There\'s still a car on the street for a while.</p>', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) paper('unfit'); else leave('walk'); } });
+      else if (walk) U.card({ kind: 'walk', stamp: 'RELEASED', title: W[0], quote: last ? last.say : '', by: byTag, body: '<p>' + W[1] + '</p>' + badge + '<p class="mut">There\'s a car on the street for a while. Anything loud counts for more.</p>', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) paper('walk'); else leave('walk'); } });
+      else U.card({ kind: 'jail', stamp: 'CHARGED', title: kind === 'lawyer' ? 'YOUR LAWYER DID THIS' : kind === 'celeste' ? 'MOREAU CUT A DEAL' : 'HELD WITHOUT BAIL', quote: last ? last.say : '', by: byTag, body: '<ul>' + charges.slice(0, 8).map(function (c) { return '<li>' + U.esc(c) + '</li>'; }).join('') + '</ul>' + badge + '<p class="mut">' + (kind === 'lawyer' ? 'Barry Glick has asked the court to "go big." The court is happy to.' : kind === 'celeste' ? 'The charges they can\'t prove go away, and years come off the rest. The judge has met Ms. Moreau before.' : 'Next: a judge, who has already read the file.') + '</p>', button: PRESS ? 'TO SENTENCING' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) sentencing(kind); else leave('jail'); } });
     }, 700);
   }
+  /* why you walked, on the card */
+  var WALKS = {
+    '': ['PENDING FURTHER INVESTIGATION', 'They let you go. The room is the way you left it.'],
+    rights: ['NOBODY READ YOU YOUR RIGHTS', 'The captain wasn\'t going to lose it in front of a judge. You\'re out on a technicality, and every detective in the building knows it.'],
+    captain: ['THE CAPTAIN SAYS CUT HIM LOOSE', 'Nobody tells you why. Nobody in the room knows why either.'],
+    resign: ['HE QUIT. YOU WALK.', 'He put the badge down and walked out, and nobody else wanted the case. The captain let you go himself.'],
+    partners: ['THE CAPTAIN PULLED THEM BOTH', 'The thing between those two got loud, and got on tape. The captain cut you loose rather than let a judge hear it.'],
+    psychic: ['THE SPIRITS SAY YOU DIDN\'T DO IT', 'Ms. Starling saw where you were. The captain believes her. He always has.'],
+    legend: ['NOT HIS GUY', 'Halvorsen tapped the 38 and let you go. Nobody argued with him. Nobody ever has.'],
+    rookie: ['THE ROOKIE BELIEVED YOU', 'First day on the job, and he let you walk. His training officer is going to have words with him.'],
+    celeste: ['RELEASED TO COUNSEL', 'Ms. Moreau read their night back to them, one hole at a time, and walked you out the front door.'],
+    flip: ['THE DOCTOR TOOK HIS DETECTIVE', 'Dr. Halloway decided the detective needed her more than you did, and nobody was left to put on you.']
+  };
   /* whatever the room was doing stops when the night does: the alarm, the camera, the windows */
   function stopRoom() { try { if (EV) { EV.stopAlarm(); } if (KY) KY.win = null; if (U.closeMinigame) U.closeMinigame(); } catch (e) {} }
   /* ---------------- out the front: across the bullpen and through the exit, with a detective's keys (or not) */
@@ -407,11 +520,14 @@
     S.done = true; busy = true; U.busy(true, ''); U.lock(true); stopRoom();
     var how = S.freedBy && /keys/.test(S.freedBy) || S.ring ? 'keys' : S.freedBy && /pen/.test(S.freedBy) ? 'pen' : S.freedBy ? 'cuffkey' : 'keys';
     var own = S.ring ? D.get(S.ring.from) : null, ownName = S.ring ? S.ring.name : null;
+    var code = !!S.byCode, frKey = /refrigerator/.test(S.freedBy || ''), badge = S.badge ? S.badge.name : '';
     S.endKind = 'keys';
     record('escaped', { kind: 'keys', how: how, lostKeys: S.ring ? S.ring.from : null, mode: mode });
+    /* the code he used is no good to anybody now */
+    if (code && KY && KY.newCode) KY.newCode();
     var w = document.getElementById('ir-white'); w.classList.add('black'); U.white(true, 900);
     setTimeout(function () {
-      U.card({ kind: 'escape', stamp: 'ESCAPED CUSTODY', title: how === 'keys' ? 'OUT THE FRONT DOOR WITH HIS KEYS' : 'OUT THE FRONT DOOR', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', body: '<p>' + (mode === 'fire' ? 'Down the fire stairs with everybody else, out into the cold with the whole precinct standing around in the lot. Nobody counts heads.' : mode === 'run' ? 'Through the bullpen at a dead run, through the exit, down the steps, gone.' : 'Head down, hands in your pockets, past the desks and the desk sergeant and out the exit. Nobody looked up.') + '</p><p>' + (how === 'keys' ? (ownName || 'The detective') + ' is going to have a very bad morning.' : how === 'pen' ? 'Somebody\'s going to find a ballpoint pen in an empty pair of cuffs.' : 'Somebody\'s going to wonder where that little key under the table came from.') + ' You\'re wanted: the street starts hot.</p>', onDone: function () { if (PRESS) paper('keys'); else leave('escape'); } });
+      U.card({ kind: 'escape', stamp: 'ESCAPED CUSTODY', title: code ? 'OUT THE FRONT DOOR. YOU KNEW THE CODE.' : how === 'keys' ? 'OUT THE FRONT DOOR WITH HIS KEYS' : 'OUT THE FRONT DOOR', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', body: '<p>' + (mode === 'fire' ? 'Down the fire stairs with everybody else, out into the cold with the whole precinct standing around in the lot. Nobody counts heads.' : mode === 'run' ? 'Through the bullpen at a dead run, through the exit, down the steps, gone.' : 'Head down, hands in your pockets, past the desks and the desk sergeant and out the exit. Nobody looked up.') + '</p>' + (badge && mode !== 'run' ? '<p>' + U.esc(badge) + '\'s badge on your belt. "Night, detective," the desk sergeant said, and went back to his crossword.</p>' : '') + '<p>' + (how === 'keys' ? (ownName || 'The detective') + ' is going to have a very bad morning.' : how === 'pen' ? 'Somebody\'s going to find a ballpoint pen in an empty pair of cuffs.' : frKey ? 'Somebody\'s going to find a little key in an empty pair of cuffs. It\'s cold.' : 'Somebody\'s going to wonder where that little key under the table came from.') + ' You\'re wanted: the street starts hot.</p>', onDone: function () { if (PRESS) paper('keys'); else leave('escape'); } });
       w.classList.remove('black'); U.white(false, 600);
     }, 1100);
   }
@@ -419,18 +535,20 @@
   function sentencing(kind) {
     U.hideCard();
     var rr = REC.load(), a = REC.find(rr, S.id); if (!a) { leave('jail'); return; }
-    var sv = S.sentence || REC.sentence(a, rr, { lawyer: kind === 'lawyer' });
+    var sv = S.sentence || REC.sentence(a, rr, { lawyer: kind === 'lawyer', celeste: kind === 'celeste' && CEL ? CEL.deal(S) : null });
     var nicky = S.nicky || REC.rng('nicky' + a.id)() < 0.3;
-    PRESS.show(PRESS.sentence(a, rr, sv, { lawyer: kind === 'lawyer', confessed: S.confessed && confessOnTape(), nicky: nicky }), { esc: false, record: rr, buttons: [{ label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'TOMORROW\'S PAPER', cls: 'go', onClick: function () { paper(kind); } }] });
+    PRESS.show(PRESS.sentence(a, rr, sv, { lawyer: kind === 'lawyer', celeste: kind === 'celeste', confessed: S.confessed && confessOnTape(), nicky: nicky }), { esc: false, record: rr, buttons: [{ label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'TOMORROW\'S PAPER', cls: 'go', onClick: function () { paper(kind); } }] });
   }
   /* the morning paper: every ending gets one */
   function paper(kind) {
     U.hideCard();
-    var rr = REC.load(), a = REC.find(rr, S.id); if (!a) { leave(kind === 'escape' || kind === 'keys' ? 'escape' : kind === 'walk' ? 'walk' : 'jail'); return; }
+    var rr = REC.load(), a = REC.find(rr, S.id); if (!a) { leave(outOf(kind)); return; }
     var pr = REC.press(S.id) || {};
-    var o = { sentence: kind === 'jail' || kind === 'lawyer' ? (S.sentence || REC.sentence(a, rr, { lawyer: kind === 'lawyer' })) : null, photo: pr.photo, heads: S.heads || 1, lawyer: !!S.lawyerBurst, years: S.firstYears, confessed: S.confessed && confessOnTape(), aiHead: a.press && a.press.aiHead };
-    PRESS.show(PRESS.front(a, rr, kind, o), { esc: false, record: rr, buttons: [{ label: 'TRANSCRIPT', onClick: function () { transcriptView(kind); } }, { label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'BACK TO THE ROOM', cls: 'go', onClick: function () { leave(kind === 'escape' || kind === 'keys' ? 'escape' : kind === 'walk' ? 'walk' : 'jail'); } }] });
+    var o = { sentence: kind === 'jail' || kind === 'lawyer' || kind === 'celeste' ? (S.sentence || REC.sentence(a, rr, { lawyer: kind === 'lawyer', celeste: kind === 'celeste' && CEL ? CEL.deal(S) : null })) : null, photo: pr.photo, heads: S.heads || 1, lawyer: !!S.lawyerBurst, years: S.firstYears, confessed: S.confessed && confessOnTape(), aiHead: a.press && a.press.aiHead };
+    PRESS.show(PRESS.front(a, rr, kind, o), { esc: false, record: rr, buttons: [{ label: 'TRANSCRIPT', onClick: function () { transcriptView(kind); } }, { label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'BACK TO THE ROOM', cls: 'go', onClick: function () { leave(outOf(kind)); } }] });
   }
+  /* what the room upstairs hears about it: unfit is a walk, her deal is jail */
+  function outOf(kind) { return kind === 'escape' || kind === 'keys' ? 'escape' : kind === 'walk' || kind === 'unfit' ? 'walk' : 'jail'; }
   function transcriptView(kind) {
     var rr = REC.load(), a = REC.find(rr, S.id); if (!a) { paper(kind); return; }
     PRESS.show(PRESS.transcript(a, rr), { esc: false, record: rr, sound: 'feed', buttons: [{ label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'BACK TO THE PAPER', cls: 'go', onClick: function () { paper(kind); } }] });
@@ -446,7 +564,7 @@
       var a = r.arrests.filter(function (x) { return x.id === S.id; })[0];
       if (a) {
         a.lawyer = S.lawyer && S.lawyer.here ? { calls: S.lawyer.calls } : a.lawyer || null;
-        a.press = { kind: extra && extra.kind || (outcome === 'escaped' ? 'escape' : outcome === 'walked' ? 'walk' : 'jail'), aiHead: extra && extra.headline || '', why: extra && extra.why || '', how: extra && extra.how || '', mode: extra && extra.mode || '', lost: extra && extra.lostKeys && S.keys[extra.lostKeys] ? D.name(S.keys[extra.lostKeys]) : '' };
+        a.press = { kind: extra && extra.kind || (outcome === 'escaped' ? 'escape' : outcome === 'walked' ? 'walk' : 'jail'), aiHead: extra && extra.headline || '', why: extra && extra.why || '', how: extra && extra.how || '', mode: extra && extra.mode || '', lost: extra && extra.lostKeys && S.keys[extra.lostKeys] ? D.name(S.keys[extra.lostKeys]) : '', badge: S.badge ? S.badge.name : '', door: S.byCode ? 'code' : '' };
         /* what tonight added to your face and your charges, and what happened to the tape */
         (S.case.injuries || []).forEach(function (h) { if (h.caught && !(a.injuries || []).some(function (q) { return q.caught; })) (a.injuries = a.injuries || []).push(h); });
         a.outcome = outcome; a.detectives = Object.keys(S.keys).map(function (k) { return D.name(S.keys[k]); });
@@ -459,8 +577,21 @@
         a.interview.flipped = !!S.flipped; a.interview.flipTry = !!S.flipTry; a.interview.power = S.power && S.power.cuts || 0; a.interview.caught = S.caught || 0;
         a.interview.rights = S.rights ? { read: S.rights.read, late: !!S.rights.late, called: S.rights.called } : null;
         a.interview.wrecked = S.ev ? S.ev.log.length : 0;
+        /* stage 4b: the doctor's finding, Ms. Moreau, the tape nobody started, the polygraph, who quit */
+        if (extra && extra.kind === 'unfit') a.unfit = true;
+        if (S.cel) {
+          a.celeste = { outcome: extra && extra.kind === 'celeste' ? 'deal' : extra && extra.why === 'celeste' ? 'walk' : 'none', holes: (S.cel.holes || []).length, score: S.cel.score || 0 };
+          r.celeste = r.celeste || { count: 0, walks: 0, deals: 0 }; if (a.celeste.outcome === 'walk') r.celeste.walks = (r.celeste.walks || 0) + 1; if (a.celeste.outcome === 'deal') r.celeste.deals = (r.celeste.deals || 0) + 1;
+        }
+        if (S.tape && a.interview.tape) { a.interview.tape.dead = !!S.tape.dead; a.interview.tape.deadFound = S.tape.deadFound != null ? S.tape.deadFound : null; a.interview.tape.over = !!S.tape.over; }
+        if (S.poly && S.poly.done) a.interview.poly = { result: S.poly.result || 'void', voided: S.poly.voided || '', by: S.poly.by && S.keys[S.poly.by] ? D.name(S.keys[S.poly.by]) : '', asked: !!S.poly.asked };
+        if (S.psych && S.psych.verdict) a.interview.psych = { verdict: S.psych.verdict, acts: (S.psych.acts || []).slice(-4), took: S.psych.took && S.keys[S.psych.took] ? D.name(S.keys[S.psych.took]) : '' };
+        a.interview.malinger = !!S.malinger;
+        a.interview.quits = (S.quits || []).map(function (q) { return { name: q.name, at: q.at }; });
+        if (S.hist) a.interview.hist = { k: S.hist.k, done: S.hist.done || '' };
+        a.interview.fridge = !!S.fr; a.interview.rookie = !!S.rk; if (S.badge) a.interview.badge = S.badge.name;
         if (S.extraCharges && S.extraCharges.length && outcome === 'jailed') S.extraCharges.forEach(function (c) { if ((a.charges || []).indexOf(c) < 0) (a.charges = a.charges || []).push(c); });
-        if (outcome === 'jailed' && REC) { S.sentence = REC.sentence(a, r, { lawyer: !!(S.lawyer && S.lawyer.here) }); a.sentence = REC.sentenceBrief(S.sentence); }
+        if (outcome === 'jailed' && REC) { S.sentence = REC.sentence(a, r, { lawyer: !!(S.lawyer && S.lawyer.here), celeste: extra && extra.kind === 'celeste' && CEL ? CEL.deal(S) : null }); a.sentence = REC.sentenceBrief(S.sentence); }
         if (REC) REC.save(r); else store(RKEY, r);
       }
     }
@@ -468,9 +599,14 @@
     Object.keys(S.keys).forEach(function (k) {
       var p = S.keys[k], o = ds.list.filter(function (q) { return q.id === p.id; })[0];
       if (!o) { o = JSON.parse(JSON.stringify(p)); delete o.returning; ds.list.push(o); }
-      o.met = (o.met || []).concat([{ case: S.id, n: S.case.n, date: Date.now(), outcome: outcome === 'walked' ? 'he walked' : outcome === 'jailed' ? 'charged' : extra && extra.kind === 'keys' ? (extra.lostKeys === k ? 'he walked out with my keys' : 'he walked out of the building') : 'he escaped', notes: S.claims.slice(0, 2).map(function (c) { return 'claimed "' + c + '"'; }).join(', ') }]).slice(-6);
-      delete o.keysGone;
-      if (heads.indexOf(k) >= 0) o.retired = 'head';
+      var quit = (S.quits || []).some(function (q) { return q.key === k; }), took = !!(S.psych && S.psych.took === k);
+      o.met = (o.met || []).concat([{ case: S.id, n: S.case.n, date: Date.now(), outcome: quit ? 'I quit on that one' : took ? 'the doctor took me off it' : outcome === 'walked' ? 'he walked' : outcome === 'jailed' ? 'charged' : extra && extra.kind === 'keys' ? (extra.lostKeys === k ? 'he walked out with my keys' : 'he walked out of the building') : 'he escaped', notes: S.claims.slice(0, 2).map(function (c) { return 'claimed "' + c + '"'; }).join(', ') }]).slice(-6);
+      delete o.keysGone; delete o.keysOnTable;
+      /* the refrigerator's door blows open, the milk goes over, and it's back the next week */
+      if (heads.indexOf(k) >= 0 && !p.fridge) o.retired = 'head';
+      /* stage 4b: the one who quit doesn't come back; the one the doctor took is on leave */
+      if (quit) { o.retired = 'resigned'; o.resignedOn = S.id; }
+      if (took) o.retired = 'halloway';
       /* the one who lost his keys to you: demoted, bitter, and likelier to be the one waiting for you next time */
       if (extra && extra.lostKeys === k) { o.demoted = true; o.lostKeys = S.id; if (o.rank === 'Detective Sergeant') o.rank = 'Detective'; }
     });
@@ -504,14 +640,15 @@
     record('escaped', { code: code, kind: 'escape' });
     if (!d) { door(); return; }
     var text = pick(CUT) + ' ' + pick(['little', 'sick', 'whole', 'one', 'very', 'goddamn']) + ' ' + pick(['thing', 'piece of', 'man', 'son of a', 'kind of', 'room']);
+    if (d.p.fridge) text = pick(['YOU DIDN\'T HEAR THIS FROM ME, BUT THE CAPTAIN IS', 'LISTEN. THE CODE TO THE BACK DOOR IS', 'THEY KNOW ABOUT THE BASEMENT. THEY DON\'T KNOW ABOUT THE']);
     D.mood(d, pick(['angry', 'furious', 'smug']));
     var dur = D.say(d, text) || text.length * 0.05;
-    var L = U.line({ tag: D.tag(d.p), text: text, dur: dur, col: TAGCOL[d.key] });
+    var L = U.line({ tag: d.p.fridge ? FRIDGE_TAG : D.tag(d.p), text: text, dur: dur, col: TAGCOL[d.key] });
     var cutAt = 0.45 + Math.random() * 0.2;
     setTimeout(function () {
       L.cutAt && L.cutAt(Math.round(text.length * cutAt));
       try { var ac = TR.syn.ctx(); if (ac) { var o = TR.syn.room(d.g.parts.head.body.position.x), t = ac.currentTime; TR.syn.noise(o, t, 0.5, 'lowpass', 2400, 160, 0.7, 1, 0.001); TR.syn.tone(o, t, 0.6, 'sine', 70, 34, 0.6, 0.002); } } catch (e) {}
-      D.burst(d); redK = 1; room.flicker(2.5); log('note', '', D.name(d.p) + '\'s head bursts');
+      D.burst(d); redK = 1; room.flicker(2.5); log('note', '', D.name(d.p) + (d.p.fridge ? '\'s door blows open. the milk goes everywhere' : '\'s head bursts'));
       if (CC) CC.shot('heads', { dur: 3.4 });
       setTimeout(function () {
         if (other && other.g.alive) {
@@ -568,13 +705,15 @@
     /* the keys on his belt, while they're there to be had */
     if (KY && KY.click(p)) return;
     /* his card lies on top of everything on the table, so it's first */
-    if (T.cardAt && T.cardAt(p.x, p.y) && PRESS) { noteOnce('he reads his lawyer\'s business card'); PRESS.show(PRESS.bizcard(S.lawyer ? S.lawyer.calls : 1), { cls: 'card', sound: 'card', buttons: [{ label: 'PUT IT DOWN', cls: 'go', onClick: refocus }] }); return; }
+    if (T.cardAt && T.cardAt(p.x, p.y) && PRESS) { var celCard = T.card && T.card.kind === 'celeste'; noteOnce(celCard ? 'he reads Celeste Moreau\'s card. there\'s nothing on it but a phone number' : 'he reads his lawyer\'s business card'); PRESS.show(celCard ? PRESS.bizcard(1, 'celeste') : PRESS.bizcard(S.lawyer ? S.lawyer.calls : 1), { cls: 'card', sound: 'card', buttons: [{ label: 'PUT IT DOWN', cls: 'go', onClick: refocus }] }); return; }
     /* your own hands: what you can do with them (and whatever's in them) */
     var ha = T.handsAt(); if (Math.abs(p.x - ha.x) < 44 && p.y > ha.y - 30 && p.y < ha.y + 60) { RC.hands(e.clientX, e.clientY); return; }
     /* anything on the table (or the floor): in reach, a menu; out of it, the chain */
     var hit = T.propAt(p.x, p.y);
     if (hit && RC.click(hit, e.clientX, e.clientY)) return;
     if (T.over() && T.tapeAt && Math.hypot(p.x - T.tapeAt.x, p.y - T.tapeAt.y) < T.tapeAt.r + 4) { U.toast('duct tape, old and grey, round something heavy, right under the 38. it won\'t come loose. not tonight.', 4200); noteOnce('he stares at a wad of duct tape under the upturned table'); return; }
+    /* stage 4b: the keypad by the door (four digits, three buttons worn shiny) */
+    if (KY && KY.PAD && Math.abs(p.x - KY.PAD.x) < 10 && Math.abs(p.y - KY.PAD.y) < 13) { KY.keypad(); return; }
     /* the wall: the rights on their placard, the intercom, the fire alarm, the light over the door */
     if (p.x > 296 && p.x < 354 && p.y > 92 && p.y < 142) { U.toast('YOU HAVE THE RIGHT TO REMAIN SILENT. ANYTHING YOU SAY CAN AND WILL BE USED AGAINST YOU... (somebody drew a moustache on the C in COURT)', 4200); noteOnce('he reads the YOUR RIGHTS placard on the wall'); return; }
     if (Math.abs(p.x - room.icom.x) < 10 && Math.abs(p.y - room.icom.y) < 11) { U.toast('PUSH TO TALK. it doesn\'t. it never has.'); return; }
@@ -606,9 +745,9 @@
   function m0() { return room.mirror; }
   /* bang on their table enough and somebody answers it without being asked */
   function bangBack() {
-    var d = D.here().filter(function (q) { return q.p.temper >= 5; })[0] || D.here()[0]; if (!d) return;
+    var ds = D.here().filter(function (q) { return !q.p.civ && !q.p.lawyer; }), d = ds.filter(function (q) { return q.p.temper >= 5; })[0] || ds[0]; if (!d) return;
     var t = pick(['Do that again.', 'Hey. Hey! That\'s city property.', 'You done?', 'Bang on my table one more time.']);
-    setTimeout(function () { if (busy || S.done) return; if (d.p.temper >= 7) D.act(d, 'slam'); var dur = D.say(d, t, { shout: d.p.temper >= 7 }); U.line({ tag: D.tag(d.p), text: t, dur: dur, col: TAGCOL[d.key] }); log('det', D.tag(d.p), t, !S.recorder); }, 500);
+    setTimeout(function () { if (busy || S.done) return; if (d.p.temper >= 7) D.act(d, 'slam'); bark(d, t, { shout: d.p.temper >= 7 }); }, 500);
   }
   U.onSay(youSay);
   U.onPhoto = function () {};
@@ -643,7 +782,14 @@
     book: ['For the record: at four twenty there was an unexplained broadcast on the observation glass. The interview continues.', 'Let the tape show nobody in this room did that.'],
     dirty: ['I didn\'t see anything. You didn\'t see anything. Nobody saw anything.', 'That\'s going to cost somebody. Not me.'],
     truecrime: ['Oh, that\'s going in the episode. That\'s the cold open.', 'Okay, I need that footage. For the podcast. For the case.'],
-    lawyer: ['Objection. ...To whatever that was.', 'I\'d like that entered into evidence. All of it. Especially the song.']
+    lawyer: ['Objection. ...To whatever that was.', 'I\'d like that entered into evidence. All of it. Especially the song.'],
+    rookie: ['Is that... a training video? Nobody told me about this at the academy.', 'Is this a thing? Is this a normal thing?'],
+    psychic: ['I knew that was going to happen. I said so this morning.', 'The spirits are... vibing, actually. That\'s new.'],
+    legend: ['Forty-one years. That\'s a new one.', 'Ren used to hum that song. ...No he didn\'t. I don\'t know why I said that.'],
+    fridge: ['I SAW NOTHING.', 'THAT WAS NOT ME.', '...'],
+    tech: ['That\'s not going on my chart.', 'I am not paid enough for whatever that was.'],
+    psych: ['Fascinating. Everyone saw that? ...Good. Good.', 'I\'m going to need to examine all of you now.'],
+    celeste: ['I\'ll be including that in my motion.', 'My client had nothing to do with that. Write it down.']
   };
   function doggReact() {
     if (!S || S.done) return;
@@ -652,8 +798,7 @@
     var who = here.slice(0, 2), i = 0;
     (function next() {
       if (i >= who.length || !S || S.done) { here.forEach(function (q) { q.lookAt = 'you'; D.mood(q, D.ROLES[q.p.role] ? D.ROLES[q.p.role].moods[0] : 'calm'); }); log('note', '', 'the detectives stare at the mirror long after it goes dark'); setTimeout(listen, 400); return; }
-      var d = who[i++], t = pick(DOGG[d.p.role] || DOGG.bad), dur = D.say(d, t);
-      U.line({ tag: D.tag(d.p), text: t, dur: dur, col: TAGCOL[d.key] }); log('det', D.tag(d.p), t, !S.recorder);
+      var d = who[i++], t = pick(DOGG[d.p.role] || DOGG.bad), dur = bark(d, t);
       setTimeout(next, dur * 1000 + 450);
     })();
   }
@@ -694,12 +839,13 @@
     if (REC) { var rr = REC.load(); rr.lawyer = rr.lawyer || { calls: 0 }; rr.lawyer.calls++; calls = rr.lawyer.calls; REC.save(rr); }
     S.lawyer = { on: true, here: false, beat: 0, calls: calls };
     turn.lawyerAsked = true;
-    var d = D.here()[0], t = d ? LW.asked(d) : '', dur = 1.2;
+    if (PG && PG.void) PG.void('counsel');
+    var d = D.here().filter(function (q) { return !q.p.civ; })[0], t = d ? LW.asked(d) : '', dur = 1.2;
     if (d) { dur = D.say(d, t); U.line({ tag: D.tag(d.p), text: t, dur: dur, col: TAGCOL[d.key] }); log('det', D.tag(d.p), t, !S.recorder); D.mood(d, d.p.role === 'truecrime' ? 'amused' : 'annoyed'); turn.reply = { lines: [{ who: d.key, say: t, do: 'none' }] }; }
     setTimeout(function () {
       if (!S || S.done) return;
       note('they leave you alone with the clock for forty minutes');
-      var dets = D.here(); dets.forEach(function (q, i) { q.home = q.post = dets.length > 1 ? [168, 254][i] : 214; D.setPose(q, 'cross'); q.lookAt = { x: room.door.cx, y: 130 }; });
+      var dets = D.here().filter(function (q) { return !q.p.civ; }); dets.forEach(function (q, i) { q.home = q.post = dets.length > 1 ? [168, 254][i] : 214; D.setPose(q, 'cross'); q.lookAt = { x: room.door.cx, y: 130 }; });
       setTimeout(function () {
         if (!S || S.done) return;
         S.lawyerP = LW.profile(calls);
@@ -795,6 +941,8 @@
     if (!S.confessions) S.confessions = []; if (!S.extraCharges) S.extraCharges = [];
     setTable();
     try { TP.init(S); EV.init(S); RC.init(S); KY.init(S); if (S.moments && CC) CC.moments = S.moments.slice(); } catch (e) { G.err('4a.init', e); }
+    /* stage 4b's share: how much of each of them is left, the history between them, the rookie's tape, the refrigerator */
+    try { if (PE) PE.init(S); if (TP && TP.show) TP.show(); } catch (e) { G.err('4b.init', e); }
     if (S.force && S.force.pen) { T.props.pen.here = true; S.force.pen = false; }
     document.body.classList.add('lit');
     if (window.ensureAudioContext) ensureAudioContext();
@@ -807,11 +955,20 @@
       spawnPresent(true);
       if (KY) KY.init(S);
       if (S.lawyer && S.lawyer.here && S.lawyerP) { var dl0 = D.spawn(S.lawyerP, 'L', 372); if (dl0) { dl0.home = dl0.post = 372; dl0.held = 'case'; } var dz = D.here().filter(function (q) { return !q.p.lawyer; }); dz.forEach(function (q, i) { q.home = q.post = dz.length > 1 ? [168, 254][i] : 214; }); T.cardSlide(372); T.card.t = 1; }
+      /* stage 4b: Ms. Moreau, still in her chair; Dr. Halloway, mid-session; a polygraph nobody finished */
+      if (S.cel && S.cel.here && CEL) { var dc0 = D.spawn(CEL.profile(), 'C', 372); if (dc0) { dc0.home = dc0.post = 372; dc0.held = 'case2'; } var dz2 = D.here().filter(function (q) { return !q.p.civ && !q.p.lawyer; }); dz2.forEach(function (q, i) { q.home = q.post = dz2.length > 1 ? [168, 254][i] : 214; }); T.cardSlide(372, 'celeste'); T.card.t = 1; }
+      if (S.psych && S.psych.here && PS) { var dp0 = D.spawn(PS.profile(), 'P', 280); if (dp0) { dp0.home = dp0.post = 280; dp0.held = 'pad'; } PS.blot(S.psych.beat || 1); }
+      if (S.poly && S.poly.on) { S.poly.on = false; S.poly.done = true; S.poly.result = 'void'; S.poly.voided = 'left'; S.poly.phase = 'done'; }
       S.log.slice(-2).forEach(function (l) { if (l.kind === 'det') U.line({ tag: l.tag, text: l.text, dur: 0.01 }); });
+      /* he quit, you were alone with the door open, and you left: the captain made up his mind while you were gone */
+      if (S.quit && S.quit.alone && !S.present.some(function (k) { return S.keys[k]; })) {
+        setTimeout(function () { EV.captain(['...You came BACK? Cut him loose. Somebody. Anybody.', 'Nobody in there? Then cut him loose. I\'m not paying overtime for an empty room.'], 300, function () { end('walk', { lines: [{ who: null, say: 'Cut him loose.' }], byTag: 'CAPT. HALLORAN', why: 'resign' }); }); }, 1900);
+        return;
+      }
       setTimeout(function () {
-        var d = D.here()[0]; if (!d) return listen();
-        var t = pick(['Where were we.', 'Welcome back. Sit down.', 'Thought you could leave? Sit.', 'Look who\'s back. We didn\'t go anywhere.']);
-        var dur = D.say(d, t); U.line({ tag: D.tag(d.p), text: t, dur: dur, col: TAGCOL[d.key] }); log('det', D.tag(d.p), t, !S.recorder);
+        var d = D.here().filter(function (q) { return !q.p.civ && !q.p.lawyer; })[0] || D.here()[0]; if (!d) return listen();
+        var t = d.p.role === 'psych' ? 'Ah. You\'re back. Where were we.' : d.p.role === 'celeste' ? 'Sit down. You\'re still not talking.' : pick(['Where were we.', 'Welcome back. Sit down.', 'Thought you could leave? Sit.', 'Look who\'s back. We didn\'t go anywhere.']);
+        var dur = bark(d, t);
         setTimeout(listen, dur * 1000 + 300);
       }, 1900);
       return;
@@ -830,7 +987,9 @@
   TR.irx = {
     S: function () { return S; }, notes: notes, note: note, noteOnce: noteOnce, mark: mark, bark: bark, line: function (o) { return U.line(o); },
     log: function (kind, tag, text, off, extra) { return log(kind, tag, text, off, extra); }, save: save, charge: charge, busy: function () { return busy; },
-    setBusy: function (on, why) { if (on) { busy = true; U.busy(true, why || ''); } else if (!(EV && EV.alone) && !S.done) { busy = false; U.busy(false); } },
+    setBusy: function (on, why) { if (on) { busy = true; U.busy(true, why || ''); } else if (!(EV && EV.alone) && !(PE && PE.alone) && !S.done) { busy = false; U.busy(false); } },
+    /* stage 4b: put the turn on the table to them now (the polygraph, the doctor, Ms. Moreau); is there a confession on tape */
+    ask: function () { ask(); }, onTape: function () { return confessOnTape(); },
     red: function (k) { redK = Math.max(redK, k || 1); }, watchers: watchers, bang: doBang, endKeys: endKeys,
     endNow: function (v, r) { end(v, r); },
     /* the table's gone over and you with it */
@@ -838,7 +997,7 @@
     /* dragged back in from the bullpen: cuffed to the bar again, the detectives in their places */
     backInRoom: function () {
       U.lock(false); U.busy(true, '...'); busy = true;
-      var keys = S.present.filter(function (k) { return k !== 'L'; }), posts = keys.length > 1 ? D.posts.pair : D.posts.solo;
+      var keys = S.present.filter(function (k) { return S.keys[k]; }), posts = keys.length > 1 ? D.posts.pair : D.posts.solo;
       if (!(EV && EV.alone)) keys.forEach(function (k, i) { if (!D.get(k)) { var d = D.spawn(S.keys[k], k, posts[Math.min(i, posts.length - 1)]); if (d) { d.home = d.post = posts[Math.min(i, posts.length - 1)]; } } });
       room.closeDoor();
     }
@@ -848,6 +1007,8 @@
     /* stage 4a */
     after: afterExchange, cut: function (c) { return EV.cut(c || 'wiring'); }, run: function (k) { busy = true; U.busy(true, ''); EV.run(k, function () { save(); listen(); }); }, flip: function (key) { var d = D.get(key || 'A') || D.here()[0]; if (d) { D.act(d, 'flip_table'); return EV.flipFrom(d); } return 0; },
     loom: function (key) { var d = D.get(key || 'A') || D.here()[0]; if (d) return D.act(d, 'loom'); }, slide: function (what, near, key) { var d = D.get(key || 'A') || D.here()[0]; if (d) return D.act(d, near === false ? 'pull_away' : 'slide_near', { what: what || 'coffee' }); },
-    endKeys: function (m) { endKeys(m || 'walk'); }, status: function () { return AI.status(S); }, system: function () { return AI.system(S); }, cam: function () { return cam; }, draw: draw, listen: listen };
+    endKeys: function (m) { endKeys(m || 'walk'); }, status: function () { return AI.status(S); }, system: function () { return AI.system(S); }, cam: function () { return cam; }, draw: draw, listen: listen,
+    /* stage 4b */
+    bark: function (key, text) { var d = D.get(key || 'A'); return d ? bark(d, text) : 0; }, ask: function () { ask(); } };
   boot();
 })();

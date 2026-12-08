@@ -20,10 +20,17 @@
   function when(ms) { try { return day(ms) + ' ' + new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return day(ms); } }
   var OUT = { jailed: ['CHARGED', 'j'], walked: ['RELEASED', 'w'], escaped: ['ESCAPED CUSTODY', 'e'], released: ['LET GO', 'w'], pending: ['IN CUSTODY', 'p'] };
   /* walking out with their keys reads differently from the gas leak */
-  function outOf(a) { if (a.outcome === 'escaped' && a.press && a.press.kind === 'keys') return ['WALKED OUT', 'e']; if (a.outcome === 'walked' && a.press && a.press.why === 'rights') return ['TECHNICALITY', 'w']; return OUT[a.outcome] || ['?', 'p']; }
+  function outOf(a) {
+    if (a.outcome === 'escaped' && a.press && a.press.kind === 'keys') return ['WALKED OUT', 'e'];
+    if (a.outcome === 'walked' && a.unfit) return ['UNFIT*', 'w'];
+    if (a.outcome === 'walked' && a.press && a.press.why === 'rights') return ['TECHNICALITY', 'w'];
+    if (a.outcome === 'walked' && a.press && a.press.why === 'celeste') return ['RELEASED (MOREAU)', 'w'];
+    if (a.outcome === 'walked' && a.press && a.press.why === 'resign') return ['RELEASED (HE QUIT)', 'w'];
+    return OUT[a.outcome] || ['?', 'p'];
+  }
   var HOWS = { surrendered: 'SURRENDERED', tased: 'TASED', beanbagged: 'BEANBAGGED', tackled: 'TACKLED', gassed: 'GASSED', shot: 'SHOT DOWN' };
   var TIERS = ['', 'PATROL', 'BACKUP', 'SWAT', 'HEAVY SWAT'];
-  var ROLE = { bad: 'bad cop', good: 'good cop', burned: 'burned out', book: 'by the book', dirty: 'dirty', truecrime: 'true crime podcast guy' };
+  var ROLE = { bad: 'bad cop', good: 'good cop', burned: 'burned out', book: 'by the book', dirty: 'dirty', truecrime: 'true crime podcast guy', rookie: 'rookie', psychic: 'psychic (consultant)', legend: 'the legend (retired)', fridge: '(no comment)' };
   var HAIRN = { '#1c140e': 'BLACK', '#14100c': 'BLACK', '#2a1d14': 'BROWN', '#3b2a1c': 'BROWN', '#59412b': 'BROWN', '#7a5a3a': 'LT BROWN', '#a0522d': 'RED', '#b89060': 'BLOND', '#8e8a84': 'GRAY' };
   var EYEN = { '#4a3122': 'BROWN', '#3a2a1a': 'BROWN', '#5a6a3a': 'GREEN', '#3e5f7a': 'BLUE', '#6a7a80': 'GRAY', '#5c4630': 'HAZEL' };
 
@@ -59,7 +66,8 @@
       h.push('<div class="rs-a"><div class="h"><b>#' + a.n + ' &middot; ' + esc(a.id) + '</b><span>' + when(a.date) + '</span><em class="o ' + o[1] + '">' + o[0] + '</em></div>' +
         '<div class="b">' + meta.join(' &middot; ') + '<br><span class="k">CHARGES</span> ' + esc((a.charges || []).slice(0, 6).join('; ') || 'none on file') +
         (a.sentence ? '<br><span class="k">SENTENCE</span> ' + esc(a.sentence.text) + (a.sentence.judge ? ' <i>(' + esc(a.sentence.judge) + ')</i>' : '') : '') +
-        (a.lawyer ? '<br><span class="k">COUNSEL</span> Barry Glick, Esq.' : '') +
+        (a.lawyer ? '<br><span class="k">COUNSEL</span> Barry Glick, Esq.' : '') + (a.celeste ? '<br><span class="k">COUNSEL</span> Celeste Moreau' + (a.celeste.outcome === 'walk' ? ' (walked)' : ' (deal)') : '') +
+        (a.unfit ? '<br><span class="k">NOTE</span> deemed unfit; transferred to Marlow State Hospital (a walk, with an asterisk)' : '') + (a.interview && a.interview.malinger ? '<br><span class="k">NOTE</span> psychiatric note: "malingering"' : '') +
         (a.detectives && a.detectives.length ? '<br><span class="k">QUESTIONED BY</span> ' + esc(a.detectives.join(', ')) : '') +
         (a.interview && a.interview.confessed ? '<br><span class="k">NOTE</span> confessed on tape' : '') + '</div>' +
         '<div class="bt">' + (has.front ? '<button type="button" data-v="front" data-id="' + esc(a.id) + '">FRONT PAGE</button>' : '') + (has.sentence ? '<button type="button" data-v="sentence" data-id="' + esc(a.id) + '">SENTENCE</button>' : '') + (has.transcript ? '<button type="button" data-v="transcript" data-id="' + esc(a.id) + '">TRANSCRIPT</button>' : '') + '</div></div>');
@@ -69,10 +77,12 @@
     if (ds.length) {
       h.push('<h4>KNOWN ASSOCIATES</h4><table class="rs-dets"><thead><tr><th>DETECTIVE</th><th>ROLE</th><th>TIMES</th><th>LAST TIME</th><th>STATUS</th></tr></thead><tbody>' + ds.map(function (p) {
         var m = p.met[p.met.length - 1];
-        return '<tr><td>' + esc((p.rank === 'Detective Sergeant' ? 'Det. Sgt. ' : 'Det. ') + p.first + ' ' + p.last) + '</td><td>' + esc(ROLE[p.role] || p.role) + '</td><td>' + p.met.length + '</td><td>' + esc(m.outcome) + '</td><td>' + (p.retired === 'head' ? '<b class="red">DECEASED (GAS LEAK)</b>' : p.demoted ? '<b class="red">DEMOTED (YOUR FAULT)</b>' : 'ACTIVE') + '</td></tr>';
+        var nmx = p.dispName || ((p.rank === 'Detective Sergeant' ? 'Det. Sgt. ' : 'Det. ') + p.first + ' ' + p.last);
+        return '<tr><td>' + esc(nmx) + '</td><td>' + esc(ROLE[p.role] || p.role) + '</td><td>' + p.met.length + '</td><td>' + esc(m.outcome) + '</td><td>' + (p.retired === 'head' ? '<b class="red">DECEASED (GAS LEAK)</b>' : p.retired === 'resigned' ? '<b class="red">RESIGNED (YOU)</b>' : p.retired === 'halloway' ? '<b class="red">ON LEAVE (DR. HALLOWAY)</b>' : p.demoted ? '<b class="red">DEMOTED (YOUR FAULT)</b>' : p.fridge ? 'ACTIVE (37&deg;F)' : 'ACTIVE') + '</td></tr>';
       }).join('') + '</tbody></table>');
     }
-    if (r.lawyer && r.lawyer.calls) h.push('<h4>COUNSEL OF RECORD</h4><p class="rs-law">Barry Glick, Esq. Retained ' + r.lawyer.calls + ' time' + (r.lawyer.calls > 1 ? 's' : '') + '. Won: 0. <button type="button" data-v="card">HIS CARD</button></p>');
+    var cel = r.celeste && r.celeste.count ? r.celeste : null;
+    if (r.lawyer && r.lawyer.calls || cel) h.push('<h4>COUNSEL OF RECORD</h4>' + (r.lawyer && r.lawyer.calls ? '<p class="rs-law">Barry Glick, Esq. Retained ' + r.lawyer.calls + ' time' + (r.lawyer.calls > 1 ? 's' : '') + '. Won: 0. <button type="button" data-v="card">HIS CARD</button></p>' : '') + (cel ? '<p class="rs-law">Celeste Moreau. Retained ' + cel.count + ' time' + (cel.count > 1 ? 's' : '') + '. Walked: ' + (cel.walks || 0) + '. Deals: ' + (cel.deals || 0) + '. <button type="button" data-v="card2">HER CARD</button></p>' : ''));
     h.push('<div class="rs-foot"><span>This record is kept in your browser, next to the torture room\'s other saves.</span><button type="button" data-v="burn" class="burn">BURN THE FILE</button></div>');
     h.push('</article>');
     return h.join('');
@@ -90,10 +100,11 @@
       b.onclick = function () {
         var v = b.getAttribute('data-v'), a = REC().find(r, b.getAttribute('data-id'));
         var back = [{ label: 'BACK TO THE RAP SHEET', cls: 'go', onClick: function () { RS.open(o); }, onEsc: function () { RS.open(o); } }];
-        if (v === 'front' && a) { var k = a.press && a.press.kind || (a.outcome === 'escaped' ? 'escape' : a.outcome === 'walked' ? 'walk' : a.lawyer ? 'lawyer' : 'jail'); var pr = REC().press(a.id) || {}; TR.press.show(TR.press.front(a, r, k, { sentence: a.sentence ? REC().sentence(a, r, { lawyer: !!a.lawyer }) : null, photo: pr.photo, heads: (a.detectives || []).length || 1, lawyer: !!a.lawyer && k === 'escape', confessed: a.interview && a.interview.confessed, aiHead: a.press && a.press.aiHead }), { record: r, buttons: [{ label: 'PRINT IT', keep: true, onClick: TR.press.print }].concat(back) }); }
-        else if (v === 'sentence' && a) TR.press.show(TR.press.sentence(a, r, REC().sentence(a, r, { lawyer: !!a.lawyer }), { lawyer: !!a.lawyer, confessed: a.interview && a.interview.confessed, nicky: REC().rng('nicky' + a.id)() < 0.3 }), { record: r, buttons: [{ label: 'PRINT IT', keep: true, onClick: TR.press.print }].concat(back) });
+        if (v === 'front' && a) { var k = a.press && a.press.kind || (a.outcome === 'escaped' ? 'escape' : a.outcome === 'walked' ? 'walk' : a.lawyer ? 'lawyer' : 'jail'); var pr = REC().press(a.id) || {}; TR.press.show(TR.press.front(a, r, k, { sentence: a.sentence ? REC().sentence(a, r, { lawyer: !!a.lawyer, celeste: REC().celDeal(a) }) : null, photo: pr.photo, heads: (a.detectives || []).length || 1, lawyer: !!a.lawyer && k === 'escape', confessed: a.interview && a.interview.confessed, aiHead: a.press && a.press.aiHead }), { record: r, buttons: [{ label: 'PRINT IT', keep: true, onClick: TR.press.print }].concat(back) }); }
+        else if (v === 'sentence' && a) TR.press.show(TR.press.sentence(a, r, REC().sentence(a, r, { lawyer: !!a.lawyer, celeste: REC().celDeal(a) }), { lawyer: !!a.lawyer, celeste: !!REC().celDeal(a), confessed: a.interview && a.interview.confessed, nicky: REC().rng('nicky' + a.id)() < 0.3 }), { record: r, buttons: [{ label: 'PRINT IT', keep: true, onClick: TR.press.print }].concat(back) });
         else if (v === 'transcript' && a) TR.press.show(TR.press.transcript(a, r), { record: r, sound: 'feed', buttons: [{ label: 'PRINT IT', keep: true, onClick: TR.press.print }].concat(back) });
         else if (v === 'card') TR.press.show(TR.press.bizcard(r.lawyer ? r.lawyer.calls : 1), { cls: 'card', sound: 'card', buttons: back });
+        else if (v === 'card2') TR.press.show(TR.press.bizcard(1, 'celeste'), { cls: 'card', sound: 'card', buttons: back });
         else if (v === 'burn') {
           if (!burnArm) { burnArm = 1; b.textContent = 'SURE? ALL OF IT. AGAIN TO BURN'; b.classList.add('armed'); setTimeout(function () { burnArm = 0; b.textContent = 'BURN THE FILE'; b.classList.remove('armed'); }, 4000); return; }
           var ok = RS.burn(); RS.open(o); if (TR.ui && TR.ui.toast) TR.ui.toast(ok ? 'a guy in records lost your file. you were never here' : 'not while you\'re in custody');

@@ -54,7 +54,7 @@
     /* o: { tag, text, dur, kind: 'det'|'you'|'note', col, off } */
     var row = el('div', 'ln ' + (o.kind || 'det') + (o.off ? ' off' : ''));
     if (o.kind === 'note') row.innerHTML = '<i>' + esc(o.text) + '</i>';
-    else row.innerHTML = '<b' + (o.col ? ' style="color:' + o.col + '"' : '') + '>' + esc(o.tag) + (o.off ? ' <em>' + ({ dark: 'IN THE DARK', flip: 'TAPE\'S OUT', end: 'NO TAPE', broken: 'NO TAPE' }[o.why] || 'OFF TAPE') + '</em>' : '') + '</b><span></span>';
+    else row.innerHTML = '<b' + (o.col ? ' style="color:' + o.col + '"' : '') + '>' + esc(o.tag) + (o.off ? ' <em>' + ({ dark: 'IN THE DARK', flip: 'TAPE\'S OUT', end: 'NO TAPE', broken: 'NO TAPE', dead: 'NOT RECORDING' }[o.why] || 'OFF TAPE') + '</em>' : '') + '</b><span></span>';
     linesEl.appendChild(row);
     while (linesEl.children.length > 3) linesEl.removeChild(linesEl.firstChild);
     if (o.kind === 'note') setTimeout(function () { row.classList.add('gone'); setTimeout(function () { if (row.parentNode) row.remove(); }, 600); }, 4200);
@@ -116,11 +116,11 @@
     var b = Q('#ir-trans .pb'), h = [];
     h.push('<div class="th">INTERVIEW TRANSCRIPT · CASE ' + esc(S.case.id) + ' · PRECINCT 9<br>PRESENT: ' + Object.keys(S.keys).map(function (k) { return esc(TR.dets.name(S.keys[k])); }).join(', ') + ', THE SUSPECT</div>');
     if (!S.log.length) h.push('<p class="nt">nothing on the tape yet.</p>');
-    var WHY = { dark: ' (IN THE DARK)', flip: ' (TAPE BEING FLIPPED)', end: ' (NO TAPE LEFT)', broken: ' (NO TAPE)', off: ' (OFF TAPE)' };
+    var WHY = { dark: ' (IN THE DARK)', flip: ' (TAPE BEING FLIPPED)', end: ' (NO TAPE LEFT)', broken: ' (NO TAPE)', off: ' (OFF TAPE)', dead: ' (NEVER RECORDED)' };
     S.log.forEach(function (l) {
       var t = '<span class="tm">' + mmss(l.t) + '</span>';
       if (l.kind === 'note') h.push('<p class="nt' + (l.mark ? ' mk' : '') + (l.secret ? ' sc' : '') + (l.lost ? ' lost' : '') + '">' + t + '[' + esc(l.mark ? String(l.text).toUpperCase() : l.text) + (l.secret ? ', nobody saw' : '') + ']</p>');
-      else h.push('<p class="' + (l.kind === 'you' ? 'yo' : 'de') + (l.off ? ' off' : '') + (l.lost ? ' lost' : '') + '">' + t + '<b>' + esc(l.tag) + (l.off ? WHY[l.why] || ' (OFF TAPE)' : l.lost ? ' (LOST WITH THE TAPE)' : '') + ':</b> ' + esc(l.text) + '</p>');
+      else h.push('<p class="' + (l.kind === 'you' ? 'yo' : 'de') + (l.off ? ' off' : '') + (l.lost ? ' lost' : '') + '">' + t + '<b>' + esc(l.tag) + (l.off ? WHY[l.why] || ' (OFF TAPE)' : l.lost ? (l.lostWhy === 'over' ? ' (RECORDED OVER)' : ' (LOST WITH THE TAPE)') : '') + ':</b> ' + esc(l.text) + '</p>');
     });
     b.innerHTML = h.join('');
     b.scrollTop = b.scrollHeight;
@@ -138,6 +138,12 @@
     h.push('<h4>WHAT YOU\'VE CLAIMED</h4>' + (S.claims.length ? '<ul>' + S.claims.map(function (c) { return '<li>"' + esc(c) + '"</li>'; }).join('') + '</ul>' : '<p class="nt">nothing yet.</p>'));
     var inj = e.injuries || [];
     h.push('<h4>WHAT THEY DID TO YOU</h4><ul>' + (inj.length ? inj.slice(0, 8).map(function (i) { return '<li>' + esc(i.what) + ', ' + esc(i.where) + (i.by ? ' <i>(' + esc(i.by) + ')</i>' : '') + '</li>'; }).join('') : '<li>not a scratch</li>') + '</ul>');
+    /* stage 4b: the polygraph's chart, and whatever Dr. Halloway left on the table */
+    var extra = [];
+    if (TR.poly && TR.poly.fileHTML) { var pg = TR.poly.fileHTML(); if (pg) extra.push(pg); }
+    if (S.malinger) extra.push('<p class="pn">PSYCHIATRIC NOTE (DR. I. HALLOWAY): <b>"malingering."</b> underlined twice.</p>');
+    if (S.psych && S.psych.verdict === 'flip' && S.psych.took) extra.push('<p class="pn">PSYCHIATRIC NOTE (DR. I. HALLOWAY): "the suspect is fine. I am taking the detective." signed, and underlined.</p>');
+    if (extra.length) h.push('<h4>TONIGHT\'S PAPERWORK</h4>' + extra.join(''));
     h.push('<h4>RAP SHEET</h4><p>' + esc(S.rapText) + '</p>');
     b.innerHTML = h.join('');
     b.querySelectorAll('[data-ph]').forEach(function (t) { t.onclick = function () { var ph = S.photos.find(function (p) { return p.id === t.getAttribute('data-ph'); }); if (ph) U.photo(ph); }; });

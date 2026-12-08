@@ -218,3 +218,11 @@
   body.printing .ppr-in { padding: 0; perspective: none; }
   body.printing .rs .bt, body.printing .rs-foot button, body.printing .rs-law button, body.printing .so-cell { display: none !important; }
 }
+
+/* stage 4b: Ms. Moreau's card (no name, no slogan, a phone number), and the charges she got withdrawn */
+.bc.f.cel { background: linear-gradient(135deg, #f8f4e9, #ebe3d1); color: #161616; border: 0; outline: 0; transform: rotate(-1deg); align-items: center; box-shadow: 0 18px 40px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.06); }
+.bc.f.cel .ph { font: 400 28px 'Crimson Text', Georgia, serif; letter-spacing: 7px; color: #161616; }
+.bc.b.cel { background: linear-gradient(135deg, #f6f1e5, #e9e1cd); border: 0; transform: rotate(1.4deg); align-items: center; text-align: center; }
+.bc.b.cel small { font: italic 400 13px 'Crimson Text', Georgia, serif; color: #7a7260; }
+.so-t tr.dr td { color: #8a7f66; }
+.so-t tr.dr s { text-decoration-thickness: 2px; text-decoration-color: #b2161c; }

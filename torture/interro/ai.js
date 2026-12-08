@@ -28,7 +28,7 @@
   var CFG = window.TR_AI || {};
   AI.cfg = CFG;
   AI.live = function () { return !!(CFG.url && /^https:\/\/[^\s]+$/.test(String(CFG.url).trim())); };
-  var DO = ['slam', 'lean', 'loom', 'pace', 'stare', 'coffee', 'give_coffee', 'slide_near', 'pull_away', 'recorder_off', 'recorder_on', 'rights', 'flip_table', 'knock', 'file', 'point', 'tell', 'sit_back', 'none'];
+  var DO = ['slam', 'lean', 'loom', 'pace', 'stare', 'coffee', 'give_coffee', 'slide_near', 'pull_away', 'recorder_off', 'recorder_on', 'rights', 'flip_table', 'knock', 'file', 'point', 'tell', 'sit_back', 'none', 'vision', 'note', 'cards', 'tap', 'polygraph', 'psych', 'quit'];
   AI.DO = DO;
 
   /* ---------------- the case, in words */
@@ -73,7 +73,8 @@
     var R0 = D.ROLES[p.role], pr = D.pronoun(p);
     var they = function (x) { return p.female ? x.replace(/\btheir\b/g, 'her').replace(/\bthemselves\b/g, 'herself').replace(/\bthem\b/g, 'her').replace(/\bthey\b/g, 'she').replace(/\bshe are\b/g, 'she is').replace(/\bshe want\b/g, 'she wants') : x.replace(/\btheir\b/g, 'his').replace(/\bthemselves\b/g, 'himself').replace(/\bthem\b/g, 'him').replace(/\bthey\b/g, 'he').replace(/\bhe are\b/g, 'he is').replace(/\bhe want\b/g, 'he wants'); };
     R0 = { label: R0.label, desc: they(R0.desc), want: they(R0.want) };
-    var t = '[' + key + '] ' + D.name(p) + ' (' + p.first + ' ' + p.last + '), ' + (p.female ? 'woman' : 'man') + ', ' + p.age + ', ' + p.years + ' years on the job.\n' +
+    var yrs = p.fridge ? 'a refrigerator, model year ' + (2026 - p.age) + ', ' + p.years + ' years with the department' : p.role === 'psychic' ? p.years + ' years consulting for the department' : p.rookie ? 'first day as a detective' : p.role === 'legend' ? p.years + ' years on the job, retired two years ago' : p.years + ' years on the job';
+    var t = '[' + key + '] ' + D.name(p) + ' (' + p.first + ' ' + p.last + '), ' + (p.fridge ? 'refrigerator' : p.female ? 'woman' : 'man') + ', ' + (p.fridge ? '' : p.age + ', ') + yrs + '.\n' +
       '  Role: ' + R0.label + ': ' + R0.desc + '. Wants: ' + R0.want + '.\n' +
       '  Backstory: ' + p.backstory.join('; ') + '.\n' +
       '  Temper: ' + p.temper + '/10. Voice: ' + p.voice + '. Swearing: ' + ['never swears', 'rarely, mild words only', 'often', 'constantly'][p.swear] + '.\n' +
@@ -83,6 +84,12 @@
       '  Opinion of the suspect: ' + opinion(p, S) + '.';
     if (p.demoted) t += '\n  Last time this suspect walked out of Precinct 9 with ' + pr.his + ' keys. ' + pr.he.charAt(0).toUpperCase() + pr.he.slice(1) + ' was demoted for it, and is bitter. Bring it up. Keep ' + pr.his + ' keys in a pocket tonight.';
     if (p.met && p.met.length) t += '\n  ' + pr.he.charAt(0).toUpperCase() + pr.he.slice(1) + ' has interrogated him before: ' + p.met.slice(-3).map(function (m) { return 'arrest #' + m.n + ' (' + m.outcome + (m.notes ? '; ' + m.notes : '') + ')'; }).join('; ') + '. Bring it up.';
+    /* stage 4b: their history with each other, how much of them is left */
+    if (TR.people && TR.people.profile) { var ex = TR.people.profile(p, key, S); if (ex) t += '\n ' + ex; }
+    if (p.fridge) t += '\n  It communicates ONLY by sliding notes across the table: every "say" is the text of a note, ALL CAPS, under 12 words. Use do "note". Never describe it as a refrigerator in its own lines; nobody else mentions it either.';
+    if (p.rookie) t += '\n  Reads questions off index cards (do "cards"). Believes plausible lies until corrected by the partner. Apologises by reflex.';
+    if (p.role === 'psychic') t += '\n  Has visions in the room (do "vision"; describe what she "sees", vague and dramatic, sometimes weirdly specific). If he plays along with her visions, she warms to him and comes to believe he is innocent.';
+    if (p.role === 'legend') t += '\n  Says very little. Silence and nerve impress him; begging, babble and bluster do not. Can tap the carved 38 on the table (do "tap").';
     return t;
   };
   function looks(p) {
@@ -91,6 +98,10 @@
     if (L.holster) o.push('shoulder holster'); if (L.tie) o.push((L.tie.loose > 0.5 ? 'loosened ' : '') + 'tie'); if (L.vest) o.push('a sweater vest');
     if (L.facial) o.push({ stache: 'a moustache', walrus: 'a big walrus moustache', goatee: 'a goatee', stubble: 'stubble', beard: 'a short beard' }[L.facial]);
     if (L.glasses) o.push('glasses'); if (L.hair.style === 'bald') o.push('bald'); if (L.tattoo) o.push('a ' + L.tattoo + ' tattoo on the forearm');
+    if (L.fridge) return 'an almond-coloured refrigerator in a beige trench coat and a fedora, a gold badge on the lapel, three magnets on the door spelling DET';
+    if (L.big) o.push('a jacket a size too big'); if (L.tie && L.tie.clip) o.push('a clip-on tie'); if (L.lanyard) o.push('a lanyard that says ' + L.lanyard);
+    if (L.shawl) o.push('a shawl, hoop earrings, a crystal on a chain, bangles, a scarf over her hair'); if (L.trench) o.push('a beige trench coat'); if (L.fedora) o.push('a fedora he never takes off'); if (L.readers) o.push('reading glasses down his nose');
+    if (L.tan) o.push('a pale band where a wedding ring used to be');
     return o.join(', ');
   }
   var TAKE = {
@@ -99,7 +110,11 @@
     burned: ['has seen a hundred of him and they all talk eventually', 'is mostly annoyed he is the reason they are not home', 'does not hate him; does not care enough to'],
     book: ['wants every detail on the tape and nothing a lawyer can pull apart', 'thinks the evidence does the work and he just has to fill in the times', 'does not care how he feels, only what he says on the record'],
     dirty: ['sees an opportunity', 'wonders what he is worth, and to whom', 'wants to know who he works for, because somebody always pays'],
-    truecrime: ['finds him fascinating and is trying not to show it', 'already has a name for the episode', 'wants to know what it felt like, honestly']
+    truecrime: ['finds him fascinating and is trying not to show it', 'already has a name for the episode', 'wants to know what it felt like, honestly'],
+    rookie: ['is terrified of getting this wrong in front of his partner', 'half believes him already', 'has never sat across from anybody before, and it shows'],
+    psychic: ['senses a troubled aura, but not, she thinks, an evil one', 'dreamt about him last night, she says', 'is waiting for the spirits to tell her'],
+    legend: ['has sat across from a hundred like him; wants to know if this is one of the real ones', 'is quietly sizing him up: his hands, his eyes, his nerve', 'thinks most of them are not the one'],
+    fridge: ['hums']
   };
   function opinion(p, S) {
     var e = S.case, dead = (e.victims || []).filter(function (v) { return v.dead && !v.dusty; }).length, cops = (e.copsKilled || []).length, pri = S.priors;
@@ -136,15 +151,18 @@
     'You decide when it ends. "walk" lets him go (not enough to hold him, he talked his way out, a deal, or the bosses say cut him loose). "jail" books him. There is no time limit, but do not end it in the first six exchanges unless he confesses or does something stupid.',
     'The CASE STATUS at the top is what is true in the room right now: react to it (a tape that ran out, the dark, a torn photo, coffee down a detective\'s shirt, the table on its side). Whenever the tape is not recording, for any reason, they talk like nobody can hear them.',
     'A confession that never made it onto the tape is a problem for you, and you know it: try to get him to say it again on tape. If enough evidence is gone, or the tape is gone, or his rights were never read, letting him walk can be the honest call.',
-    'Keep-away is a tactic: slide_near puts something within reach of his cuffed hands (the coffee, a photo, the file, the recorder for "say it into the recorder"), pull_away takes it back. A detective whose temper redlines can flip_table (it is bolted down the first time). loom gets right beside him, in his face.'
+    'Keep-away is a tactic: slide_near puts something within reach of his cuffed hands (the coffee, a photo, the file, the recorder for "say it into the recorder"), pull_away takes it back. A detective whose temper redlines can flip_table (it is bolted down the first time). loom gets right beside him, in his face.',
+    'Composure: the CASE STATUS gives each detective a composure number. When something he says actually gets to one of them (a humiliation that lands, calling out a tell, throwing their own phone call back at them, picking at their history), show it cracking, and report it in "composure". The game makes one quit at zero (do "quit" only for a detective already near zero).',
+    'A by-the-book detective can order a polygraph (do "polygraph"); the game wheels it in after the exchange. If he keeps acting unhinged, they can call the department psychiatrist (do "psych"); the game brings her in after the exchange.'
   ];
   var JOKES = 'Running jokes (rarely, only when natural): Ren, a local legend who survived 38 pulls of Russian roulette in a row, and every cop in Marlow has a Ren story; the Palace Club, a casino run by fridges (Gus the bartender used to be a walk-in freezer); Three Cup Nicky, a mini fridge on a milk crate running a rigged cup game by the Palace restrooms (half the precinct has lost money to him).';
   var FORMAT = 'Reply with ONE JSON object and nothing else:\n' +
-    '{"lines":[{"who":"A","say":"...","do":"none"}],"photo":0,"suspicion":50,"mood":{"A":"calm"},"claims":[],"charges":[],"verdict":"","headline":"","enter":"","leave":""}\n' +
-    '- lines: 1 to 3, in order. who: the key of a detective in the room. say: only the words said out loud, never a description of what anybody does (that goes in do). do: one of ' + DO.join(', ') + ' (slam the table, lean in, come round and loom right beside him, pace, stare him down, sip coffee, slide him a coffee, slide something within his reach, pull something back out of it, switch the tape off or on, read him his rights off a card (say them in that line), try to flip the table, knock on the mirror, read from the file, point, show the tell, step back). With slide_near or pull_away add "what": coffee, photo, file or recorder.\n' +
+    '{"lines":[{"who":"A","say":"...","do":"none"}],"photo":0,"suspicion":50,"mood":{"A":"calm"},"composure":{"A":70},"claims":[],"charges":[],"verdict":"","headline":"","enter":"","leave":""}\n' +
+    '- lines: 1 to 3, in order. who: the key of a detective in the room. say: only the words said out loud, never a description of what anybody does (that goes in do). do: one of ' + DO.join(', ') + ' (slam the table, lean in, come round and loom right beside him, pace, stare him down, sip coffee, slide him a coffee, slide something within his reach, pull something back out of it, switch the tape off or on, read him his rights off a card (say them in that line), try to flip the table, knock on the mirror, read from the file, point, show the tell, step back; vision: the psychic has one; note: the refrigerator slides a note; cards: the rookie reads off an index card; tap: tap the carved 38; polygraph: order a polygraph; psych: call the psychiatrist; quit: badge on the table, walk out). With slide_near or pull_away add "what": coffee, photo, file or recorder.\n' +
     '- photo: the number of a photo to slide across the table now (one, when it helps), or 0.\n' +
     '- suspicion: 0 to 100, how sure you are he did it (he never sees it).\n' +
     '- mood: each detective in the room: calm, amused, smug, annoyed, angry, furious, disgusted, tired, sympathetic, nervous, bored, shocked.\n' +
+    '- composure: each detective in the room, 0 to 100, how much of them is left after this exchange (lower it only when something actually got to them).\n' +
     '- claims: factual claims he made in his LAST message, short, in his words, or [] (only what he said; never the room notes).\n' +
     '- charges: what you would book him on right now.\n' +
     '- verdict: "" to keep going; "walk" or "jail" to end it (then the last line tells him).\n' +
@@ -176,6 +194,11 @@
     if (S.caught) L.push('Escape attempts tonight: ' + S.caught + '. He has a black eye from ' + (S.blackEye || 'a detective') + ' for it. Attempted escape is on the charges. Nobody gets close to him now.');
     if (S.wary && !S.caught) Object.keys(S.wary).forEach(function (k) { if (S.keys[k]) L.push('He went for ' + (D.name(S.keys[k])) + '\'s keys tonight and fumbled it. ' + D.name(S.keys[k]) + ' keeps them in a pocket now.'); });
     if (TR.room && TR.room.cam && !TR.room.cam.on && !(S.power && S.power.out)) L.push('The corner camera is off (it goes with the recorder).');
+    /* stage 4b: the people, the polygraph, the psychiatrist, his good lawyer */
+    if (TR.people && TR.people.status) L = L.concat(TR.people.status(S));
+    if (TR.poly && TR.poly.status) L = L.concat(TR.poly.status(S));
+    if (TR.psych && TR.psych.status) L = L.concat(TR.psych.status(S));
+    if (TR.celeste && TR.celeste.status) L = L.concat(TR.celeste.status(S));
     return L;
   };
   AI.system = function (S) {
@@ -190,6 +213,8 @@
     if (out.length) L.push('In the room now: ' + S.present.join(', ') + '. ' + out.join(', ') + ' is in the hall; bring them in with "enter" when it would help.' + (S.turns.length >= 8 && !S.everEntered ? ' It is about time.' : ''));
     if (S.present.length > 1) L.push('The two know each other and work together, and play off each other.');
     if (S.lawyer && S.lawyer.here && TR.lawyer) { L.push(''); L.push(TR.lawyer.prompt(S)); }
+    if (S.cel && S.cel.here && TR.celeste) { L.push(''); L.push(TR.celeste.prompt(S)); }
+    if (S.psych && S.psych.here && TR.psych) { L.push(''); L.push(TR.psych.prompt(S)); }
     L.push('');
     L.push(AI.brief(S));
     L.push('');
@@ -213,7 +238,7 @@
     if (start > 0) m.push({ role: 'user', content: '[' + start + ' earlier exchanges are not shown. His claims from them are in the case notes.]' });
     for (var i = start; i < turns.length; i++) {
       var t = turns[i];
-      if (t.you != null || t.open || t.lawyer) m.push({ role: 'user', content: youText(t, i, S) });
+      if (t.you != null || t.open || t.lawyer || t.celeste || t.psych || t.poly) m.push({ role: 'user', content: youText(t, i, S) });
       if (t.reply) m.push({ role: 'assistant', content: JSON.stringify(compact(t.reply)) });
     }
     if (extra) { var last = m[m.length - 1]; if (last.role === 'user') last.content += '\n' + extra; else m.push({ role: 'user', content: extra }); }
@@ -229,6 +254,12 @@
     if (t.lawyer === 'arrive') s = '[the suspect asked for a lawyer. Barry Glick (L) just came through the door and slapped his business card on the table. Play his entrance, and the detectives\' reaction.]';
     if (t.dogg) s += ' [' + t.dogg + ']';
     if (t.lawyerBeat) s += '\n(The lawyer\'s scene, exchange ' + t.lawyerBeat + ' of 3.' + (t.lawyerBeat >= 3 ? ' The last one: Glick closes the deal, and verdict must be "jail".' : '') + ')';
+    /* stage 4b: the scenes */
+    if (t.celeste === 'arrive') s = '[he asked for Celeste Moreau. She just came in (C), sat down, and laid her card on the table: no name on it, only a phone number. Play her entrance and the detectives\' reaction.]';
+    if (t.celBeat) s += '\n(Celeste Moreau\'s scene, exchange ' + t.celBeat + ' of 2.' + (t.celBeat >= 2 && S.cel ? ' The last one: she reads the holes back and the verdict must be "' + (S.cel.outcome === 'walk' ? 'walk' : 'jail') + '".' : '') + ')';
+    if (t.psych === 'arrive') s = '[Dr. Halloway (P) has just come in. The detectives are outside. ' + (t.notes && t.notes.length ? t.notes.join('; ') + '.' : '') + ' The game is showing him plate I.]';
+    if (t.psychBeat && t.psych !== 'arrive') s += '\n(Dr. Halloway\'s session, plate ' + Math.min(4, t.psychBeat) + ' of 4.' + (t.psychBeat >= 4 ? ' Her last plate: she gives her finding now, verdict "unfit" or "faking".' : '') + ')';
+    if (t.poly === 'begin') s = '[The polygraph is hooked up and calibrated. The tech says go ahead. Ask him your first question for the machine.]';
     var n = i + 1;
     if (n >= 60) s += '\n(It has been a very long night. Decide now: verdict must be "walk" or "jail".)';
     else if (n >= 48) s += '\n(It is getting late. Start bringing it to an end.)';
@@ -262,16 +293,16 @@
   AI.normalize = function (o, S) {
     if (!o || typeof o !== 'object') return null;
     MOODS = MOODS || D.MOODS;
-    var keys = Object.keys(S.keys), present = S.present.slice(), law = !!(S.lawyer && S.lawyer.here);
-    var nameKey = function (w) { w = String(w || '').trim(); var u = w.toUpperCase(); if (law && (u === 'L' || /GLICK|BARRY|LAWYER|COUNSEL|ATTORNEY/.test(u))) return 'L'; if (keys.indexOf(u) >= 0) return u; for (var i = 0; i < keys.length; i++) { var p = S.keys[keys[i]]; if (u.indexOf(p.last.toUpperCase()) >= 0 || u.indexOf(p.first.toUpperCase()) >= 0) return keys[i]; } return null; };
+    var keys = Object.keys(S.keys), present = S.present.slice(), law = !!(S.lawyer && S.lawyer.here), cel = !!(S.cel && S.cel.here), psy = !!(S.psych && S.psych.here);
+    var nameKey = function (w) { w = String(w || '').trim(); var u = w.toUpperCase(); if (law && (u === 'L' || /GLICK|BARRY|LAWYER|COUNSEL|ATTORNEY/.test(u))) return 'L'; if (cel && (u === 'C' || /CELESTE|MOREAU|LAWYER|COUNSEL|ATTORNEY/.test(u))) return 'C'; if (psy && (u === 'P' || /HALLOWAY|INGRID|DOCTOR|DR\b|PSYCH/.test(u))) return 'P'; if (keys.indexOf(u) >= 0) return u; for (var i = 0; i < keys.length; i++) { var p = S.keys[keys[i]]; if (u.indexOf(p.last.toUpperCase()) >= 0 || u.indexOf(p.first.toUpperCase()) >= 0) return keys[i]; } return null; };
     var enter = nameKey(o.enter), leave = nameKey(o.leave);
     if (enter && present.indexOf(enter) >= 0) enter = null;
     if (leave && present.indexOf(leave) < 0) leave = null;
-    var inRoom = present.slice(); if (enter) inRoom.push(enter); if (law) inRoom.push('L');
+    var inRoom = present.slice().filter(function (k) { return k !== 'T'; }); if (enter) inRoom.push(enter); if (law && inRoom.indexOf('L') < 0) inRoom.push('L'); if (psy) inRoom = ['P'];
     var lines = Array.isArray(o.lines) ? o.lines : o.say ? [{ who: o.who, say: o.say, do: o.do }] : [];
     var out = [];
     /* his scene is his: the lawyer gets room for a speech */
-    var maxLines = law ? 6 : 4;
+    var maxLines = law || cel ? 6 : 4;
     for (var i = 0; i < lines.length && out.length < maxLines; i++) {
       var l = lines[i]; if (!l) continue;
       if (typeof l === 'string') l = { say: l };
@@ -287,7 +318,8 @@
       var ln = { who: who, say: say, do: d0 }; if ((d0 === 'slide_near' || d0 === 'pull_away')) ln.what = what || 'coffee';
       out.push(ln);
     }
-    var verdict = String(o.verdict || '').toLowerCase().trim(); verdict = /^(walk|walks|walked|release|released|free|let (him )?go|cut (him )?loose)\b/.test(verdict) ? 'walk' : /^(jail|jailed|book|booked|charge|charged|lock|locked|arrest|hold|held)\b/.test(verdict) ? 'jail' : '';
+    var verdict = String(o.verdict || '').toLowerCase().trim(); verdict = psy && /^(unfit|not fit|insane|incompetent|commit|marlow)/.test(verdict) ? 'unfit' : psy && /^(faking|fake|malinger|fit)/.test(verdict) ? 'faking' : /^(walk|walks|walked|release|released|free|let (him )?go|cut (him )?loose)\b/.test(verdict) ? 'walk' : /^(jail|jailed|book|booked|charge|charged|lock|locked|arrest|hold|held)\b/.test(verdict) ? 'jail' : '';
+    if (psy && (verdict === 'walk' || verdict === 'jail')) verdict = '';
     if (!out.length) { if (!verdict) return null; out.push({ who: present[0], say: verdict === 'walk' ? 'Get out of here.' : 'Book him.', do: 'none' }); }
     var photo = parseInt(o.photo, 10); if (!(photo >= 1 && photo <= S.photos.length)) photo = 0;
     var mood = {}; if (o.mood && typeof o.mood === 'object') for (var mk in o.mood) { var kk = nameKey(mk), mv = String(o.mood[mk] || '').toLowerCase(); if (kk && MOODS.indexOf(mv) >= 0) mood[kk] = mv; }
@@ -296,7 +328,8 @@
     var sus = parseFloat(o.suspicion); sus = isFinite(sus) ? clamp(Math.round(sus), 0, 100) : null;
     var head = verdict ? String(o.headline || '').replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, '\'').replace(/[{}\[\]<>]/g, '').replace(/\s+/g, ' ').trim().toUpperCase() : '';
     if (head.length < 8 || head.length > 90 || head.split(' ').length < 3) head = '';
-    return { lines: out, photo: photo, mood: mood, claims: claims, charges: charges, suspicion: sus, verdict: verdict, headline: head, enter: enter || '', leave: leave || '' };
+    var comp = {}; if (o.composure && typeof o.composure === 'object') for (var ck in o.composure) { var kc = nameKey(ck), cv = parseFloat(o.composure[ck]); if (kc && isFinite(cv)) comp[kc] = clamp(Math.round(cv), 0, 100); }
+    return { lines: out, photo: photo, mood: mood, composure: comp, claims: claims, charges: charges, suspicion: sus, verdict: verdict, headline: head, enter: enter || '', leave: leave || '' };
   };
   /* a reply with no JSON in it at all, that still reads like their dialogue: take it as lines */
   function plain(text, S) {
@@ -450,8 +483,31 @@
     slideCoffee: ['Here. Go on. It\'s right there.', 'Coffee. On me. Literally on the table, in front of you.'],
     pullCoffee: ['Thirsty? Too bad.', 'Mm. Maybe later. If you talk.'],
     slidePhoto: ['Closer. Look at it closer.', 'Here. Right in front of you. Look.'],
-    loom: ['Look at me. Look at me when I\'m talking to you.', 'Right here. I\'m right here. Say it to my face.', 'Closer. Tell me again. Closer.']
+    loom: ['Look at me. Look at me when I\'m talking to you.', 'Right here. I\'m right here. Say it to my face.', 'Closer. Tell me again. Closer.'],
+    /* stage 4b: the rare ones */
+    vision: ['Wait. Wait. I\'m seeing something. ...Water. A basement. A man with... is that a chainsaw?', 'The spirits are showing me... a fridge. In a long coat. That can\'t be right.', 'I see you as a child, dear. You had a dog. The dog knows.', 'There\'s a door in your past. A red door. Don\'t open it. ...Or do. I can\'t tell.', 'I\'m getting a letter. M? Or W. Or a very tired E.'],
+    cards: ['Okay. Card {card}. "Where were you on the night of the..." tonight. Where were you tonight?', 'Next card. "Do you know why you\'re here?" ...Do you?', 'Card {card}: "Tell me about your relationship with the victim." ...Which one? It doesn\'t say.', 'Okay, card {card}. "Is there anything you want to tell us?" ...That\'s a good one, actually.'],
+    believe: ['Oh. Okay. That actually makes a lot of sense.', 'Huh. Yeah. I can see that.', 'Oh, wow. Okay. So it wasn\'t you. ...Should I write that down?'],
+    correct: ['Kid. Stop agreeing with him.', 'No. Don\'t write that down.', 'Read the next card, kid.', 'He\'s lying. They\'re all lying. That\'s the whole job.'],
+    fridgeNote: ['HMMMMMMM.', 'I SEE YOU.', 'THE MILK IS FRESH. YOUR STORY IS NOT.', 'KEEP TALKING.', 'COLD IN HERE?', 'I HAVE BEEN DOING THIS LONGER THAN YOU HAVE BEEN ALIVE.', 'TELL ME ABOUT {v}.', 'INTERESTING.', 'NOBODY BELIEVES THAT.', 'I AM NOT ANGRY. I AM DISAPPOINTED. AND COLD.'],
+    legendQuiet: ['...', '...Mm.', 'Go on.', '...I\'m listening, son.', '...Again. Slower.']
   };
+  L.open.rookie = ['Okay. Hi. I\'m Detective {self}. This is an interview. Question one: what\'s your name?', 'Sit down. Uh. You\'re already sitting. Stay sitting.', 'I\'m going to ask you some questions. From these cards. Don\'t look at the cards.'];
+  L.open.psychic = ['Hello, dear. Don\'t speak. I already know. ...No, I don\'t. Speak.', 'Your aura is... oh. Oh, my. Dear, what have you done to your aura?', 'I had a dream about you last night. You were a lighthouse. Does that mean anything to you?'];
+  L.open.legend = ['...Sit. Take your time. I\'ve got nothing but time, son.', 'Forty-one years in that chair. This side of it. ...Talk when you\'re ready.', 'You know who sat where you\'re sitting? Ren. Nine hours. Not a word. Let\'s see what you\'ve got.'];
+  L.open.fridge = ['WE NEED TO TALK.', 'SIT.', 'I KNOW WHAT YOU DID.'];
+  L.deny.rookie = ['Oh. Okay. You didn\'t do it. ...Wait. That\'s not on my cards.', 'Huh. That actually makes a lot of sense.'];
+  L.deny.psychic = ['The spirits say otherwise, dear. ...Or they say the same thing. They mumble.', 'I see a door. A dark door. Were you behind the door?'];
+  L.deny.legend = ['...Mm.', 'Everybody says that, son. Ren said that.', '...Say it again. Slower.'];
+  L.deny.fridge = ['NO.', 'WRONG.', 'TRY AGAIN.'];
+  L.insult.rookie = ['Hey. That\'s... that\'s not nice.', 'My mom says... never mind what my mom says.'];
+  L.insult.psychic = ['Your words are dark, dear. Your aura is darker.', 'I\'ll pray for you. To several things.'];
+  L.insult.legend = ['...You done?', 'I\'ve been called worse by better, son. By Ren.'];
+  L.insult.fridge = ['RUDE.', 'I AM NOT ANGRY. I AM COLD.'];
+  L.rights.rookie = ['Oh no. Oh no, the rights. I have them on a card. Hang on.', 'The rights! I knew I forgot something.'];
+  L.rights.psychic = ['Your rights? Dear, I\'m not a police officer.'];
+  L.rights.legend = ['...Somebody read the man his rights. I\'m retired.'];
+  L.rights.fridge = ['YOU HAVE THE RIGHT TO REMAIN COLD.'];
   function fill(s, d, S) {
     var p = d.p, e = S.case, vs = e.victims || [], dead = vs.filter(function (v) { return v.dead && !v.dusty; });
     var v = pick(dead.length ? dead : vs.length ? vs : [{ name: 'that man' }]), tools = [].concat.apply([], vs.map(function (q) { return q.tools || []; })).map(function (t) { return { 'gunshots': 'the gun', 'a dropped gun': 'the gun', 'shotgun pellets': 'the shotgun', 'ropes': 'the rope' }[t] || t; }).filter(function (t) { return !/his eyes|dragging|walls|crushing/.test(t); });
@@ -547,6 +603,25 @@
     if (n >= 8 && !end && Math.random() < 0.12) end = r.suspicion >= 50 ? 'jail' : 'walk';
     if (end) { var ed = pickD(); r.lines.push({ who: ed.key, say: fill(pick(L[end]), ed, S), do: end === 'jail' ? 'point' : 'sit_back' }); r.verdict = end; }
     if (r.lines.length > 3) r.lines = r.lines.slice(0, 1).concat(r.lines.slice(-2));
+    rare(r, c, S);
     return r;
   };
+  /* stage 4b, without the model: the refrigerator's notes, the psychic's visions, the rookie's cards (and his partner
+     correcting him), the legend saying almost nothing */
+  function rare(r, c, S) {
+    var keys = S.present.slice(), rk = keys.filter(function (k) { return S.keys[k] && S.keys[k].rookie; })[0], partner = rk ? keys.filter(function (k) { return k !== rk && S.keys[k] && !S.keys[k].fridge; })[0] : null;
+    if (rk && partner && (c === 'deny' || c === 'alibi' || c === 'blame') && !r.verdict && Math.random() < 0.5) {
+      r.lines = [{ who: rk, say: pick(L.believe), do: 'none' }, { who: partner, say: pick(L.correct), do: 'point' }];
+      r.mood[rk] = 'nervous';
+    }
+    r.lines.forEach(function (l, i) {
+      var p = S.keys[l.who], d = D.get(l.who); if (!p || !d) return;
+      var last = i === r.lines.length - 1 && r.verdict;
+      if (p.fridge) { l.say = last ? (r.verdict === 'walk' ? 'GO HOME.' : 'BOOK HIM.') : fill(pick(L.fridgeNote), d, S).toUpperCase(); l.do = 'note'; return; }
+      if (last) return;
+      if (p.role === 'psychic' && (l.do === 'none' || l.do === 'stare') && Math.random() < 0.35) { l.say = pick(L.vision); l.do = 'vision'; }
+      else if (p.rookie && l.do !== 'flip_table' && l.do !== 'rights' && Math.random() < 0.3) { l.say = pick(L.cards).replace('{card}', String(3 + Math.floor(Math.random() * 11))); l.do = 'cards'; }
+      else if (p.role === 'legend' && l.do !== 'rights' && Math.random() < 0.35) { l.say = pick(L.legendQuiet); l.do = Math.random() < 0.4 ? 'tap' : 'stare'; }
+    });
+  }
 })();

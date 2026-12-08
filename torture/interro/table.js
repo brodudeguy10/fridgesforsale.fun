@@ -112,12 +112,18 @@
     cup: { u: -0.3, v: 0.5, jump: 0, vy: 0, spilt: false, fresh: 0, steam: 0, empty: false, sips: 0 },
     file: { u: -0.5, v: 0.17, held: null, docs: 3, jump: 0, vy: 0, label: '', soak: 0, torn: 0, bite: false },
     tray: { u: 0.8, v: 0.44, jump: 0, vy: 0 },
-    pen: { u: 0.34, v: 0.6, jump: 0, vy: 0, here: false }
+    pen: { u: 0.34, v: 0.6, jump: 0, vy: 0, here: false, opt: true },
+    /* stage 4b, only some nights: a badge somebody put down and walked away from, the rookie's keys, a note the
+       refrigerator slid over, a tarot card (THE FRIDGE, usually) */
+    badge: { u: 0.13, v: 0.62, jump: 0, vy: 0, here: false, opt: true, by: '' },
+    rkeys: { u: -0.17, v: 0.6, jump: 0, vy: 0, here: false, opt: true, by: '' },
+    note: { u: 0.02, v: 0.66, jump: 0, vy: 0, here: false, opt: true, text: '', key: false },
+    tarot: { u: 0.25, v: 0.5, jump: 0, vy: 0, here: false, opt: true, card: '' }
   };
   var HOME = {}; for (var hk in P) HOME[hk] = { u: P[hk].u, v: P[hk].v };
   /* where something on the table is, in the room */
   T.at = function (k) { var p = P[k]; return T.P(p.u, p.v, p.h || 0); };
-  T.here = function (k) { var p = P[k]; return !!p && !p.gone && (k !== 'pen' || p.here); };
+  T.here = function (k) { var p = P[k]; return !!p && !p.gone && (!p.opt || p.here); };
 
   /* ---------------- a fist on the table: everything on it jumps, the cup goes over if it was close or it was hard */
   T.slam = function (x, y, k) {
@@ -228,9 +234,11 @@
   var PW = 30, PH = 35;
   /* ---------------- the lawyer's card: slapped down face up, crooked, his name in purple */
   T.card = null;
-  T.cardSlide = function (fromX) {
+  T.cardSlide = function (fromX, kind) {
     var q = T.uv(fromX == null ? T.cx : fromX, T.yF + 2);
-    T.card = { u0: clamp(q.u, -0.8, 0.8), v0: 0.03, u: 0.2 + rnd(-0.05, 0.05), v: 0.47, a: rnd(-0.32, 0.32), t: 0, spin: rnd(-0.8, 0.8), h: 0 };
+    /* hers lands on top of his: his goes off the edge of the table */
+    if (T.card && kind === 'celeste' && T.card.kind !== 'celeste') { var old = { u: T.card.u, v: T.card.v, h: 0, a: T.card.a || 0, bit: 'gcard', sz: 1 }; T.bits.push(old); T.fly(old, rnd(0.3, 0.6), rnd(0.3, 0.5), rnd(0.4, 0.7), rnd(-8, 8), { flutter: 0.6 }); }
+    T.card = { u0: clamp(q.u, -0.8, 0.8), v0: 0.03, u: 0.2 + rnd(-0.05, 0.05), v: 0.47, a: rnd(-0.32, 0.32), t: 0, spin: rnd(-0.8, 0.8), h: 0, kind: kind || 'glick' };
     var Y = TR.syn, ac = Y && Y.ctx(); if (ac) { var o = Y.room(fromX || T.cx), t = ac.currentTime + 0.32; Y.noise(o, t, 0.05, 'bandpass', 2600, 1400, 1, 0.3, 0.001); Y.noise(o, t + 0.01, 0.12, 'lowpass', 900, 300, 0.7, 0.2, 0.002); }
   };
   function cardRect() { var o = T.card, e = o.t < 1 ? 1 - Math.pow(1 - o.t, 3) : 1, p = T.P(o.f || o.floor ? o.u : lerp(o.u0, o.u, e), o.f || o.floor ? o.v : lerp(o.v0, o.v, e), o.h || 0); return { x: p.x, y: p.y, w: 26 * p.s, h: 15 * p.s * 0.62, a: (o.a || 0) + (o.f ? 0 : (1 - e) * o.spin), s: p.s }; }
@@ -238,6 +246,14 @@
   function bizcard(ctx) {
     var r = cardRect(), w = r.w, h = 15 * r.s;
     ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.a); ctx.scale(1, 0.62);
+    /* Ms. Moreau's: heavy cream stock, a visible edge to it, no name, no slogan, a phone number */
+    if (T.card.kind === 'celeste') {
+      ctx.fillStyle = 'rgba(0,0,0,0.34)'; ctx.fillRect(-w / 2 + 0.8, -h / 2 + 1.4, w, h);
+      ctx.fillStyle = '#cfc6b0'; ctx.fillRect(-w / 2, -h / 2 + 0.8 * r.s, w, h);
+      ctx.fillStyle = '#f3ecdc'; ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.fillStyle = '#16161a'; ctx.font = (2.3 * r.s).toFixed(2) + 'px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('555\u00b70142', 0, 0.4 * r.s);
+      ctx.restore(); return;
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-w / 2 + 0.8, -h / 2 + 1.2, w, h);
     ctx.fillStyle = '#3d1f5c'; ctx.fillRect(-w / 2, -h / 2, w, h);
     ctx.fillStyle = '#f7f3e8'; ctx.fillRect(-w / 2 + 0.9 * r.s, -h / 2 + 0.9 * r.s, w - 1.8 * r.s, h - 1.8 * r.s);
@@ -254,11 +270,11 @@
   }
 
   /* ---------------- what's in reach, or under the pointer: one place that knows how big everything is */
-  var BOX = { cup: [5, 13, 3], file: [19, 20, 5], rec: [17, 12, 4], mug: [5, 10, 2], tray: [7, 4, 3], pen: [6, 3, 3], mic: [5, 15, 2] };
+  var BOX = { cup: [5, 13, 3], file: [19, 20, 5], rec: [17, 12, 4], mug: [5, 10, 2], tray: [7, 4, 3], pen: [6, 3, 3], mic: [5, 15, 2], badge: [6, 5, 3], rkeys: [6, 5, 3], note: [7, 4, 3], tarot: [5, 5, 3] };
   T.propAt = function (x, y) {
     if (T.cardAt(x, y)) return { k: 'card', o: T.card };
     var ph = T.photoAt(x, y); if (ph) return { k: 'photo', o: ph };
-    var order = ['pen', 'cup', 'mug', 'mic', 'rec', 'file', 'tray'];
+    var order = ['note', 'rkeys', 'badge', 'tarot', 'pen', 'cup', 'mug', 'mic', 'rec', 'file', 'tray'];
     for (var i = 0; i < order.length; i++) {
       var k = order[i], p = P[k]; if (!T.here(k) || p.held || p.f) continue;
       var at = T.at(k), b = BOX[k], s = at.s;
@@ -375,7 +391,7 @@
   T.tick = function (dt) {
     var h = Math.min(dt, 0.05), key, p, i;
     for (key in P) { p = P[key]; if (p.f) { flyTick(p, h); continue; } if (p.vy || p.jump > 0) { p.vy += 26 * h; p.jump -= p.vy * h * 2.2; if (p.jump <= 0) { p.jump = 0; if (Math.abs(p.vy) > 2.5 && TR.syn) clink(key, p); p.vy = Math.abs(p.vy) > 2.5 ? -p.vy * 0.28 : 0; } } if (p.mv) mvTick(p, h); }
-    var r = P.rec; if (r.on && r.state === 'run' && room.power !== false) r.reel += h * 2.2;
+    var r = P.rec; if (r.on && r.state === 'run' && room.power !== false && !r.dead) r.reel += h * 2.2;
     r.door += ((r.state === 'flip' ? 1 : 0) - r.door) * Math.min(1, h * 8);
     var cup = P.cup; if (cup.fresh > 0) { cup.fresh = Math.min(1, cup.fresh + h * 2); cup.steam += h; }
     if (T.spill && T.spill.r < T.spill.max) { T.spill.r += h * 9; }
@@ -422,7 +438,7 @@
       /* dents from fists: a dark dish with a bright lip on the side the light's on */
       for (i = 0; i < T.dents.length; i++) { var d = T.dents[i]; p = T.pt(d.u, d.v); var r = d.r * p.s; ctx.fillStyle = 'rgba(20,22,24,0.32)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + r * 0.08, r, r * 0.42, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(235,240,242,0.32)'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.42, 0, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke(); }
       /* blood on the steel, when there's been some */
-      for (i = 0; i < T.blood.length; i++) { var bd = T.blood[i]; p = T.pt(bd.u, bd.v); ctx.fillStyle = 'rgba(' + (96 + (i % 3) * 10) + ',6,4,' + bd.a.toFixed(2) + ')'; ctx.beginPath(); ctx.ellipse(p.x, p.y, bd.r * p.s, bd.r * p.s * 0.45, 0, 0, Math.PI * 2); ctx.fill(); }
+      for (i = 0; i < T.blood.length; i++) { var bd = T.blood[i]; p = T.pt(bd.u, bd.v); ctx.fillStyle = bd.milk ? 'rgba(246,244,236,' + bd.a.toFixed(2) + ')' : 'rgba(' + (96 + (i % 3) * 10) + ',6,4,' + bd.a.toFixed(2) + ')'; ctx.beginPath(); ctx.ellipse(p.x, p.y, bd.r * p.s, bd.r * p.s * 0.45, 0, 0, Math.PI * 2); ctx.fill(); }
       /* the coffee that went over: a brown lake, a run to the edge, drips off it */
       if (T.spill) { var sp = T.spill; p = T.pt(sp.u, sp.v); ctx.fillStyle = 'rgba(52,30,14,0.82)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, sp.r * p.s, sp.r * p.s * 0.4, 0.1, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(p.x + sp.r * 0.6 * p.s, p.y + sp.r * 0.12, sp.r * 0.5 * p.s, sp.r * 0.25 * p.s, 0.3, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = 'rgba(255,230,200,0.12)'; ctx.beginPath(); ctx.ellipse(p.x - sp.r * 0.3 * p.s, p.y - sp.r * 0.1, sp.r * 0.35 * p.s, sp.r * 0.08 * p.s, 0.1, 0, Math.PI * 2); ctx.fill();
@@ -470,7 +486,7 @@
   function shadow(ctx, x, y, w, k) { ctx.fillStyle = 'rgba(0,0,0,' + (0.28 * (k == null ? 1 : k)).toFixed(3) + ')'; ctx.beginPath(); ctx.ellipse(x, y, w, w * 0.32, 0, 0, Math.PI * 2); ctx.fill(); }
   var DRAW = {
     rec: function (ctx, p, at) {
-      var s = at.s, x = at.x, y = at.y - p.jump * s, w = 30 * s, h = 14 * s, live = p.on && p.state === 'run' && room.power !== false;
+      var s = at.s, x = at.x, y = at.y - p.jump * s, w = 30 * s, h = 14 * s, live = p.on && p.state === 'run' && room.power !== false && !p.dead;
       if (!p.f) shadow(ctx, at.x, at.y + 3 * s, w * 0.6, 1 - p.jump * 0.08);
       /* the body: the front face and the top */
       ctx.fillStyle = '#1c1d1e'; ctx.fillRect(x - w / 2, y - 2 * s, w, 5 * s);
@@ -566,6 +582,52 @@
       ctx.fillStyle = '#9a9a92'; ctx.beginPath(); ctx.moveTo(-3.6 * s, -0.4 * s); ctx.lineTo(-4.5 * s, 0); ctx.lineTo(-3.6 * s, 0.4 * s); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fillRect(-3 * s, -0.5 * s, 4.4 * s, 0.25 * s);
       ctx.restore();
+    },
+    /* stage 4b. a detective's badge in its leather wallet, flipped open: the gold shield, the ID card opposite */
+    badge: function (ctx, p, at) {
+      var s = at.s, x = at.x, y = at.y - p.jump * s;
+      if (!p.f) shadow(ctx, x, y + 1.5 * s, 6 * s, 0.8);
+      ctx.save(); ctx.translate(x, y); ctx.rotate((p.a || 0) * 0.3 - 0.1); ctx.scale(1, 0.62);
+      ctx.fillStyle = '#2a1a10'; ctx.fillRect(-6.5 * s, -4.5 * s, 13 * s, 8.5 * s);
+      ctx.fillStyle = '#3a2416'; ctx.fillRect(-6.2 * s, -4.2 * s, 6 * s, 7.9 * s);
+      ctx.fillStyle = '#e8e2d0'; ctx.fillRect(0.6 * s, -3.6 * s, 5.2 * s, 6.8 * s); ctx.fillStyle = '#5a5a5a'; ctx.fillRect(1.2 * s, -2.8 * s, 2 * s, 2.4 * s); ctx.fillStyle = 'rgba(30,30,30,0.5)'; ctx.fillRect(3.6 * s, -2.6 * s, 1.8 * s, 0.4 * s); ctx.fillRect(1.2 * s, 0.6 * s, 4 * s, 0.4 * s); ctx.fillRect(1.2 * s, 1.6 * s, 3 * s, 0.4 * s);
+      ctx.fillStyle = '#d9b040'; ctx.beginPath(); ctx.moveTo(-3.2 * s, -3.6 * s); ctx.lineTo(-0.8 * s, -2.6 * s); ctx.lineTo(-1.1 * s, 0.8 * s); ctx.lineTo(-3.2 * s, 3 * s); ctx.lineTo(-5.3 * s, 0.8 * s); ctx.lineTo(-5.6 * s, -2.6 * s); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#a07e22'; ctx.beginPath(); ctx.arc(-3.2 * s, -0.5 * s, 1.1 * s, 0, Math.PI * 2); ctx.fill();
+      if (Math.sin(performance.now() / 700) > 0.9) { ctx.fillStyle = 'rgba(255,255,240,0.9)'; ctx.fillRect(-4.4 * s, -2.4 * s, 0.8 * s, 0.8 * s); }
+      ctx.restore();
+    },
+    /* the rookie's keys: a ring, a car key, a little plastic tag his mother put on it (HOME) */
+    rkeys: function (ctx, p, at) {
+      var s = at.s, x = at.x, y = at.y - p.jump * s;
+      if (!p.f) shadow(ctx, x, y + 1 * s, 5 * s, 0.6);
+      ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.62);
+      ctx.strokeStyle = '#c3c8ca'; ctx.lineWidth = 0.7 * s; ctx.beginPath(); ctx.arc(0, 0, 2 * s, 0, Math.PI * 2); ctx.stroke();
+      [[-0.5, '#c9a646'], [0.4, '#b9bec0'], [1.3, '#9da2a4'], [2.2, '#1a1a1a']].forEach(function (kk) { ctx.save(); ctx.rotate(kk[0]); ctx.fillStyle = kk[1]; ctx.fillRect(-0.5 * s, 1.8 * s, 1 * s, 4.6 * s); ctx.fillRect(-0.5 * s, 5.4 * s, 1.8 * s, 0.6 * s); ctx.restore(); });
+      ctx.fillStyle = '#e04a8a'; ctx.fillRect(-5.6 * s, -1.2 * s, 3.4 * s, 2.2 * s); ctx.fillStyle = '#fff'; ctx.font = (1.2 * s).toFixed(2) + 'px Arial'; ctx.textAlign = 'center'; ctx.fillText('HOME', -3.9 * s, 0.5 * s);
+      if (Math.sin(performance.now() / 600) > 0.92) { ctx.fillStyle = 'rgba(255,255,240,0.9)'; ctx.fillRect(1 * s, -1.6 * s, 0.8 * s, 0.8 * s); }
+      ctx.restore();
+    },
+    /* a note on lined paper folded once, slid across; when it's got the key taped to the back you can see the tape */
+    note: function (ctx, p, at) {
+      var s = at.s, x = at.x, y = at.y - p.jump * s;
+      if (!p.f) shadow(ctx, x, y + 1 * s, 6 * s, 0.6);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(0.06 + (p.a || 0) * 0.2); ctx.scale(1, 0.62);
+      ctx.fillStyle = '#fbfaf2'; ctx.fillRect(-6 * s, -4 * s, 12 * s, 8 * s);
+      ctx.fillStyle = 'rgba(60,90,170,0.4)'; for (var i = 0; i < 5; i++) ctx.fillRect(-6 * s, -2.6 * s + i * 1.4 * s, 12 * s, 0.22 * s);
+      ctx.fillStyle = 'rgba(200,40,40,0.5)'; ctx.fillRect(-4.4 * s, -4 * s, 0.25 * s, 8 * s);
+      ctx.fillStyle = 'rgba(20,20,30,0.8)'; for (i = 0; i < 3; i++) ctx.fillRect(-3.6 * s, -2.4 * s + i * 1.4 * s, (7 - i * 1.6) * s, 0.5 * s);
+      if (p.key) { ctx.fillStyle = 'rgba(230,220,180,0.75)'; ctx.fillRect(2 * s, 1.4 * s, 4.6 * s, 2 * s); ctx.fillStyle = '#9da2a4'; ctx.fillRect(2.8 * s, 2 * s, 3 * s, 0.6 * s); }
+      ctx.restore();
+    },
+    /* a tarot card, face up: a crowned refrigerator */
+    tarot: function (ctx, p, at) {
+      var s = at.s, x = at.x, y = at.y - p.jump * s;
+      if (!p.f) shadow(ctx, x, y + 1 * s, 4 * s, 0.6);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(-0.15 + (p.a || 0) * 0.2); ctx.scale(1, 0.62);
+      ctx.fillStyle = '#f2e6c8'; ctx.fillRect(-3.4 * s, -5.6 * s, 6.8 * s, 11.2 * s); ctx.strokeStyle = '#7a4a1a'; ctx.lineWidth = 0.35 * s; ctx.strokeRect(-2.9 * s, -5.1 * s, 5.8 * s, 10.2 * s);
+      ctx.fillStyle = '#5a2a5a'; ctx.fillRect(-1.4 * s, -3 * s, 2.8 * s, 5 * s); ctx.fillStyle = '#f2e6c8'; ctx.fillRect(-1.4 * s, -1.4 * s, 2.8 * s, 0.25 * s);
+      ctx.fillStyle = '#d9b040'; ctx.beginPath(); ctx.moveTo(-1.2 * s, -3.2 * s); ctx.lineTo(-0.6 * s, -4.4 * s); ctx.lineTo(0, -3.4 * s); ctx.lineTo(0.6 * s, -4.4 * s); ctx.lineTo(1.2 * s, -3.2 * s); ctx.closePath(); ctx.fill();
+      ctx.restore();
     }
   };
   /* on the floor: the cup on its side in what it held, the mug in pieces, the file splayed open, the ashtray upside down */
@@ -601,6 +663,7 @@
     var p = T.P(o.u, o.v, o.h || 0), s = p.s * (o.sz || 1);
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(o.a || 0);
     if (o.bit === 'shard') { ctx.fillStyle = '#e7e3d8'; ctx.beginPath(); ctx.moveTo(-1.4 * s, 0); ctx.lineTo(0, -1.2 * s); ctx.lineTo(1.5 * s, 0.3 * s); ctx.closePath(); ctx.fill(); }
+    else if (o.bit === 'gcard') { ctx.fillStyle = '#3d1f5c'; ctx.fillRect(-4 * s, -1.4 * s, 8 * s, 2.8 * s); ctx.fillStyle = '#f7f3e8'; ctx.fillRect(-3.6 * s, -1.1 * s, 7.2 * s, 2.2 * s); ctx.fillStyle = '#3d1f5c'; ctx.fillRect(-3 * s, -0.7 * s, 4 * s, 0.5 * s); }
     else if (o.bit === 'butt') { ctx.fillStyle = '#e8e2d2'; ctx.fillRect(-1.4 * s, -0.4 * s, 2.2 * s, 0.8 * s); ctx.fillStyle = '#c98a3c'; ctx.fillRect(0.6 * s, -0.4 * s, 0.8 * s, 0.8 * s); }
     else { ctx.fillStyle = 'rgba(120,118,112,0.7)'; ctx.beginPath(); ctx.arc(0, 0, 0.6 * s, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
@@ -796,7 +859,7 @@
   }
 
   /* ---------------- the state of it all, for the save (and back again on a reload) */
-  var KEEP = ['u', 'v', 'h', 'floor', 'spilt', 'empty', 'fresh', 'sips', 'soak', 'torn', 'bite', 'docs', 'here', 'broke', 'a', 'gone'];
+  var KEEP = ['u', 'v', 'h', 'floor', 'spilt', 'empty', 'fresh', 'sips', 'soak', 'torn', 'bite', 'docs', 'here', 'broke', 'a', 'gone', 'by', 'text', 'key', 'card', 'bk'];
   T.save = function () {
     var o = { props: {}, photos: {}, flip: { st: T.flip.st === 'flip' ? 'over' : T.flip.st, dir: T.flip.dir, tries: T.flip.tries, sh: T.flip.sh }, spills: T.spills.map(function (s) { return { u: s.u, v: s.v, r: s.max, max: s.max }; }), papers: T.papers.slice(0, 16).map(function (p) { return { u: p.u, v: p.v, h: T.FLOOR, a: p.a, w: p.w, soak: p.soak, paper: true }; }), spill: T.spill ? { u: T.spill.u, v: T.spill.v, r: T.spill.max, max: T.spill.max, drip: 1 } : null };
     for (var k in P) { var q = {}; KEEP.forEach(function (f) { if (P[k][f] != null) q[f] = P[k][f]; }); o.props[k] = q; }
@@ -817,6 +880,7 @@
     T.flip.st = 'up'; T.flip.t = 0; T.flip.tries = 0; T.flip.sh = 0; T.photoState = null;
     for (var k in P) { var p = P[k]; p.u = HOME[k].u; p.v = HOME[k].v; p.h = 0; p.floor = false; p.f = null; p.mv = null; p.gone = false; p.a = 0; p.held = null; }
     P.cup.spilt = false; P.cup.fresh = 0; P.cup.empty = false; P.cup.sips = 0; P.file.docs = 3; P.file.soak = 0; P.file.torn = 0; P.file.bite = false; P.pen.here = false; P.mug.broke = false;
+    P.badge.here = false; P.badge.by = ''; P.rkeys.here = false; P.rkeys.by = ''; P.note.here = false; P.note.text = ''; P.note.key = false; P.tarot.here = false; P.tarot.card = '';
     P.rec.on = true; P.rec.state = 'run'; P.rec.side = 'A'; P.rec.used = 0; P.rec.count = 0; room.cam.on = true;
     HN.free = false; HN.loose = 0; HN.holding = null; HN.go = null; HN.strain = null;
   };

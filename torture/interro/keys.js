@@ -28,7 +28,7 @@
   var HN = T.hands;
   function X() { return TR.irx; }
   function S() { var x = X(); return x && x.S ? x.S() : null; }
-  function dets() { return D.here().filter(function (q) { return !q.p.lawyer && q.state === 'here'; }); }
+  function dets() { return D.here().filter(function (q) { return !q.p.lawyer && !q.p.civ && q.state === 'here'; }); }
   var coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
   function now() { return performance.now(); }
 
@@ -50,6 +50,8 @@
     if (s.ring) bits.push(s.ring.name.toUpperCase() + '\'S KEYS');
     if (s.pen && s.pen.have) bits.push('A PEN');
     if (s.cuffKey && s.cuffKey.have) bits.push('A LITTLE KEY');
+    if (s.badge) bits.push('HIS BADGE');
+    if (s.doorCode && s.doorCode.known) bits.push('CODE ' + s.doorCode.code);
     if (s.cuffs === 'loose') bits.push('CUFFS OPEN');
     return bits.join(' · ');
   }
@@ -61,8 +63,10 @@
     if (s.ring) t.push('you\'re holding ' + s.ring.name + '\'s keys');
     if (s.pen && s.pen.have) t.push('there\'s a pen up your sleeve');
     if (s.cuffKey && s.cuffKey.have) t.push('you\'ve got a little handcuff key');
+    if (s.badge) t.push(s.badge.name + '\'s badge is in your sleeve');
+    if (s.doorCode && s.doorCode.known) t.push('you know the door code (' + s.doorCode.code + ')');
     if (s.cuffs === 'loose') t.push('the cuffs are open; you\'re holding them shut');
-    if (usable() || s.cuffs === 'loose') t.push(q ? (q.kind === 'alone' ? 'you\'re alone' : q.kind === 'dark' ? 'it\'s dark' : 'nobody\'s looking') : 'they\'re watching your hands');
+    if (usable() || s.cuffs === 'loose') t.push(q ? (q.kind === 'alone' ? 'you\'re alone' : q.kind === 'dark' ? 'it\'s dark' : q.kind === 'fridge' ? 'the refrigerator isn\'t looking (it doesn\'t have eyes)' : 'nobody\'s looking') : 'they\'re watching your hands');
     return t.join('. ');
   };
   K.handItems = function () {
@@ -74,7 +78,9 @@
     }
     if (s.cuffs === 'loose') {
       var cd = canDoor();
-      it.push({ label: s.ring ? 'SLIP OUT AND GO FOR THE DOOR' : EV().doorOpenNow() ? 'SLIP OUT AND RUN FOR THE OPEN DOOR' : 'THE DOOR\'S SHUT (YOU NEED A KEY, OR FOR IT TO OPEN)', disabled: !cd, cls: cd ? 'hot' : '', act: function () { K.goDoor(); } });
+      it.push({ label: s.ring ? 'SLIP OUT AND GO FOR THE DOOR' : EV().doorOpenNow() ? (TR.people && TR.people.alone ? 'SLIP OUT AND WALK OUT THE OPEN DOOR' : 'SLIP OUT AND RUN FOR THE OPEN DOOR') : 'THE DOOR\'S SHUT (YOU NEED A KEY, OR FOR IT TO OPEN)', disabled: !cd, cls: cd ? 'hot' : '', act: function () { K.goDoor(); } });
+      /* stage 4b: the keypad by the door. with the code (a refrigerator's note), it's a door; without it, three guesses */
+      if (!cd && !s.padLocked) it.push({ label: s.doorCode && s.doorCode.known ? 'SLIP OUT AND PUNCH IN THE CODE (' + s.doorCode.code + ')' : 'SLIP OUT AND TRY THE KEYPAD BY THE DOOR', cls: 'hot', act: function () { K.keypad(); } });
       it.push({ label: 'LOCK THE CUFFS BACK', act: function () { s.cuffs = 'on'; K.show(); U.toast('click. back on. nobody saw.'); X().save(); } });
     }
     if (s.ring) it.push({ label: 'DROP THE KEYS UNDER THE TABLE', act: function () { dropRing(); } });
@@ -170,7 +176,7 @@
     if (s.ring && s.cuffs !== 'off') {
       s.ring.held++;
       var own = D.get(s.ring.from);
-      if (own && own.state === 'here' && Math.random() < Math.min(0.45, 0.05 + 0.05 * s.ring.held)) return search(own, next);
+      if (own && own.state === 'here' && !s.ring.rookie && Math.random() < Math.min(0.45, 0.05 + 0.05 * s.ring.held)) return search(own, next);
     }
     if (s.cuffs === 'loose' && dets().length && !K.quiet() && Math.random() < 0.12) {
       var d = dets()[0];
@@ -234,7 +240,7 @@
   K.cuffKey = function () {
     var s = S(); if (!s.cuffKey || !s.cuffKey.have || !K.quiet()) return;
     T.reachFor(T.cx, T.yN - 10, 0.6); click();
-    s.cuffKey.have = false; free('the little key from under the table');
+    var fromFridge = s.cuffKey.from === 'the refrigerator'; s.cuffKey.have = false; free(fromFridge ? 'the cold little key from the refrigerator' : 'the little key from under the table');
   };
   /* the pen: a needle sweeping a dial, three clicks inside the green */
   K.penGame = function () {
@@ -265,10 +271,12 @@
   }
 
   /* ---------------- the door: with his keys, unlocked; without them, only when it's standing open */
-  K.goDoor = function () {
-    var s = S(), x = X(); if (s.cuffs !== 'loose' || !canDoor()) return;
-    var q = K.quiet(), ds = dets(), alone = !ds.length;
-    var run = !s.ring;
+  K.goDoor = function (o) {
+    var s = S(), x = X(), code = !!(o && o.code); if (s.cuffs !== 'loose' || !(canDoor() || code)) return;
+    var q = K.quiet(), ds = dets().filter(function (d) { return !d.p.fridge; }), alone = !ds.length;
+    /* nobody in the room and the door standing open (he quit and walked out): no need to run */
+    var run = !s.ring && !code && !(TR.people && TR.people.alone);
+    if (code) s.byCode = true;
     var p = alone ? 1 : q && q.kind === 'dark' ? 0.55 : q ? 0.3 : 0.15;
     if (run && !alone) p = Math.min(p, 0.35);
     s.cuffs = 'off'; K.show(); U.closeAll && U.closeAll();
@@ -281,10 +289,79 @@
     }
     /* out: through the door, into the hall's light, and the bullpen past it */
     room.openDoor(2.2);
-    x.note(run ? 'you run for the open door' : 'you slip out of the cuffs and let yourself out with his keys');
+    x.note(run ? 'you run for the open door' : code ? 'you slip out of the cuffs, punch in the code, and the lock clicks' : 'you slip out of the cuffs and let yourself out with his keys');
     if (TR.cctv) TR.cctv.shot('walkout', { dur: 1.6 });
     U.white(true, 600);
     setTimeout(function () { K.bullpen(alone && TR.ev && TR.ev.alone ? 'fire' : run ? 'run' : 'walk'); U.white(false, 500); }, 900);
+  };
+
+  /* ---------------- stage 4b: the keypad by the door. one code for the building, kept between nights (in this
+     browser): three digits, one of them twice. the three buttons it uses are worn shiny, if you look. it's changed after
+     somebody walks out with it */
+  var PAD = K.PAD = { x: 546, y: 138 };
+  function doorCode() {
+    var o = null; try { o = JSON.parse(localStorage.getItem('ffs_torture_door') || 'null'); } catch (e) { o = null; }
+    if (!o || !/^\d{4}$/.test(o.code)) {
+      var dg = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort(function () { return Math.random() - 0.5; }).slice(0, 3);
+      o = { code: [dg[0], dg[0], dg[1], dg[2]].sort(function () { return Math.random() - 0.5; }).join(''), worn: dg.slice().sort() };
+      try { localStorage.setItem('ffs_torture_door', JSON.stringify(o)); } catch (e) {}
+    }
+    return o;
+  }
+  K.doorCode = doorCode;
+  K.newCode = function () { try { localStorage.removeItem('ffs_torture_door'); } catch (e) {} return doorCode(); };
+  function beep(f, d, g) { var Y = TR.syn, ac = Y && Y.ctx(); if (!ac) return; Y.tone(Y.room(PAD.x), ac.currentTime + 0.01, d || 0.08, 'square', f, f, g || 0.03, 0.002); }
+  K.keypad = function () {
+    var s = S(), dc = doorCode();
+    if (s.cuffs !== 'loose') { U.toast('a keypad by the door. four digits. the ' + dc.worn.join(', the ').replace(/, the (\d)$/, ' and the $1') + ' are worn shiny. you\'re chained to a table.', 4200); X().noteOnce('he stares at the keypad by the door'); return; }
+    if (s.padLocked) { U.toast('the keypad\'s locked. one red light, very pleased with itself.'); return; }
+    if (U.closeAll) U.closeAll();
+    var keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, '*', 0, '#'];
+    var known = s.doorCode && s.doorCode.known;
+    var html = '<div class="mg-pad"><p class="mg-h">THE KEYPAD BY THE DOOR</p><div class="pad-box"><i class="pad-led"></i><div class="pad-scr">____</div><div class="pad-keys">' + keys.map(function (k) { return '<button type="button" data-k="' + k + '"' + (dc.worn.indexOf(k) >= 0 ? ' class="worn"' : '') + '>' + k + '</button>'; }).join('') + '</div></div><p class="mg-s">' + (known ? 'the note said ' + s.doorCode.code.split('').join('-') + '.' : 'four digits. three of the buttons are worn shiny. ' + (3 - (s.padTries || 0)) + ' tries before it locks.') + '</p></div>';
+    var g = K.game = U.minigame(html, { onClose: function () { K.game = null; } });
+    var scr = g.querySelector('.pad-scr'), led = g.querySelector('.pad-led'), entry = '', done = false;
+    function show() { scr.textContent = (entry + '____').slice(0, 4).replace(/\d/g, '*'); }
+    g.querySelectorAll('.pad-keys button').forEach(function (b) {
+      b.onclick = function () {
+        if (done) return;
+        var k = b.getAttribute('data-k');
+        if (k === '*') { entry = ''; show(); beep(900, 0.05); return; }
+        if (k === '#') return;
+        entry += k; show(); beep(1400, 0.05);
+        if (entry.length < 4) return;
+        done = true;
+        if (entry === dc.code) {
+          led.className = 'pad-led ok'; beep(1800, 0.07); setTimeout(function () { beep(2200, 0.09); }, 110);
+          setTimeout(function () { U.closeMinigame(); K.goDoor({ code: true }); }, 650);
+          return;
+        }
+        s.padTries = (s.padTries || 0) + 1;
+        led.className = 'pad-led bad'; beep(220, 0.35, 0.05);
+        var ds = dets().filter(function (d) { return !d.p.fridge; });
+        var heard = ds.length && !K.quiet() && Math.random() < 0.45;
+        if (s.padTries >= 3) {
+          s.padLocked = true; beep(180, 1.2, 0.06);
+          setTimeout(function () { U.closeMinigame(); if (ds.length && Math.random() < 0.7) { X().bark(ds[0], pick(['What is that noise? ...HEY.', 'Who\'s at the... HE\'S AT THE DOOR.']), { shout: true }); setTimeout(function () { s.cuffs = 'off'; K.caught(ds[0], 'keypad'); }, 1200); } else U.toast('the keypad locks itself. one red light. great.'); X().save(); }, 900);
+          return;
+        }
+        if (heard) { setTimeout(function () { U.closeMinigame(); X().bark(ds[0], pick(['Hey. HEY. Sit DOWN.', 'Is he... is he trying the KEYPAD?']), { shout: true }); setTimeout(function () { s.cuffs = 'off'; K.caught(ds[0], 'keypad'); }, 1200); }, 500); return; }
+        setTimeout(function () { if (!K.game) return; entry = ''; done = false; show(); led.className = 'pad-led'; var ms = g.querySelector('.mg-s'); if (ms && !known) ms.textContent = 'wrong. ' + (3 - s.padTries) + ' tr' + (3 - s.padTries === 1 ? 'y' : 'ies') + ' left before it locks.'; }, 700);
+        X().save();
+      };
+    });
+    show();
+  };
+  /* on the wall, right of the door: a steel keypad. the worn buttons shine a little when the light catches them */
+  K.drawWall = function (ctx) {
+    var dc = doorCode(), x = PAD.x, y = PAD.y;
+    ctx.save();
+    ctx.fillStyle = '#3a3c3e'; ctx.fillRect(x - 6, y - 9, 12, 18); ctx.fillStyle = '#26282a'; ctx.fillRect(x - 6, y + 8, 12, 1);
+    ctx.fillStyle = '#1a1c1c'; ctx.fillRect(x - 4.5, y - 7.5, 9, 3);
+    var s = S(), lc = s && s.padLocked ? '255,40,30' : '200,40,30'; ctx.fillStyle = 'rgba(' + lc + ',' + (0.5 + 0.4 * Math.sin(performance.now() / 600)).toFixed(2) + ')'; ctx.fillRect(x + 2.5, y - 6.8, 1.2, 1.2);
+    var ks = [1, 2, 3, 4, 5, 6, 7, 8, 9, '*', 0, '#'];
+    ks.forEach(function (k, i) { var bx = x - 4.2 + (i % 3) * 3, by = y - 3.2 + Math.floor(i / 3) * 2.8; ctx.fillStyle = dc.worn.indexOf(k) >= 0 ? '#a8acae' : '#7c8082'; ctx.fillRect(bx, by, 2.2, 2); });
+    ctx.restore();
   };
 
   /* ---------------- caught: they take it all back, and one of them makes sure you remember it */
@@ -307,8 +384,9 @@
     (s.case.injuries = s.case.injuries || []).push({ what: 'a black eye', where: 'left eye', by: by, caught: true });
     s.blackEye = by;
     x.charge('Attempted escape');
-    if (how === 'palm' || how === 'search' || /keys/.test(had)) x.charge('Theft of police property');
-    x.notes.push('HE WAS CAUGHT TRYING TO ESCAPE (' + ({ palm: 'grabbing a detective\'s keys off his belt', search: 'with ' + had + ' hidden in his hand', loose: 'with his cuffs undone', heard: 'working his cuffs in the dark', door: 'going for the door', bullpen: 'halfway across the bullpen' }[how] || how) + '). ' + by + ' gave him a black eye for it. Attempted escape is on the charges now, and nobody is getting close to him again tonight');
+    if (how === 'palm' || how === 'search' || how === 'badge' || /keys/.test(had)) x.charge('Theft of police property');
+    if (s.badge) { s.badge = null; }
+    x.notes.push('HE WAS CAUGHT TRYING TO ESCAPE (' + ({ palm: 'grabbing a detective\'s keys off his belt', search: 'with ' + had + ' hidden in his hand', loose: 'with his cuffs undone', heard: 'working his cuffs in the dark', door: 'going for the door', bullpen: 'halfway across the bullpen', badge: 'with a detective\'s badge up his sleeve', keypad: 'punching numbers into the keypad by the door' }[how] || how) + '). ' + by + ' gave him a black eye for it. Attempted escape is on the charges now, and nobody is getting close to him again tonight');
     if (TR.cctv) TR.cctv.shot('caught', { dur: 2.2 });
     if (d) { D.mood(d, 'furious'); dets().forEach(function (q) { q.noLoom = true; }); }
     setTimeout(function () { x.setBusy(false); x.save(); }, 2600);
@@ -332,7 +410,7 @@
     if (Math.random() < 0.5) { cops[2].fridge = true; }
     if (mode === 'fire') cops = cops.filter(function (c, i) { return i === 0 || i === 4; });
     var walkers = mode === 'fire' ? [{ d: 30, sp: 24 }, { d: 70, sp: 22 }, { d: -20, sp: 26 }] : [];
-    K.bp = { cv: cv, ctx: cv.getContext('2d'), mode: mode, d: 0, L: plen(), walking: false, running: mode === 'run', t: 0, cops: cops, walkers: walkers, sarge: { x: 392, y: 222, said: false, notice: 0 }, you: you, mug: mug, alarm: mode === 'run', done: false, choice: null, stillT: 0, hey: null };
+    K.bp = { badge: !!s.badge, cv: cv, ctx: cv.getContext('2d'), mode: mode, d: 0, L: plen(), walking: false, running: mode === 'run', t: 0, cops: cops, walkers: walkers, sarge: { x: 392, y: 222, said: false, notice: 0 }, you: you, mug: mug, alarm: mode === 'run', done: false, choice: null, stillT: 0, hey: null };
     if (mode === 'run') cops.forEach(function (c) { c.state = 'chase'; c.up = 1; });
     U.lock(true); U.clearLines(); if (U.chip) U.chip('');
     U.bullpen(true, { onWalk: function (on) { if (K.bp) K.bp.walking = on; }, onRun: function () { if (K.bp && !K.bp.running) { K.bp.running = true; alarm('run'); } }, onChoice: function (c) { choose(c); } });
@@ -361,7 +439,7 @@
     var me = along(b.d);
     if (!sp && !b.choice) b.stillT += h; else b.stillT = 0;
     /* the sergeant at the front desk, as you pass */
-    if (!b.sarge.said && me.x > 336 && b.mode !== 'run' && !b.alarm) { b.sarge.said = true; b.choice = true; U.bullpenChoice(['NOD', 'SAY "NIGHT"', 'KEEP WALKING']); X().line({ tag: 'DESK SERGEANT', text: 'Night.', dur: 0.3, col: '#c8c0a8' }); setTimeout(function () { if (K.bp && K.bp.choice) choose('ignore'); }, 2600); }
+    if (!b.sarge.said && me.x > 336 && b.mode !== 'run' && !b.alarm) { b.sarge.said = true; b.choice = true; U.bullpenChoice(['NOD', 'SAY "NIGHT"', 'KEEP WALKING']); X().line({ tag: 'DESK SERGEANT', text: b.badge ? 'Night, detective.' : 'Night.', dur: 0.3, col: '#c8c0a8' }); setTimeout(function () { if (K.bp && K.bp.choice) choose('ignore'); }, 2600); }
     /* the men at the desks: work, look up now and then; a look that catches you doing something odd fills up */
     b.cops.forEach(function (c) {
       if (c.state === 'chase') {
@@ -376,6 +454,8 @@
       if (c.look > 0.6 && dist < 120 && !c.fridge) {
         var rate = b.stillT > 0.8 ? 0.7 : sp ? 0.06 : 0.25;
         if (b.mode === 'fire') rate *= 0.3;
+        /* a detective's badge on your belt: you look like you work here */
+        if (b.badge) rate *= 0.35;
         c.notice += rate * h * (1.2 - dist / 120);
         if (c.notice >= 1) { alarm('seen'); }
       } else c.notice = Math.max(0, c.notice - h * 0.05);

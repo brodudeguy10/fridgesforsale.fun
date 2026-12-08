@@ -49,9 +49,17 @@
     burned: { label: 'burned-out', desc: 'twenty years too many: tired, dry, darkly funny, has seen worse than this one, nothing surprises them, wants to go home', want: 'to close this the easy way and go home: a confession, a name, anything they can type up', swear: [1, 2], temper: [3, 6], moods: ['tired', 'bored'], acts: ['coffee', 'file', 'stare', 'pace'] },
     book: { label: 'by-the-book', desc: 'procedure and precise wording: reads him his rights, makes sure the tape is running, cold, methodical, never bluffs on the record', want: 'an airtight case that holds up in court: facts, times, a statement that matches the evidence', swear: [0, 0], temper: [2, 5], moods: ['calm', 'annoyed'], acts: ['file', 'stare', 'point'] },
     dirty: { label: 'dirty', desc: 'on the take: more interested in what is in it for them than in justice; offers "arrangements" off the record; dangerous when the recorder is off', want: 'something they can use: money, a name they can sell, a favour, or a quick confession that keeps people away from the things they are into', swear: [1, 3], temper: [4, 8], moods: ['smug', 'calm'], acts: ['recorder_off', 'lean', 'stare', 'coffee'] },
-    truecrime: { label: 'true-crime obsessive', desc: 'runs a true-crime podcast nobody listens to; fascinated by the suspect, wants every detail, the method, the why; a little too excited, keeps saying this would make a great episode', want: 'the whole story, every detail, the why of it; and a confession, ideally a quotable one', swear: [0, 2], temper: [2, 6], moods: ['amused', 'calm'], acts: ['file', 'lean', 'point', 'pace'] }
+    truecrime: { label: 'true-crime obsessive', desc: 'runs a true-crime podcast nobody listens to; fascinated by the suspect, wants every detail, the method, the why; a little too excited, keeps saying this would make a great episode', want: 'the whole story, every detail, the why of it; and a confession, ideally a quotable one', swear: [0, 2], temper: [2, 6], moods: ['amused', 'calm'], acts: ['file', 'lean', 'point', 'pace'] },
+    /* stage 4b: the ones who don't come every night */
+    rookie: { label: 'rookie (first day as a detective)', desc: 'day one: reads every question off a stack of index cards, believes most of what he is told until his partner corrects him, tries to sound tough and it does not land, apologises by reflex', want: 'to not screw up his first interview in front of his partner; a confession would make his whole year', swear: [0, 1], temper: [2, 5], moods: ['nervous', 'calm'], acts: ['cards', 'file', 'stare', 'point'] },
+    psychic: { label: 'psychic consultant', desc: 'not a detective at all: a psychic the department hired by mistake (the form said PSYCHIATRIST); she has visions right there in the room, dramatic and vague, reads auras, talks to the room\'s "energy"; the captain swears she has never been wrong', want: 'to see the truth in a vision and be believed; if the suspect plays along with her visions, she comes to believe he is innocent and says so', swear: [0, 0], temper: [1, 3], moods: ['calm', 'amused'], acts: ['vision', 'stare'] },
+    legend: { label: 'the legend (retired)', desc: 'retired, pulled back for this one case: the detective who arrested Ren. slow, quiet, unhurried, never raises his voice, stares; has seen everything twice; respects silence and nerve, despises begging, bluster and babble', want: 'to know, for himself, whether this is his guy. if the suspect shows real nerve, he can decide he is not, and walk him', swear: [1, 2], temper: [2, 5], moods: ['calm', 'tired'], acts: ['stare', 'file', 'coffee'] },
+    fridge: { label: 'a refrigerator in a trench coat', desc: 'a refrigerator, in a trench coat and a fedora, with a detective\'s badge clipped to the coat. it hums. it never speaks: it slides notes across the table. nobody in the building has ever acknowledged that it is a refrigerator', want: 'nobody knows. it hums', swear: [0, 0], temper: [0, 1], moods: ['calm'], acts: ['note'] }
   };
   D.ROLES = ROLES;
+  /* the six that work this room most nights (the rest are rare, and some of them are one of a kind) */
+  D.BASIC = ['bad', 'good', 'burned', 'book', 'dirty', 'truecrime'];
+  D.SPECIAL = { rookie: 1, psychic: 1, legend: 1, fridge: 1 };
   var ORIGIN = ['came up through narcotics', 'spent nine years in vice', 'transferred in from Port Kelvin PD after a car chase that ended in the river', 'was military police before this', 'is a third-generation cop (his father worked this same room)', 'taught high school chemistry before the academy', 'was a public defender before he switched sides', 'worked the Palace Club robbery and never closed it', 'did two years undercover at the Fridge Palace and still dreams about the slot machines', 'started in traffic and talks about it like it was a war', 'got here from the bomb squad and does not explain why', 'was a paramedic first, so the bodies do not bother him', 'came over from Internal Affairs and nobody has forgiven him'];
   var HOME = ['divorced twice', 'has a teenage daughter who stopped calling', 'quit smoking three days ago and is not handling it', 'is training for a half marathon and brings it up constantly', 'lives with his mother', 'just had a baby and has not slept in a month', 'owes money to people at the Palace Club', 'has a bad knee from a foot chase in 2009', 'collects vinyl and has opinions', 'is up for promotion and needs this one', 'is nineteen days from retirement and counting', 'is in couples therapy and uses the techniques on suspects', 'keeps a goldfish on his desk named Miranda', 'lost forty dollars to Three Cup Nicky last week and is still angry about it'];
   var CAREER = ['closed the Marlow Street strangler case', 'has the best confession rate in the precinct', 'was on desk duty last year for "an incident"', 'got shot once in 2011 and brings it up', 'testified in a corruption trial and nobody trusts him since', 'has a wall of commendations and no friends', 'lost a big case on a technicality and hates lawyers', 'got a confession out of a mime once (it took eleven hours)', 'once arrested Ren and let him go, and regrets it', 'is the only one in the building who has never lost money to Three Cup Nicky'];
@@ -97,6 +105,30 @@
     w.ring = chance(0.5);
     w.badge = jacket ? 'belt' : chance(0.4) ? 'neck' : 'belt';
     w.tattoo = role === 'bad' && w.rolled && chance(0.4) ? pick(['anchor', 'MOM', 'dagger']) : null;
+    /* the rookie: a jacket a size too big, a clip-on tie, the badge on a chain round his neck (still shiny), a lanyard
+       that says DAY ONE in somebody's handwriting */
+    if (role === 'rookie') {
+      w.hair.gray = 0; w.hair.style = female ? pick(['pony', 'bun', 'crop']) : pick(['crop', 'buzz', 'curly', 'flat', 'crop']);
+      w.facial = !female && chance(0.3) ? 'pencil' : null; w.glasses = chance(0.25) ? 'thick' : null;
+      w.jacket = pick(JACKET); w.big = true; w.rolled = false; w.holster = false; w.suspenders = false; w.vest = null;
+      w.tie = { col: pick(TIE), pat: 'plain', loose: 0, clip: true }; w.badge = 'neck'; w.shiny = true; w.lanyard = 'DAY ONE'; w.watch = 'black'; w.ring = false;
+    }
+    /* the psychic: a shawl, hoops, a crystal on a chain, bangles that clink, a scarf over her hair, a CONSULTANT
+       lanyard and no badge at all */
+    if (role === 'psychic') {
+      w.hair = { col: pick(['#59412b', '#7a5a3a', '#2a1d14', '#a0522d']), gray: 0.45, style: 'long' }; w.facial = null; w.glasses = null;
+      w.jacket = null; w.rolled = false; w.holster = false; w.suspenders = false; w.vest = null; w.tie = null; w.tattoo = null;
+      w.shirt = pick(['#7a3a6a', '#3a5a7a', '#8a5a2a', '#4a6a4a']); w.shawl = pick(['#5a2a5a', '#2a4a6a', '#8a4a1a', '#3a5a3a']);
+      w.hoops = true; w.pendant = true; w.bangles = true; w.headscarf = pick(['#c94a2a', '#5a2a8a', '#2a7a7a']); w.badge = null; w.lanyard = 'CONSULTANT'; w.watch = null; w.ring = true;
+    }
+    /* the legend: white hair, a walrus moustache gone yellow at the edges, reading glasses down his nose, the beige
+       trench coat he wore the night he brought Ren in, a fedora he won't take off indoors */
+    if (role === 'legend') {
+      w.hair = { col: '#d8d4cc', gray: 1, style: pick(['comb', 'slick']) }; w.facial = 'walrus'; w.glasses = null; w.readers = true;
+      w.jacket = '#9a8a66'; w.trench = true; w.rolled = false; w.holster = false; w.suspenders = false; w.vest = null;
+      w.tie = { col: '#5a1a1a', pat: 'stripe', loose: 0.35 }; w.fedora = '#4a4038'; w.badge = 'neck'; w.watch = 'gold'; w.ring = true;
+    }
+    if (role === 'fridge') { w.fridge = true; w.badge = 'coat'; w.tie = null; w.jacket = null; }
     return w;
   }
 
@@ -126,36 +158,100 @@
     if (role === 'good') p.voice = pick(['warm and fatherly, calls you "son" or "kid"', 'folksy, full of sayings from his grandmother', 'formal and precise, almost polite']);
     if (role === 'burned') p.voice = pick(['dry deadpan, never laughs at his own jokes', 'gravelly, two packs a day for thirty years', 'clipped and flat, short sentences']);
     if (female) { p.voice = p.voice.replace(/\bhis\b/g, 'her').replace(/"son" or "kid"/, '"honey" or "kid"'); p.backstory = p.backstory.map(function (s) { return s.replace(/\bhis\b/g, 'her').replace(/\bhe\b/g, 'she').replace(/\bhim\b/g, 'her'); }); p.tell = { t: p.tell.t.replace(/\bhis\b/g, 'her').replace(/\bhimself\b/g, 'herself').replace(/\bhe\b/g, 'she'), vis: p.tell.vis }; }
-    p.look = lookFor(role, female, age);
+    special(p, role, female);
+    p.look = lookFor(role, p.female, p.age);
     if (p.tell.vis === 'glasses' && !p.look.glasses) p.look.glasses = 'wire';
     if (p.tell.vis === 'ring') p.look.ring = true;
     if (p.tell.vis === 'cig') p.look.cig = true;
     return p;
   };
-  D.pronoun = function (p) { return p.female ? { he: 'she', him: 'her', his: 'her' } : { he: 'he', him: 'him', his: 'his' }; };
-  D.name = function (p) { return p.lawyer ? p.first + ' ' + p.last : (p.rank === 'Detective Sergeant' ? 'Det. Sgt. ' : 'Det. ') + p.last; };
-  D.tag = function (p) { return p.lawyer ? 'MR. ' + p.last.toUpperCase() + ' (YOUR LAWYER)' : (p.rank === 'Detective Sergeant' ? 'DET. SGT. ' : 'DET. ') + p.last.toUpperCase(); };
+  /* stage 4b: who the rare ones are. three of them are one of a kind (the same legend, the same psychic, the same
+     refrigerator every time, kept with the rest of the ones you've met); the rookie is somebody new every time */
+  var ROOKIE_ORIGIN = ['made detective yesterday after four years in a patrol car', 'came top of his class at the academy and mentions it', 'was a mall cop before the academy and does not mention it', 'grew up watching cop shows and it shows', 'transferred up from the evidence room, where he was very good at labels'];
+  var ROOKIE_HOME = ['still lives with his parents, who are very proud', 'has a mother who made him a packed lunch for his first day', 'bought this suit on Saturday and the tag is still on the sleeve', 'practiced his questions in the mirror all weekend', 'has a girlfriend who thinks this is like television'];
+  function special(p, role, female) {
+    if (role === 'rookie') {
+      p.years = 0; p.age = Math.round(rnd(23, 27)); p.rank = 'Detective'; p.rookie = true;
+      p.voice = pick(['nervous energy, jumps between topics', 'formal and precise, almost polite', 'tries to sound gravelly and keeps forgetting to']) + ', reading off his index cards';
+      p.backstory = [pick(ROOKIE_ORIGIN), pick(ROOKIE_HOME), 'today is his first day as a detective'];
+      p.tactics = ['whatever is on the next index card', 'repeating what his partner just said, louder', 'believing him, then being corrected'];
+      p.tell = { t: 'shuffles to the next index card when he is lost', vis: 'cards' };
+      p.tagName = 'DET. ' + p.last.toUpperCase() + ' (DAY ONE)';
+      if (female) { p.voice = p.voice.replace(/\bhis\b/g, 'her'); p.backstory = p.backstory.map(function (s) { return s.replace(/\bhis\b/g, 'her').replace(/\bhe\b/g, 'she').replace(/\bhim\b/g, 'her'); }); p.tell.t = p.tell.t.replace(/\bhe\b/g, 'she'); }
+    }
+    if (role === 'psychic') {
+      p.id = 'PSYCHIC'; p.fixed = true; p.female = true; p.first = 'Opal'; p.last = 'Starling'; p.age = 58; p.years = 3; p.rank = 'Consultant'; p.noKeys = true;
+      p.voice = 'breathy and certain, long pauses, talks about energy and auras, calls everyone "dear"'; p.pitch = 186;
+      p.backstory = ['was hired by the department in 2023 when somebody ticked the wrong box on a form (it said PSYCHIATRIST)', 'reads tarot at the Palace Club on weekends, by the cloakroom', 'the captain swears she found the Kessler girl from a dream, and believes every word she says'];
+      p.tactics = ['visions', 'reading his aura out loud', 'holding his hand across the table (he is cuffed, so she holds the cuffs)'];
+      p.tell = { t: 'touches her crystal right before a vision comes', vis: 'pendant' };
+      p.dispName = 'Ms. Starling'; p.tagName = 'MS. STARLING (PSYCHIC)';
+    }
+    if (role === 'legend') {
+      p.id = 'LEGEND'; p.fixed = true; p.female = false; p.first = 'Dutch'; p.last = 'Halvorsen'; p.age = 71; p.years = 41; p.rank = 'Detective Sergeant (ret.)';
+      p.voice = 'gravelly and slow, never in a hurry, says "son" a lot, leaves long silences on purpose'; p.pitch = 92;
+      p.backstory = ['arrested Ren himself, and sat across this same table from him for nine hours', 'carved the 38 into this table with his car key the night Ren walked out of this room', 'retired two years ago; the captain pulled him back for this one case and he came in his old coat'];
+      p.tactics = ['long silences until you fill them', 'one quiet question, asked again and again', 'watching your hands, not your face'];
+      p.tell = { t: 'taps the carved 38 on the table when he has made up his mind', vis: 'tap' };
+      p.dispName = 'Det. (Ret.) Halvorsen'; p.tagName = 'DET. (RET.) HALVORSEN';
+    }
+    if (role === 'fridge') {
+      p.id = 'FRIDGE'; p.fixed = true; p.female = false; p.first = 'Frigidaire'; p.last = 'Frigidaire'; p.age = 12; p.years = 9; p.rank = 'Detective'; p.fridge = true; p.noKeys = true;
+      p.voice = 'does not speak. hums. slides notes'; p.pitch = 58; p.swear = 0; p.temper = 0;
+      p.backstory = ['came in through the loading dock one night in 2017 and nobody asked', 'has the best clearance rate in the building, and nobody knows how', 'is kept at 37 degrees'];
+      p.tactics = ['the notes', 'the hum', 'waiting'];
+      p.tell = { t: 'hums a little louder when it knows something', vis: 'hum' };
+      p.dispName = 'Det. Frigidaire'; p.tagName = 'DET. FRIGIDAIRE';
+    }
+  }
+  D.pronoun = function (p) { return p.fridge ? { he: 'it', him: 'it', his: 'its' } : p.female ? { he: 'she', him: 'her', his: 'her' } : { he: 'he', him: 'him', his: 'his' }; };
+  D.name = function (p) { return p.dispName ? p.dispName : p.lawyer ? p.first + ' ' + p.last : (p.rank === 'Detective Sergeant' ? 'Det. Sgt. ' : 'Det. ') + p.last; };
+  D.tag = function (p) { return p.tagName ? p.tagName : p.lawyer ? 'MR. ' + p.last.toUpperCase() + ' (YOUR LAWYER)' : (p.rank === 'Detective Sergeant' ? 'DET. SGT. ' : 'DET. ') + p.last.toUpperCase(); };
 
   /* the lineup: one alone (45%), a pair (35%: usually good and bad), or one and then a second when it's called for (20%).
      a detective you've met before comes back sometimes */
-  D.lineup = function (caseInfo) {
+  /* stage 4b: now and then somebody else. a refrigerator in a trench coat (very rare, always alone), the legend (pulled
+     back for one case, with a partner), a rookie on his first day (with the partner who has to correct him), the
+     psychic (with whoever drew the short straw, or sent in partway through). force: { fridge, legend, rookie, psychic } */
+  var FIXED = { legend: 'LEGEND', psychic: 'PSYCHIC', fridge: 'FRIDGE' };
+  D.lineup = function (caseInfo, force) {
+    force = force || {};
     var r = Math.random(), kind = r < 0.45 ? 'solo' : r < 0.8 ? 'pair' : 'tag';
-    var roles = Object.keys(ROLES);
+    /* the console can say how many, too: solo, pair or tag */
+    var fk = force.solo ? 'solo' : force.pair ? 'pair' : force.tag ? 'tag' : null; if (fk) kind = fk;
+    var roles = D.BASIC;
     var heavy = caseInfo && caseInfo.severity > 60;
+    var store = D.load(), alive = function (id) { var q = store.list.filter(function (x) { return x.id === id; })[0]; return !q || !q.retired; };
+    var spec = ['fridge', 'legend', 'rookie', 'psychic'].filter(function (k) { return force[k]; })[0] || null;
+    if (!spec) { var r0 = Math.random(); spec = r0 < 0.015 ? 'fridge' : r0 < 0.065 ? 'legend' : r0 < 0.145 ? 'rookie' : r0 < 0.195 ? 'psychic' : null; }
+    /* the refrigerator only ever works alone: when the console asked for two, the dice don't get to send it */
+    if (spec === 'fridge' && !force.fridge && fk && fk !== 'solo') spec = null;
+    /* the one-of-a-kind ones stay gone once they're gone */
+    if (spec && FIXED[spec] && !alive(FIXED[spec]) && !force[spec]) spec = null;
     var a, b;
-    if (kind === 'pair') { if (chance(0.6)) { a = 'bad'; b = 'good'; } else { a = pick(roles); b = pick(roles.filter(function (x) { return x !== a; })); } }
+    if (spec === 'fridge') { kind = 'solo'; a = 'fridge'; b = null; }
+    else if (spec && fk === 'solo') { a = spec; b = null; }
+    else if (spec === 'legend') { kind = fk || (chance(0.8) ? 'pair' : 'tag'); a = pick(roles.filter(function (x) { return x !== 'dirty'; })); b = 'legend'; }
+    else if (spec === 'rookie') { kind = fk || (chance(0.8) ? 'pair' : 'tag'); if (kind === 'pair') { a = pick(['book', 'burned', 'bad', 'good']); b = 'rookie'; } else { a = 'rookie'; b = pick(['book', 'burned', 'bad']); } }
+    else if (spec === 'psychic') { kind = fk || (chance(0.6) ? 'pair' : 'tag'); a = pick(['book', 'burned', 'bad', 'good', 'truecrime']); b = 'psychic'; }
+    else if (kind === 'pair') { if (chance(0.6)) { a = 'bad'; b = 'good'; } else { a = pick(roles); b = pick(roles.filter(function (x) { return x !== a; })); } }
     else { a = heavy && chance(0.35) ? 'bad' : pick(roles); b = kind === 'tag' ? pick(roles.filter(function (x) { return x !== a; })) : null; }
-    var store = D.load(), back = store.list.filter(function (p) { return p.met && p.met.length && !p.retired; });
+    var back = store.list.filter(function (p) { return p.met && p.met.length && !p.retired && !p.fixed && p.role !== 'rookie' && !D.SPECIAL[p.role]; });
     var out = [], used = [];
     [a, b].forEach(function (role, i) {
       if (!role) return;
       var p = null;
-      var ret = back.filter(function (q) { return used.indexOf(q.id) < 0; });
-      if (ret.length && chance(i === 0 ? 0.32 : 0.22)) { p = pick(ret); p.returning = true; }
-      else p = D.make(role, { avoid: out });
+      if (FIXED[role]) {
+        p = store.list.filter(function (q) { return q.id === FIXED[role]; })[0];
+        if (p) { p = JSON.parse(JSON.stringify(p)); p.returning = !!(p.met && p.met.length); delete p.retired; } else p = D.make(role, { avoid: out });
+      } else {
+        var ret = back.filter(function (q) { return used.indexOf(q.id) < 0; });
+        if (role !== 'rookie' && ret.length && chance(i === 0 ? (spec ? 0.2 : 0.32) : 0.22) && !(spec && D.SPECIAL[role])) { p = pick(ret); p.returning = true; }
+        else p = D.make(role, { avoid: out });
+      }
       used.push(p.id); out.push(p);
     });
-    return { kind: kind, dets: out };
+    return { kind: kind, dets: out, spec: spec };
   };
 
   /* ---------------- in the room: a body, dressed */
@@ -216,7 +312,8 @@
     var d = D.spawn(p, key, room.door.cx, { enter: true });
     if (!d) return null;
     room.openDoor(1.6);
-    var others = D.here().filter(function (q) { return q !== d; });
+    /* the people who aren't detectives (the tech, the doctor, the lawyers) don't move anybody over, and don't get moved */
+    var others = p.civ || p.lawyer ? [] : D.here().filter(function (q) { return q !== d && !q.p.civ && !q.p.lawyer; });
     d.post = others.length ? (others[0].post > 280 ? POSTS.pair[0] : POSTS.pair[1]) : POSTS.solo[0];
     if (others.length) { var o = others[0]; o.post = d.post === POSTS.pair[0] ? POSTS.pair[1] : POSTS.pair[0]; }
     return d;
@@ -261,6 +358,8 @@
       case 'loom': a = tab(-10 * S, 0.3); b = tab(10 * S, 0.3); o.R = { x: a.x, y: a.y, bend: true, on: true }; o.L = { x: b.x, y: b.y, bend: true, on: true }; break;
       /* reading off a card held up in front of him */
       case 'card': o.L = { x: x + 5 * S, y: c.y + 6 * S, bend: true }; o.R = { x: x - 4 * S, y: c.y + 7 * S, bend: true }; break;
+      /* a hand to the crystal on her chest */
+      case 'pendant': o.R = { x: x - 1 * S, y: c.y - 2 * S, bend: true }; o.L = { x: x + 8 * S, y: c.y + 9 * S, bend: true }; break;
       default: return null;
     }
     return o;
@@ -300,6 +399,7 @@
   D.say = function (d, text, o) {
     o = o || {};
     var g = d.g; if (!g || g.cleared || !g.alive) return 0;
+    if (d.p.fridge) return fridgeHum(d, text);
     var hd = g.parts.head; if (hd.gone || !hd.attached) return 0;
     var Y = TR.syn, loud = o.shout || d.mood === 'furious' || d.mood === 'angry' && /!/.test(text);
     var live = Y && Y.ok() && Y.ctx().state === 'running';
@@ -309,14 +409,29 @@
     return dur;
   };
 
+  /* the refrigerator, "talking": its compressor swells and bends, a rattle, a click when it's done. as long as a line
+     would take, roughly, so the note it slides has time to land */
+  function fridgeHum(d, text) {
+    var dur = clamp(String(text || '').length * 0.035 + 0.8, 0.9, 3.2);
+    d.talkUntil = G.t + dur; d.humUp = G.t;
+    var Y = TR.syn, ac = Y && Y.ctx(); if (!ac || ac.state !== 'running') return dur;
+    var o = Y.room(BODY.com(d.g).x), t = ac.currentTime + 0.02, f = 58 + rnd(-3, 3);
+    Y.tone(o, t, dur, 'sawtooth', f, f * rnd(0.92, 1.12), 0.028, 0.18);
+    Y.tone(o, t + 0.05, dur * 0.9, 'triangle', f * 2, f * 2 * rnd(0.95, 1.08), 0.016, 0.22);
+    for (var i = 0; i < 3; i++) Y.noise(o, t + rnd(0.1, dur), 0.05, 'bandpass', rnd(300, 600), 200, 2, 0.04, 0.004);
+    Y.noise(o, t + dur, 0.03, 'highpass', 1800, 1800, 0.8, 0.12, 0.001);
+    return dur;
+  }
+
   /* ---------------- what they do (the scene says it, or they do it while they think) */
-  var AT_TABLE = { slam: 1, lean: 1, table: 1, photo: 1, give_coffee: 1, recorder_off: 1, recorder_on: 1, pen: 1, slide_near: 1, pull_away: 1, flip_table: 1, flip_tape: 1 };
+  var AT_TABLE = { slam: 1, lean: 1, table: 1, photo: 1, give_coffee: 1, recorder_off: 1, recorder_on: 1, pen: 1, slide_near: 1, pull_away: 1, flip_table: 1, flip_tape: 1, quit: 1, tap: 1 };
   /* once the table's over, what they meant to do on it turns into what they can do without it */
   var NO_TABLE = { slam: 'point', lean: 'loom', table: 'cross', give_coffee: 'point', pen: 'none', flip_table: 'point' };
   D.span = function (d) { var n = D.here().length; return n > 1 ? (d.home < 280 ? [196, 266] : [294, 364]) : [196, 364]; };
   D.act = function (d, what, o) {
     o = o || {};
     if (!d || !d.g || d.g.cleared || !d.g.alive) return 0;
+    if (d.p.fridge) return fridgeAct(d, what, o);
     if (T.flip.st !== 'up' && NO_TABLE[what]) what = NO_TABLE[what];
     /* something done at the table, from away from it: he walks over first */
     if (AT_TABLE[what] && !o.now) {
@@ -347,9 +462,45 @@
       case 'flip_tape': D.setPose(d, 'reach'); s = T.at('rec'); d.reach = { x: s.x + 2, y: s.y - 5 }; return 0.7;
       case 'rights': D.setPose(d, 'card'); d.held = 'card'; d.lookAt = { x: d.g.parts.chest.body.position.x, y: d.g.parts.chest.body.position.y + 40 }; setTimeout(function () { if (d.held === 'card') { d.held = null; if (d.pose === 'card') D.setPose(d, 'cross'); d.lookAt = 'you'; } }, 5200); return 0.3;
       case 'back': D.setPose(d, 'back'); d.lookAt = 'you'; return 0.2;
+      /* stage 4b */
+      case 'vision': return vision(d);
+      case 'cards': D.setPose(d, 'card'); d.held = 'cards'; d.lookAt = { x: d.g.parts.chest.body.position.x, y: d.g.parts.chest.body.position.y + 40 }; if (TR.syn) page(d); setTimeout(function () { if (d.held === 'cards') { d.held = null; if (d.pose === 'card') D.setPose(d, 'cross'); d.lookAt = 'you'; } }, 3600); return 0.3;
+      case 'quit': return quit(d);
+      case 'tap': D.setPose(d, 'pen'); if (d.held === 'pen') d.held = null; d.tapT = G.t; return 0.2;
+      case 'polygraph': case 'psych': D.setPose(d, 'point'); d.lookAt = 'you'; return 0.2;
+      case 'note': D.setPose(d, 'reach'); d.reach = T.pt(clamp(T.uv(d.g.parts.chest.body.position.x, T.yF).u, -0.6, 0.6), 0.1); setTimeout(function () { if (d.pose === 'reach') D.setPose(d, 'cross'); }, 900); return 0.4;
       default: D.setPose(d, 'rest'); return 0;
     }
   };
+  /* a vision: hands to her temples, eyes up, the bulb over the table stutters, a note like a rubbed glass. the glow
+     round her is only for you */
+  function vision(d) {
+    D.setPose(d, 'temples'); d.visionT = G.t; d.lookAt = { x: d.g.parts.head.body.position.x + rnd(-20, 20), y: 30 };
+    if (room.flicker) room.flicker(0.9);
+    var Y = TR.syn, ac = Y && Y.ctx(); if (ac) { var o2 = Y.room(d.g.parts.head.body.position.x), t = ac.currentTime + 0.1; [523.25, 784, 1046.5, 1568].forEach(function (f, i) { Y.tone(o2, t + i * 0.08, 2.6 - i * 0.3, 'sine', f, f * 1.003, 0.03 - i * 0.005, 0.2); }); }
+    setTimeout(function () { if (d.pose === 'temples') { D.setPose(d, 'cross'); d.lookAt = 'you'; } }, 3300);
+    return 0.9;
+  }
+  /* done: the badge comes off the belt (or over his head), goes down on the table, and he goes. where it lands is
+     people.js's business (it's in your reach) */
+  function quit(d) {
+    d.quitting = true; D.setPose(d, d.p.look.badge === 'neck' ? 'glasses' : 'badge'); d.lookAt = { x: T.cx, y: T.yN };
+    setTimeout(function () {
+      if (!d.g || d.g.cleared) return;
+      var to = D.onQuitSpot ? D.onQuitSpot(d) : T.pt(0, 0.6);
+      D.setPose(d, 'reach'); d.reach = { x: to.x, y: to.y - 2 };
+      setTimeout(function () { d.p.look.badge = null; d.p.look.shiny = false; if (D.onQuitBadge) D.onQuitBadge(d); if (d.pose === 'reach') D.setPose(d, 'rest'); d.lookAt = 'you'; }, 600);
+    }, 750);
+    return 1.5;
+  }
+  /* the refrigerator doesn't have hands. it rocks, it slides a little, it hums */
+  function fridgeAct(d, what, o) {
+    d.act = what; d.actT = 0; d.idle = null; d.queue = null;
+    if (what === 'slam' || what === 'flip_table' || what === 'lean' || what === 'loom') { d.rockT = G.t; setTimeout(function () { if (T.flip.st === 'up') T.slam(T.cx + rnd(-30, 30), T.yF + 4, 0.45); if (TR.syn) slamSound(T.cx); }, 260); return 0.5; }
+    if (what === 'pace') { var sp = D.span(d); d.post = clamp(d.post + (chance(0.5) ? 1 : -1) * rnd(20, 40), sp[0], sp[1]); d.paceBack = G.t + rnd(3, 5); return 0; }
+    if (what === 'note') { d.noteT = G.t; return 0.6; }
+    return 0;
+  }
   /* the thing he means, by name: the coffee, the file, a photo (one in your reach when he's taking it back, one
      out of it when he's giving), the recorder */
   D.prop = function (what, near) {
@@ -404,7 +555,10 @@
     else if (v === 'watch') D.setPose(d, 'watch');
     else if (v === 'badge') D.setPose(d, 'badge');
     else if (v === 'cig') d.cigT = G.t + 4;
-    else if (v === 'hum') hum(d);
+    else if (v === 'hum') { if (d.p.fridge) d.humUp = G.t; else hum(d); }
+    else if (v === 'cards') D.act(d, 'cards', { now: true });
+    else if (v === 'pendant') D.setPose(d, 'pendant');
+    else if (v === 'tap') { D.setPose(d, 'pen'); d.tapT = G.t; }
     d.tellT = G.t;
     return 0.2;
   }
@@ -423,6 +577,14 @@
     if (r === 'truecrime') opts = ['file', 'file', 'stare', 'partner'];
     /* the lawyer doesn't touch the evidence or the coffee: he checks his watch, he looks at himself in the glass */
     if (r === 'lawyer') opts = ['watch', 'mirror', 'stare', 'partner'];
+    /* stage 4b: the rookie checks his cards, the psychic looks at something over your head, the legend taps the 38
+       and waits, the refrigerator hums. the people who aren't detectives have their own business */
+    if (r === 'rookie') opts = ['cards', 'cards', 'file', 'partner', 'watch', 'stare'];
+    if (r === 'psychic') opts = ['temples', 'aura', 'aura', 'stare', 'mirror'];
+    if (r === 'legend') opts = ['stare', 'stare', 'coffee', 'tap', 'watch'];
+    if (r === 'tech') opts = ['watch', 'stare', 'gum', 'gum'];
+    if (r === 'psych' || r === 'celeste') opts = ['pad', 'stare', 'watch'];
+    if (r === 'fridge') { d.idle = 'hum'; d.idleT = 0; return; }
     if (d.hurtBack) opts = opts.concat(['back', 'back']);
     var pickd = pick(opts);
     if (pickd === 'partner' && D.here().length < 2) pickd = 'stare';
@@ -439,6 +601,11 @@
       case 'mirror': D.setPose(d, 'cross'); d.lookAt = { x: room.mirror.x0 + 80, y: 110 }; break;
       case 'partner': var o2 = D.here().filter(function (q) { return q !== d; })[0]; if (o2) d.lookAt = o2.g.parts.head.body.position; D.setPose(d, 'cross'); break;
       case 'back': D.setPose(d, 'back'); d.lookAt = 'you'; break;
+      case 'cards': D.act(d, 'cards', { now: true }); break;
+      case 'aura': D.setPose(d, 'cross'); d.lookAt = { x: T.cx + rnd(-30, 30), y: T.yN - 150 }; break;
+      case 'tap': D.setPose(d, T.flip.st === 'up' ? 'pen' : 'cross'); d.tapT = G.t; break;
+      case 'gum': d.bubbleT = G.t; D.setPose(d, 'cross'); break;
+      case 'pad': D.setPose(d, 'file'); d.held = 'pad'; d.lookAt = { x: d.g.parts.chest.body.position.x, y: d.g.parts.chest.body.position.y + 40 }; break;
       default: D.setPose(d, 'cross'); d.lookAt = 'you';
     }
     d.idle = pickd;
@@ -448,7 +615,8 @@
     if (!d || !d.g || d.g.cleared) return;
     var P = T.props;
     if (d.held === 'file') { P.file.held = null; d.held = null; }
-    if (d.held === 'pen') d.held = null;
+    if (d.held === 'pen' || d.held === 'cards') d.held = null;
+    if (d.p.fridge) { d.lookAt = 'you'; d.idle = null; return; }
     if (d.held === 'mug' && !(d.sip > 0 && d.sip < 1)) { P.mug.held = null; d.held = null; }
     d.lookAt = 'you'; d.idle = null;
     if (d.pose !== 'lean' && d.pose !== 'table' && d.pose !== 'loom') D.setPose(d, pick(T.flip.st === 'up' ? ['cross', 'rest', 'table', 'hips'] : ['cross', 'rest', 'hips']));
@@ -472,10 +640,14 @@
     /* the door: in, out */
     if (d.state === 'entering') { d.enterT += dt; g.alpha = clamp(d.enterT / 0.6, 0, 1); if (d.enterT >= 0.9) { d.state = 'here'; g.alpha = 1; } }
     if (d.state === 'walkout') {
+      /* on his way out: a loom, a pace or a knock he was in the middle of doesn't get to send him back to his spot */
+      d.post = room.door.cx; d.queue = null; d.paceBack = 0; d.knockDue = false;
       var ex = BODY.com(g).x - room.door.cx;
       if (Math.abs(ex) < 10 * S) { d.state = 'leaving'; d.leaveT = 0; room.openDoor(1.4); g.xf = doorXf(d); }
     }
     if (d.state === 'leaving') { d.leaveT += dt; g.alpha = clamp(1 - (d.leaveT - 0.3) / 0.6, 0, 1); if (d.leaveT >= 0.95) { d.state = 'gone'; BODY.destroy(g); delete D.byKey[d.key]; return; } }
+    /* the refrigerator has a body to walk with, the same as anyone; nobody sees it. what you see is drawn over it */
+    if (d.p.fridge) { d.fa = d.state === 'entering' || d.state === 'leaving' ? (g.alpha == null ? 1 : g.alpha) : 1; g.alpha = 0; d.over = 0; }
     /* walking to his spot */
     var com = br.s.com, standing = br.mode === 'stand' && (!g.dm || g.dm.cons > 0.45);
     br.walkTo = null;
@@ -500,7 +672,9 @@
     if (d.pose === 'knock' && G.t - (d.knockT || 0) > 1.1) { D.setPose(d, 'cross'); d.post = d.home; d.lookAt = 'you'; }
     if (d.act === 'point' && d.poseT > 1.6) { D.setPose(d, 'cross'); d.act = null; }
     if (d.pose === 'pen' && d.poseT > 2.4) { D.setPose(d, 'table'); d.held = null; }
-    if ((d.pose === 'glasses' || d.pose === 'ring' || d.pose === 'badge' || d.pose === 'watch' || d.pose === 'temples' || d.pose === 'knuckles') && d.poseT > 2.2) D.setPose(d, 'cross');
+    /* the legend's tap on the 38: three, and a pause, and three */
+    if (d.pose === 'pen' && d.tapT && G.t - d.tapT < 2.4 && TR.syn && Math.floor((G.t - d.tapT) * 6) !== d.tapN) { d.tapN = Math.floor((G.t - d.tapT) * 6); if (d.tapN % 4 !== 3) { var Y0 = TR.syn, ac0 = Y0.ctx(); if (ac0) Y0.noise(Y0.room(T.cx), ac0.currentTime, 0.02, 'bandpass', 1300, 900, 2, 0.05, 0.001); } }
+    if ((d.pose === 'glasses' || d.pose === 'ring' || d.pose === 'badge' || d.pose === 'watch' || d.pose === 'temples' || d.pose === 'knuckles' || d.pose === 'pendant') && d.poseT > 2.2 && !d.quitting && !(d.visionT && G.t - d.visionT < 3.2)) D.setPose(d, 'cross');
     if (d.pose === 'heave' && d.poseT > 1.7) { D.setPose(d, d.hurtBack ? 'back' : 'cross'); }
     if (d.pose === 'back' && d.poseT > 2.6) D.setPose(d, 'cross');
   }
@@ -579,6 +753,8 @@
         ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(-w * 0.1, -h * 0.2); ctx.lineTo(-w * 0.06, h * 0.52); ctx.moveTo(w * 0.1, -h * 0.2); ctx.lineTo(w * 0.06, h * 0.52); ctx.stroke();
         ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(-w * 0.42, h * 0.1, w * 0.18, 0.8);
         if (L.pinky) { ctx.fillStyle = '#e8e2c8'; ctx.beginPath(); ctx.moveTo(-w * 0.36, -h * 0.2); ctx.lineTo(-w * 0.26, -h * 0.2); ctx.lineTo(-w * 0.31, -h * 0.1); ctx.closePath(); ctx.fill(); }
+        /* Dr. Halloway's tweed: a fleck here and there, the same ones every frame */
+        if (L.tweed) { for (var tw = 0; tw < 22; tw++) { var tsd = tw % 2 ? 1 : -1, tx = tsd * w * (0.14 + ((tw * 37) % 36) / 100), ty = -h * 0.46 + (((tw * 53) % 97) / 100) * h * 0.96; ctx.fillStyle = tw % 3 ? shade(J, 0.22) : shade(J, -0.25); ctx.fillRect(tx, ty, 0.55, 0.55); } }
       } else {
         /* no jacket: a pocket with pens in it, and (most of them) the shoulder holster */
         ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-w * 0.38, -h * 0.22, w * 0.2, h * 0.16);
@@ -595,7 +771,30 @@
       /* coffee, thrown: down the front of him, still dripping */
       if (L.stain) { ctx.fillStyle = 'rgba(70,40,16,0.72)'; ctx.beginPath(); ctx.ellipse(-w * 0.1, -h * 0.1, w * 0.26, h * 0.2, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(w * 0.14, h * 0.18, w * 0.12, h * 0.28, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(-w * 0.02, h * 0.1, w * 0.05, h * 0.38); }
       if (L.badge === 'neck') { ctx.strokeStyle = '#9a9a92'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-w * 0.12, -h * 0.5); ctx.lineTo(0, h * 0.05); ctx.lineTo(w * 0.12, -h * 0.5); ctx.stroke(); badge(ctx, 0, h * 0.12, 2.8 * S * 0.7); }
-      if (L.lanyard) { ctx.strokeStyle = '#2a4a8a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-w * 0.14, -h * 0.5); ctx.lineTo(-w * 0.02, h * 0.3); ctx.lineTo(w * 0.14, -h * 0.5); ctx.stroke(); ctx.fillStyle = '#f0ede4'; ctx.fillRect(-w * 0.12, h * 0.28, w * 0.2, h * 0.2); ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-w * 0.1, h * 0.31, w * 0.07, h * 0.08); }
+      if (L.lanyard) { ctx.strokeStyle = L.lanyard === 'CONSULTANT' ? '#8a2a6a' : '#2a4a8a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-w * 0.14, -h * 0.5); ctx.lineTo(-w * 0.02, h * 0.3); ctx.lineTo(w * 0.14, -h * 0.5); ctx.stroke(); ctx.fillStyle = '#f0ede4'; ctx.fillRect(-w * 0.12, h * 0.28, w * 0.2, h * 0.2); ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-w * 0.1, h * 0.31, w * 0.07, h * 0.08);
+        if (typeof L.lanyard === 'string') { ctx.fillStyle = L.lanyard === 'CONSULTANT' ? '#8a2a6a' : '#b2161c'; ctx.font = 'bold ' + (w * 0.045).toFixed(2) + 'px Arial'; ctx.textAlign = 'center'; ctx.fillText(L.lanyard, -w * 0.02, h * 0.45); } }
+      /* stage 4b: the rookie's clip-on (the clip shows), the shine on a badge nobody's scuffed yet */
+      if (L.tie && L.tie.clip) { ctx.fillStyle = '#c9ccd0'; ctx.fillRect(-w * 0.07, -h * 0.47, w * 0.14, h * 0.025); }
+      if (L.shiny && L.badge === 'neck' && Math.sin(G.t * 1.7) > 0.93) { ctx.fillStyle = 'rgba(255,255,240,0.9)'; ctx.fillRect(-w * 0.03, h * 0.08, w * 0.05, w * 0.05); }
+      /* the psychic's shawl over her shoulders, fringed, and the crystal on its chain */
+      if (L.shawl) {
+        ctx.fillStyle = L.shawl;
+        [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.moveTo(sd * w * 0.08, -h * 0.52); ctx.quadraticCurveTo(sd * w * 0.58, -h * 0.56, sd * w * 0.6, -h * 0.1); ctx.lineTo(sd * w * 0.5, h * 0.3); ctx.quadraticCurveTo(sd * w * 0.32, h * 0.05, sd * w * 0.2, -h * 0.3); ctx.closePath(); ctx.fill(); });
+        ctx.strokeStyle = shade(L.shawl, 0.3); ctx.lineWidth = 0.35; for (var fr = 0; fr < 6; fr++) [-1, 1].forEach(function (sd) { var fx = sd * w * (0.5 + fr * 0.012), fy = h * (0.22 + fr * 0.016); ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx - sd * 0.4, fy + h * 0.08); ctx.stroke(); });
+      }
+      if (L.pendant) { ctx.strokeStyle = '#c9a646'; ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(-w * 0.12, -h * 0.5); ctx.quadraticCurveTo(0, -h * 0.1, w * 0.12, -h * 0.5); ctx.stroke(); var py = -h * 0.12, glow = d.visionT && G.t - d.visionT < 3.2 ? 0.9 : 0.35 + 0.15 * Math.sin(G.t * 2); ctx.fillStyle = 'rgba(150,230,255,' + glow.toFixed(2) + ')'; ctx.beginPath(); ctx.moveTo(0, py - 1.6); ctx.lineTo(1, py); ctx.lineTo(0, py + 2.2); ctx.lineTo(-1, py); ctx.closePath(); ctx.fill(); }
+      /* the legend's trench coat: wide lapels over the jacket shape, the epaulettes */
+      if (L.trench && J) { ctx.fillStyle = shade(J, -0.12); [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.moveTo(sd * w * 0.16, -h * 0.5); ctx.lineTo(sd * w * 0.42, -h * 0.46); ctx.lineTo(sd * w * 0.26, h * 0.12); ctx.lineTo(sd * w * 0.1, -h * 0.2); ctx.closePath(); ctx.fill(); ctx.fillRect(sd * w * 0.36 - w * 0.08, -h * 0.5, w * 0.16, h * 0.05); }); ctx.fillStyle = '#3a2a14'; [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.arc(sd * w * 0.12, h * 0.28, 0.6, 0, Math.PI * 2); ctx.fill(); }); }
+      /* the rookie's jacket a size too big: the shoulders stick out past his own */
+      if (L.big && J) { ctx.fillStyle = J; [-1, 1].forEach(function (sd) { ctx.fillRect(sd > 0 ? w * 0.48 : -w * 0.6, -h * 0.5, w * 0.12, h * 0.3); }); }
+      /* the polygraph tech's headphones, round her neck; Ms. Moreau's pearls */
+      if (L.headphones) { ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(0, -h * 0.62, w * 0.26, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); ctx.fillStyle = '#2a2a2a'; [-1, 1].forEach(function (sd) { rr(ctx, sd * w * 0.26 - w * 0.07, -h * 0.52, w * 0.14, h * 0.13, 1, '#2a2a2a'); }); ctx.fillStyle = '#c3161c'; ctx.fillRect(w * 0.21, -h * 0.48, w * 0.1, h * 0.03); }
+      if (L.pearls) { ctx.fillStyle = '#f2eee2'; for (var pr = 0; pr < 9; pr++) { var pa = Math.PI * (0.15 + pr * 0.0875); ctx.beginPath(); ctx.arc(Math.cos(pa) * w * 0.16, -h * 0.6 + Math.sin(pa) * h * 0.16, 0.55, 0, Math.PI * 2); ctx.fill(); } }
+      return;
+    }
+    if (kind === 'uleg' && L.trench && L.jacket) {
+      /* the coat's tails, to the knee */
+      ctx.fillStyle = L.jacket; ctx.fillRect(-w * 0.62, -h * 0.55, w * 1.24, h * 0.95); ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-w * 0.62, h * 0.32, w * 1.24, h * 0.08);
       return;
     }
     if (kind === 'abdomen') {
@@ -607,6 +806,8 @@
         ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(w * 0.06, -h * 0.1, 0.9, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(w * 0.03, -h * 0.5); ctx.lineTo(w * 0.03, h * 0.58); ctx.stroke();
       }
+      /* the trench, belted at the waist over everything, the end of the belt hanging */
+      if (L.trench && J) { ctx.fillStyle = shade(J, -0.2); ctx.fillRect(-w * 0.58, h * 0.1, w * 1.16, h * 0.16); ctx.fillStyle = '#5a4a2a'; ctx.fillRect(-w * 0.05, h * 0.08, w * 0.12, h * 0.2); ctx.fillStyle = shade(J, -0.2); ctx.save(); ctx.translate(w * 0.1, h * 0.26); ctx.rotate(0.3); ctx.fillRect(0, 0, w * 0.06, h * 0.4); ctx.restore(); }
       return;
     }
     if (kind === 'pelvis') {
@@ -633,9 +834,13 @@
       }
       /* the watch on the left wrist */
       if (p.side > 0 && L.watch) { ctx.fillStyle = L.watch === 'gold' ? '#c9a646' : L.watch === 'black' ? '#151515' : '#9da2a5'; ctx.fillRect(-w * 0.52, h * 0.32, w * 1.04, h * 0.1); ctx.fillStyle = '#e8e4da'; ctx.beginPath(); ctx.arc(0, h * 0.37, w * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = L.watch === 'gold' ? '#c9a646' : '#6a6e70'; ctx.lineWidth = 0.4; ctx.stroke(); }
+      /* her bangles: three on each wrist, and you hear them */
+      if (L.bangles) { ['#c9a646', '#b0b4b8', '#c97a3a'].forEach(function (bc, bi) { ctx.fillStyle = bc; ctx.fillRect(-w * 0.55, h * (0.28 + bi * 0.06), w * 1.1, h * 0.035); }); }
       return;
     }
     if (kind === 'hand') {
+      /* a pale band where a wedding ring used to be (the exes, both of them) */
+      if (L.tan && p.side > 0) { ctx.fillStyle = 'rgba(255,236,214,0.55)'; ctx.fillRect(-w * 0.2, h * 0.1, w * 0.18, h * 0.1); return; }
       if (L.ring && p.side > 0) { ctx.fillStyle = '#c9a646'; ctx.fillRect(-w * 0.2, h * 0.1, w * 0.18, h * 0.1); }
       if (L.pinky && p.side < 0) { ctx.fillStyle = '#c9a646'; ctx.fillRect(w * 0.2, h * 0.12, w * 0.16, h * 0.12); ctx.fillStyle = '#7a1a1a'; ctx.fillRect(w * 0.24, h * 0.13, w * 0.08, h * 0.06); }
       return;
@@ -696,6 +901,18 @@
     /* sunglasses pushed up on the combover, indoors, at night */
     if (L.shades) { ctx.fillStyle = '#141414'; ctx.beginPath(); ctx.ellipse(-r * 0.32, -r * 0.82, r * 0.24, r * 0.12, -0.1, 0, Math.PI * 2); ctx.ellipse(r * 0.32, -r * 0.82, r * 0.24, r * 0.12, 0.1, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#c9a646'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-r * 0.08, -r * 0.84); ctx.lineTo(r * 0.08, -r * 0.84); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(-r * 0.42, -r * 0.88, r * 0.1, r * 0.03); }
     if (L.cig && (G.t < (d.cigT || 0) || d.p.tell.vis === 'cig' && d.mood === 'nervous')) { ctx.fillStyle = '#ece8dc'; ctx.save(); ctx.translate(r * 0.16, r * 0.5); ctx.rotate(0.18); ctx.fillRect(0, -0.5, r * 0.42, 1); ctx.fillStyle = '#c98a3c'; ctx.fillRect(0, -0.5, r * 0.1, 1); ctx.restore(); }
+    /* stage 4b. the rookie's moustache (an attempt) */
+    if (f === 'pencil') { ctx.strokeStyle = fc; ctx.globalAlpha = 0.7; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(-r * 0.24, r * 0.38); ctx.quadraticCurveTo(0, r * 0.3, r * 0.24, r * 0.38); ctx.stroke(); ctx.globalAlpha = 1; }
+    /* the psychic's scarf over her hair, knotted at the side, and her hoops */
+    if (L.headscarf) { ctx.fillStyle = L.headscarf; ctx.beginPath(); ctx.moveTo(-r * 1.1, -r * 0.2); ctx.quadraticCurveTo(-r * 1.16, -r * 1.2, 0, -r * 1.2); ctx.quadraticCurveTo(r * 1.16, -r * 1.2, r * 1.1, -r * 0.2); ctx.quadraticCurveTo(0, -r * 0.62, -r * 1.1, -r * 0.2); ctx.fill(); ctx.fillStyle = shade(L.headscarf, -0.25); ctx.beginPath(); ctx.ellipse(r * 1.08, -r * 0.35, r * 0.2, r * 0.14, 0.6, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(r * 1.0, -r * 0.3, r * 0.12, r * 0.6); ctx.fillStyle = 'rgba(255,230,150,0.5)'; for (var dot = 0; dot < 7; dot++) ctx.fillRect(-r * 0.8 + dot * r * 0.27, -r * (0.92 - (dot % 2) * 0.12), 0.6, 0.6); }
+    if (L.hoops) { ctx.strokeStyle = '#d9b040'; ctx.lineWidth = 0.55; [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.arc(sd * r * 1.0, r * 0.3, r * 0.17, 0, Math.PI * 2); ctx.stroke(); }); }
+    if (L.pearlEar) { ctx.fillStyle = '#f2eee2'; [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.arc(sd * r * 0.98, r * 0.12, 0.7, 0, Math.PI * 2); ctx.fill(); }); }
+    /* the legend's reading glasses, halfway down his nose, on a chain */
+    if (L.readers) { ctx.strokeStyle = '#b9a87a'; ctx.lineWidth = 0.45; [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.moveTo(sd * r * 0.16, r * 0.02); ctx.lineTo(sd * r * 0.54, r * 0.02); ctx.quadraticCurveTo(sd * r * 0.5, r * 0.18, sd * r * 0.35, r * 0.18); ctx.quadraticCurveTo(sd * r * 0.2, r * 0.18, sd * r * 0.16, r * 0.02); ctx.stroke(); }); ctx.beginPath(); ctx.moveTo(-r * 0.54, r * 0.02); ctx.quadraticCurveTo(-r * 0.9, r * 0.7, -r * 0.6, r * 1.3); ctx.moveTo(r * 0.54, r * 0.02); ctx.quadraticCurveTo(r * 0.9, r * 0.7, r * 0.6, r * 1.3); ctx.stroke(); }
+    /* the polygraph tech blows a bubble now and then */
+    if (d.bubbleT && G.t - d.bubbleT < 1.6) { var bk = G.t - d.bubbleT, bsz = bk < 1.2 ? r * 0.35 * bk / 1.2 : 0; if (bsz > 0.4) { ctx.fillStyle = 'rgba(255,140,190,0.9)'; ctx.beginPath(); ctx.arc(r * 0.05, r * 0.55, bsz, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(-bsz * 0.3, r * 0.55 - bsz * 0.5, bsz * 0.25, bsz * 0.2); } else if (bk >= 1.2 && TR.syn && !d.popped) { d.popped = true; var Y1 = TR.syn, ac1 = Y1.ctx(); if (ac1) Y1.noise(Y1.room(BODY.com(g).x), ac1.currentTime, 0.03, 'highpass', 1200, 1200, 1, 0.06, 0.001); } if (bk < 0.2) d.popped = false; }
+    /* the fedora goes on last, and stays on indoors */
+    if (L.fedora) { ctx.fillStyle = L.fedora; ctx.beginPath(); ctx.ellipse(0, -r * 0.82, r * 1.45, r * 0.24, 0, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.moveTo(-r * 0.86, -r * 0.84); ctx.quadraticCurveTo(-r * 0.92, -r * 1.62, -r * 0.3, -r * 1.58); ctx.quadraticCurveTo(0, -r * 1.42, r * 0.3, -r * 1.58); ctx.quadraticCurveTo(r * 0.92, -r * 1.62, r * 0.86, -r * 0.84); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#1a1410'; ctx.fillRect(-r * 0.88, -r * 1.06, r * 1.76, r * 0.18); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(-r * 0.7, -r * 1.5, r * 0.3, r * 0.4); }
     ctx.restore();
   }
   /* what's in their hands, over everything of theirs */
@@ -718,11 +935,73 @@
     /* the rights, on a card worn soft at the corners */
     if (d.held === 'card' && a && b) { var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - 1; ctx.fillStyle = '#eee9da'; ctx.fillRect(mx - 5, my - 7, 10, 7); ctx.fillStyle = 'rgba(30,30,30,0.55)'; for (var ci = 0; ci < 4; ci++) ctx.fillRect(mx - 4, my - 6 + ci * 1.5, 8 - (ci % 2) * 2, 0.4); }
     if (d.pose === 'point' && a && d.poseW > 0.6) { ctx.fillStyle = G.flesh ? G.flesh.skinCol(g) : '#c8a080'; ctx.strokeStyle = 'rgba(14,8,6,0.62)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.ellipse(a.x, a.y + 4.5, 1.5, 3.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    /* stage 4b. the rookie's index cards: a little stack, the top one with his question on it, numbered */
+    if (d.held === 'cards' && a && b) { var kx = (a.x + b.x) / 2, ky = (a.y + b.y) / 2 - 2; ctx.fillStyle = '#d8d4c6'; ctx.fillRect(kx - 6.5, ky - 7.5, 12, 8); ctx.fillStyle = '#fbfaf4'; ctx.fillRect(kx - 6, ky - 8, 12, 8); ctx.fillStyle = 'rgba(200,40,40,0.7)'; ctx.fillRect(kx - 6, ky - 6.5, 12, 0.35); ctx.fillStyle = 'rgba(60,90,170,0.45)'; for (var li = 0; li < 4; li++) ctx.fillRect(kx - 6, ky - 5 + li * 1.3, 12, 0.25); ctx.fillStyle = '#1c2a4a'; ctx.font = '2.2px Arial'; ctx.fillText('#' + (1 + ((d.cardN = (d.cardN || 0)) % 14)), kx - 5.5, ky - 6.9); }
+    /* a yellow legal pad (the psychiatrist writes; Ms. Moreau never looks down at hers) */
+    if (d.held === 'pad' && b) { var px = b.x - 6, py = b.y - 4; ctx.fillStyle = '#e9d86a'; ctx.fillRect(px, py, 11, 14); ctx.fillStyle = '#7a1a1a'; ctx.fillRect(px, py, 11, 1.6); ctx.fillStyle = 'rgba(60,90,170,0.5)'; for (var pl = 0; pl < 7; pl++) ctx.fillRect(px + 0.5, py + 3 + pl * 1.5, 10, 0.25); ctx.fillStyle = 'rgba(30,30,30,0.55)'; for (pl = 0; pl < 4; pl++) ctx.fillRect(px + 1, py + 3.4 + pl * 1.5, 4 + (pl * 7 % 5), 0.35); if (a) { ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x + 1.5, a.y + 6); ctx.stroke(); } }
+    /* her briefcase: black leather, one gold clasp, heavy with files that are all real */
+    if (d.held === 'case2' && a) { var cx2 = a.x - 7.5, cy2 = a.y + 2; ctx.fillStyle = '#121214'; ctx.fillRect(cx2, cy2, 15, 10.5); ctx.fillStyle = '#26262a'; ctx.fillRect(cx2, cy2, 15, 1.2); ctx.fillStyle = '#d9b040'; ctx.fillRect(cx2 + 6.2, cy2 + 1.8, 2.6, 1.4); ctx.strokeStyle = '#121214'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(a.x - 2.2, cy2); ctx.quadraticCurveTo(a.x, cy2 - 3, a.x + 2.2, cy2); ctx.stroke(); }
+    /* a tarot card held up between two fingers */
+    if (d.held === 'tarot' && a) { ctx.save(); ctx.translate(a.x, a.y - 6); ctx.rotate(-0.12); ctx.fillStyle = '#f2e6c8'; ctx.fillRect(-3.5, -6, 7, 11); ctx.strokeStyle = '#7a4a1a'; ctx.lineWidth = 0.4; ctx.strokeRect(-3, -5.5, 6, 10); ctx.fillStyle = '#5a2a5a'; ctx.beginPath(); ctx.arc(0, -1.5, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+    /* the chart, torn off the machine: a long strip, the three lines on it */
+    if (d.held === 'chart' && a && b) { var hx = Math.min(a.x, b.x) - 4, hw = Math.max(16, Math.abs(a.x - b.x) + 8), hy = Math.min(a.y, b.y) - 8; ctx.fillStyle = '#f4f0e2'; ctx.fillRect(hx, hy, hw, 9); ctx.strokeStyle = 'rgba(200,60,60,0.25)'; ctx.lineWidth = 0.2; for (var gx = 0; gx < hw; gx += 2) { ctx.beginPath(); ctx.moveTo(hx + gx, hy); ctx.lineTo(hx + gx, hy + 9); ctx.stroke(); } ['#1a2a8a', '#8a1a1a', '#1a6a2a'].forEach(function (lc, li2) { ctx.strokeStyle = lc; ctx.lineWidth = 0.35; ctx.beginPath(); for (var xx = 0; xx <= hw; xx += 1) { var yy = hy + 1.8 + li2 * 2.8 + Math.sin(xx * (0.7 + li2 * 0.4) + li2) * 0.7 * (xx % 9 < 2 ? 2 : 1); if (xx) ctx.lineTo(hx + xx, yy); else ctx.moveTo(hx + xx, yy); } ctx.stroke(); }); }
+    /* while a vision lasts: a glow round her head that the camera can't see */
+    if (d.visionT && G.t - d.visionT < 3.2) { var hd2 = g.parts.head; if (hd2 && hd2.attached && !hd2.gone) { var vp = hd2.body.position, vk = G.t - d.visionT, va = Math.min(1, vk * 2) * Math.min(1, (3.2 - vk) * 1.5); var gr = ctx.createRadialGradient(vp.x, vp.y, 2, vp.x, vp.y, 26); gr.addColorStop(0, 'rgba(190,150,255,' + (0.32 * va).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(190,150,255,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(vp.x, vp.y, 26, 0, Math.PI * 2); ctx.fill(); } }
+  }
+
+  /* ---------------- the refrigerator. a body walks it in (nobody sees the body); this is what you see: an almond
+     fridge, freezer on top, chrome handles, a beige trench coat over its shoulders, belted, a fedora, a badge on the
+     lapel, three magnets that spell DET. it rocks when it means it; it shivers a little when it hums */
+  D.drawFridges = function (ctx) {
+    for (var i = 0; i < D.list.length; i++) {
+      var d = D.list[i]; if (!d.p.fridge || !d.g || d.g.cleared) continue;
+      var a = d.fa == null ? 1 : d.fa; if (a <= 0.01) continue;
+      ctx.save(); if (d.g.xf) d.g.xf(ctx); ctx.globalAlpha = a;
+      try { fridge(ctx, d); } catch (e) { G.err('fridge', e); }
+      ctx.restore();
+    }
+  };
+  function fridge(ctx, d) {
+    var c = BODY.com(d.g), hum = d.talkUntil > G.t ? 0.5 : d.humUp && G.t - d.humUp < 2 ? 0.25 : 0;
+    var rock = d.rockT && G.t - d.rockT < 0.9 ? Math.sin((G.t - d.rockT) * 14) * (0.9 - (G.t - d.rockT)) * 0.12 : 0;
+    var x = c.x + (hum ? Math.sin(G.t * 70) * hum * 0.5 : 0), base = H + 4, top = 102, w = 54, hgt = base - top;
+    ctx.translate(x, base); ctx.rotate(rock); ctx.translate(-x, -base);
+    var L0 = x - w / 2;
+    /* the box */
+    var gr = ctx.createLinearGradient(L0, 0, L0 + w, 0); gr.addColorStop(0, '#d9d3c2'); gr.addColorStop(0.45, '#ece7da'); gr.addColorStop(1, '#c8c1ae');
+    rr(ctx, L0, top, w, hgt, 5, gr);
+    ctx.strokeStyle = 'rgba(40,34,24,0.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L0 + 5, top); ctx.lineTo(L0 + w - 5, top); ctx.quadraticCurveTo(L0 + w, top, L0 + w, top + 5); ctx.lineTo(L0 + w, base); ctx.moveTo(L0, base); ctx.lineTo(L0, top + 5); ctx.quadraticCurveTo(L0, top, L0 + 5, top); ctx.stroke();
+    /* the seam between the freezer and the rest, and the door crack when it rocks (there's a light on in there) */
+    var seam = top + hgt * 0.3; ctx.fillStyle = 'rgba(40,34,24,0.5)'; ctx.fillRect(L0 + 1, seam, w - 2, 1.2);
+    var open = d.burstT ? Math.min(1, (G.t - d.burstT) * 3) : Math.abs(rock) > 0.04 ? 0.15 : 0;
+    if (open > 0) { ctx.fillStyle = 'rgba(255,250,220,' + (0.5 + open * 0.4).toFixed(2) + ')'; ctx.fillRect(L0 + w - 2 - open * (w - 6), seam + 2, open * (w - 6), base - seam - 6); if (d.burstT) { ctx.fillStyle = '#f4f4f0'; ctx.fillRect(x - 13, seam + 14, 9, 16); ctx.fillStyle = '#3a6ab0'; ctx.fillRect(x - 13, seam + 18, 9, 4); ctx.fillStyle = '#fff6d8'; ctx.beginPath(); ctx.ellipse(x + 3, seam + 28, 3, 4, 0, 0, Math.PI * 2); ctx.fill(); } }
+    /* handles: on the front, where a coat can't hide them */
+    var hx = x + 8;
+    ctx.fillStyle = '#b9bcc0'; ctx.fillRect(hx, top + 10, 2.2, hgt * 0.16); if (!d.burstT) ctx.fillRect(hx, seam + 10, 2.2, hgt * 0.3); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(hx + 0.4, top + 11, 0.6, hgt * 0.15); if (!d.burstT) ctx.fillRect(hx + 0.4, seam + 11, 0.6, hgt * 0.29);
+    /* the magnets: D, E, T, and a drawing of a fridge somebody's kid did (on the door: gone with it when it blows open) */
+    if (!d.burstT) {
+      [['D', '#c3161c'], ['E', '#1a5ab0'], ['T', '#e0a020']].forEach(function (m, k) { ctx.fillStyle = m[1]; ctx.font = 'bold 6px Arial'; ctx.fillText(m[0], x - 12 + k * 6, seam + 22 + (k % 2) * 2); });
+      var kx = x - 11, ky = seam + 30;
+      ctx.fillStyle = '#fbfaf4'; ctx.fillRect(kx, ky, 10, 12); ctx.strokeStyle = '#3a3a8a'; ctx.lineWidth = 0.5; ctx.strokeRect(kx + 2, ky + 2, 5, 8); ctx.beginPath(); ctx.moveTo(kx + 2, ky + 4.5); ctx.lineTo(kx + 7, ky + 4.5); ctx.stroke(); ctx.fillStyle = '#c3161c'; ctx.beginPath(); ctx.arc(kx + 5, ky + 0.5, 1, 0, Math.PI * 2); ctx.fill();
+    }
+    /* the coat over its shoulders like a cape: hanging down both sides, open in front so the doors show. belted at the
+       sides, the lapels turned back */
+    var CO = '#9a8a66', CD = '#7e6f50';
+    ctx.fillStyle = CO; [-1, 1].forEach(function (sd) { var ex = sd < 0 ? L0 - 3 : L0 + w + 3, inx = x + sd * 15; ctx.beginPath(); ctx.moveTo(x + sd * 12, top - 1); ctx.lineTo(ex - sd * 4, top - 1); ctx.quadraticCurveTo(ex, top, ex, top + 8); ctx.lineTo(ex + sd * 2, base - 18); ctx.lineTo(inx + sd * 4, base - 22); ctx.lineTo(inx, top + hgt * 0.42); ctx.closePath(); ctx.fill(); });
+    ctx.fillStyle = CD; [-1, 1].forEach(function (sd) { ctx.beginPath(); ctx.moveTo(x + sd * 12, top - 1); ctx.lineTo(x + sd * 22, top + 3); ctx.lineTo(x + sd * 18, top + 32); ctx.lineTo(x + sd * 14, top + 18); ctx.closePath(); ctx.fill(); });
+    var by = top + hgt * 0.5; ctx.fillStyle = CD; ctx.fillRect(L0 - 3, by, 15, 4.5); ctx.fillRect(L0 + w - 12, by, 15, 4.5); ctx.fillStyle = '#5a4a2a'; ctx.fillRect(L0 + w - 13, by - 0.5, 4, 5.5); ctx.fillStyle = CD; ctx.save(); ctx.translate(L0 + w - 7, by + 4); ctx.rotate(0.25); ctx.fillRect(0, 0, 2.5, 13); ctx.restore();
+    ctx.fillStyle = CO; [-1, 1].forEach(function (sd) { ctx.fillRect(sd < 0 ? L0 - 5 : L0 + w - 1, top + 2, 6, 3); });
+    /* the badge on the lapel (unless somebody's taken it) */
+    if (d.p.look.badge) { ctx.fillStyle = '#d9b040'; var bx = x - 18, bdy = top + 16; ctx.beginPath(); ctx.moveTo(bx, bdy - 3.5); ctx.lineTo(bx + 3, bdy - 2); ctx.lineTo(bx + 2.6, bdy + 2); ctx.lineTo(bx, bdy + 4); ctx.lineTo(bx - 2.6, bdy + 2); ctx.lineTo(bx - 3, bdy - 2); ctx.closePath(); ctx.fill(); if (Math.sin(G.t * 1.3) > 0.95) { ctx.fillStyle = 'rgba(255,255,240,0.9)'; ctx.fillRect(bx - 1, bdy - 1.5, 1.5, 1.5); } }
+    /* the fedora */
+    ctx.fillStyle = '#4a4038'; ctx.beginPath(); ctx.ellipse(x - 2, top - 1, 24, 4.2, -0.04, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 17, top - 2); ctx.quadraticCurveTo(x - 18, top - 19, x - 7, top - 18); ctx.quadraticCurveTo(x - 2, top - 15, x + 3, top - 18); ctx.quadraticCurveTo(x + 14, top - 19, x + 13, top - 2); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#1a1410'; ctx.fillRect(x - 17, top - 7, 30, 3.2);
+    /* when it "speaks", the little green light on the front comes on */
+    ctx.fillStyle = hum ? 'rgba(90,255,120,0.9)' : 'rgba(40,90,50,0.6)'; ctx.beginPath(); ctx.arc(x - 6, top + 8, 1.1, 0, Math.PI * 2); ctx.fill();
   }
   /* their hands again, over the table, when they're on it */
   D.drawOver = function (ctx) {
     for (var i = 0; i < D.list.length; i++) {
-      var d = D.list[i], g = d.g; if (!g || g.cleared || d.over < 0.5 || !G.rend || !G.rend.drawForearm) continue;
+      var d = D.list[i], g = d.g; if (!g || g.cleared || d.over < 0.5 || !G.rend || !G.rend.drawForearm || d.p.fridge) continue;
       ctx.save(); if (g.xf) g.xf(ctx);
       try { G.rend.drawForearm(ctx, g, 'L'); G.rend.drawForearm(ctx, g, 'R'); held(ctx, d); } catch (e) { G.err('det.over', e); }
       ctx.restore();
@@ -732,6 +1011,15 @@
   /* ---------------- their heads, when whatever is running them stops (the exploding-head ending) */
   D.burst = function (d) {
     if (!d || !d.g || d.g.cleared || !d.g.alive) return false;
+    /* the refrigerator doesn't have a head. its door blows open, the light inside goes out, the milk goes over */
+    if (d.p.fridge) {
+      if (d.burstT) return false;
+      d.burstT = G.t; d.mood = 'shocked'; var fc = BODY.com(d.g);
+      room.flash(fc.x, 160, 0.7, '255,250,220', 260); if (TR.cam) TR.cam.kick(6);
+      var Yb = TR.syn, acb = Yb && Yb.ctx(); if (acb) { var ob = Yb.room(fc.x); Yb.noise(ob, acb.currentTime, 0.4, 'lowpass', 900, 200, 1, 0.22, 0.01); Yb.tone(ob, acb.currentTime + 0.05, 1.4, 'sawtooth', 58, 22, 0.05, 0.3); }
+      var qb = T.uv(fc.x, T.yF); for (var mi = 0; mi < 14; mi++) T.blood.push({ u: clamp(qb.u + rnd(-0.3, 0.3), -0.95, 0.95), v: rnd(0, 0.4), r: rnd(0.8, 3), a: 0.8, milk: true });
+      return true;
+    }
     var g = d.g, hd = g.parts.head; if (hd.gone || !hd.attached) return false;
     var hp = hd.body.position;
     d.mood = 'shocked';
