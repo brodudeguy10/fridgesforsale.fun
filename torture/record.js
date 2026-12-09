@@ -61,15 +61,33 @@
     r.you = y; if (!noSave) REC.save(r);
     return y;
   };
+  /* stage 4c: the file, closed. the man died in Interview 2; the next one they book is somebody else: a new face, no
+     priors, nobody's nickname. the old one goes in a drawer, and the detectives who knew him only know a face that
+     looks a bit like this one */
+  REC.closeFile = function (r) {
+    if (!r || !r.dead) return false;
+    var st = REC.stats(r), nk = REC.nickname(r);
+    (r.closed = r.closed || []).push({ you: r.you || null, nick: nk && nk.name !== 'NEW GUY' ? nk.name : '', aka: REC.aka(r), dead: r.dead, closedAt: Date.now(),
+      arrests: r.arrests.map(function (a) { return { id: a.id, n: a.n, date: a.date, outcome: a.outcome, kind: a.press && a.press.kind || '', why: a.press && a.press.why || '', charges: (a.charges || []).slice(0, 3), sentence: a.sentence ? a.sentence.short || a.sentence.text || '' : '', dead: (a.victims || []).filter(function (v) { return v.dead && !v.dusty; }).length, cops: (a.copsKilled || []).length }; }),
+      stats: { arrests: st.arrests, bodies: st.bodies, cops: st.cops, walked: st.walked, escaped: st.escaped, jailed: st.jailed, months: st.months, lifes: st.lifes } });
+    if (r.closed.length > 6) r.closed.splice(0, r.closed.length - 6);
+    r.arrests = []; r.you = null; r.escapes = 0; r.walks = 0; r.custody = 0; r.wanted = null; r.lawyer = null; r.celeste = null; r.dead = null;
+    try {
+      var dk = 'ffs_torture_detectives', ds = JSON.parse(localStorage.getItem(dk) || 'null');
+      if (ds && ds.list) { ds.list.forEach(function (p) { if (p.met && p.met.length) { p.metDead = (p.metDead || []).concat([{ how: 'a suspect he questioned ' + times(p.met.length) + ' died in Interview 2', n: p.met.length, at: Date.now() }]).slice(-3); p.met = []; } }); localStorage.setItem(dk, JSON.stringify(ds)); }
+    } catch (e) {}
+    return true;
+  };
   /* the colour of you, for anything that draws your hands */
   REC.skinCss = function (y, dl) { var s = y.skin; return 'hsl(' + s[0] + ',' + s[1] + '%,' + Math.max(6, s[2] - (dl || 0)) + '%)'; };
 
   /* ---------------- what the sheet adds up to (up to arrest number "upto", for how it read back then) */
   REC.stats = function (r, upto) {
     var as = r.arrests.slice(0, upto == null ? r.arrests.length : upto);
-    var o = { arrests: as.length, jailed: 0, walked: 0, escaped: 0, keys: 0, gas: 0, released: 0, pending: 0, ran: 0, bodies: 0, victims: 0, cops: 0, copsHurt: 0, dusty: 0, lawyer: 0, hat: 0, lifes: 0, months: 0, tools: {}, chainsaw: 0, shots: 0, maxTier: 0, unfit: 0, celeste: 0, celWalk: 0, quits: 0 };
+    var o = { arrests: as.length, jailed: 0, walked: 0, escaped: 0, keys: 0, gas: 0, hostage: 0, died: 0, gunned: 0, released: 0, pending: 0, ran: 0, bodies: 0, victims: 0, cops: 0, copsHurt: 0, dusty: 0, lawyer: 0, hat: 0, lifes: 0, months: 0, tools: {}, chainsaw: 0, shots: 0, maxTier: 0, unfit: 0, celeste: 0, celWalk: 0, quits: 0 };
     as.forEach(function (a) {
-      if (a.outcome === 'jailed') o.jailed++; else if (a.outcome === 'walked') o.walked++; else if (a.outcome === 'escaped') { o.escaped++; if (a.press && a.press.kind === 'keys') o.keys++; else o.gas++; } else if (a.outcome === 'pending') o.pending++; else o.released++;
+      if (a.outcome === 'jailed') o.jailed++; else if (a.outcome === 'walked') o.walked++; else if (a.outcome === 'escaped') { o.escaped++; if (a.press && a.press.kind === 'keys') o.keys++; else if (a.press && a.press.kind === 'hostage') o.hostage++; else o.gas++; } else if (a.outcome === 'pending') o.pending++; else if (a.outcome === 'died') o.died++; else o.released++;
+      if (a.interview && a.interview.gun && a.interview.gun.out) o.gunned++;
       (a.victims || []).forEach(function (v) { o.victims++; if (v.dusty) o.dusty++; else if (v.dead) o.bodies++; (v.tools || []).forEach(function (t) { o.tools[t] = (o.tools[t] || 0) + 1; }); });
       o.cops += (a.copsKilled || []).length; o.copsHurt += (a.copsHurt || []).length;
       if (a.lawyer) o.lawyer++; if (a.hat) o.hat++; if (a.fled) o.ran++;
@@ -110,6 +128,9 @@
     if (!s.arrests) return null;
     if (s.gas >= 2) return { name: 'GAS LEAK', why: s.gas + ' interview rooms with nobody left alive in them' };
     if (s.keys >= 2) return { name: 'THE LOCKSMITH', why: 'walked out of Precinct 9 ' + s.keys + ' times without being let out' };
+    /* stage 4c */
+    if (s.hostage >= 1) return { name: 'THE HOSTAGE TAKER', why: 'walked a detective out the front door of Precinct 9' + (s.hostage > 1 ? ', ' + s.hostage + ' times' : '') };
+    if (s.gunned >= 2) return { name: 'TRIGGER', why: 'pulled a gun in Interview 2 ' + s.gunned + ' times' };
     if (s.unfit >= 2) return { name: 'THE PATIENT', why: 'deemed unfit ' + s.unfit + ' times. Marlow State keeps his bed made' };
     if (s.celWalk >= 2) return { name: 'MOREAU\'S FAVORITE', why: 'Celeste Moreau has walked him out ' + s.celWalk + ' times' };
     if (s.quits >= 2) return { name: 'THE CAREER ENDER', why: s.quits + ' detectives quit in the middle of his interviews' };
@@ -136,6 +157,9 @@
     [/manslaughter/i, { y: 11, stat: '192(a)' }],
     [/(assault|battery|shooting|shot)\b.*\b(officer|cop|police|peace|deputy|sergeant|trooper)/i, { y: 5, stat: '245(c)' }],
     [/kidnapping and torture/i, { y: 18, stat: '206/207' }],
+    /* stage 4c */
+    [/hostage/i, { y: 9, stat: '210.5' }],
+    [/disarm/i, { y: 2, stat: '148(b)' }],
     [/kidnap/i, { y: 11, stat: '207(a)' }],
     [/torture/i, { y: 10, stat: '206' }],
     [/unlawful imprisonment|false imprisonment/i, { y: 3, stat: '236' }],
@@ -342,8 +366,29 @@
       if (pz.why === 'rookie') { kicker = 'FIRST DAY'; head = 'ROOKIE LETS SUSPECT WALK ON HIS FIRST DAY'; sub = 'The new detective "believed him," a source says. His training officer has asked for a transfer'; }
       if (pz.why === 'celeste') { kicker = 'MOREAU'; head = pick(R, ['MOREAU WALKS ANOTHER ONE OUT OF PRECINCT 9', '"MY CLIENT IS DONE TALKING"']); sub = 'Defense attorney Celeste Moreau read the detectives\' night back to them, one hole at a time; they let her client go'; body.splice(1, 0, 'Moreau arrived twenty minutes after she was called, laid a card with nothing on it but a phone number on the table, and told the detectives her client was done talking. Then, according to a source, she listed everything they had done wrong. It took a while. The suspect left with her.'); }
       if (pz.why === 'flip') { kicker = 'ON LEAVE'; head = 'PSYCHIATRIST LEAVES WITH THE DETECTIVE; SUSPECT WALKS'; sub = 'Dr. Ingrid Halloway came to examine the suspect and decided the detective needed help more'; }
+      /* stage 4c: the quiet one, caught with a gun on him in the dark */
+      if (pz.why === 'vigilante') { var vgn = iv.vig && iv.vig.name || 'a detective'; kicker = 'SCANDAL AT PRECINCT 9'; head = 'DETECTIVE ARRESTED IN INTERROGATION ROOM SHOOTING'; sub = vgn + ', whose brother died in the raid, was found with an unregistered gun on the suspect in the dark. The suspect walked'; body.splice(0, 2, '{DL}A Precinct 9 detective was arrested overnight after he was found, during a power failure, holding an unregistered revolver on the man he was supposed to be questioning. ' + vgn + '\'s brother' + (iv.vig && iv.vig.brother ? ', ' + iv.vig.brother + ',' : '') + ' was killed in the raid that led to the arrest.', 'The case against the suspect, arrested in ' + where + ' in connection with ' + victimsTxt + ', collapsed within the hour. "There is no version of this I can take to a judge," the captain was heard to say. The suspect was released.'); }
       if (st.walked >= 3) body.push('It is the ' + nthW(st.walked) + ' time he has walked out of the building. Some at the precinct have started calling him "the next Ren," after the local legend who survived 38 pulls of the trigger in a row. Nobody there means it kindly.');
       caption = 'Interview Room 2, after. ' + (dets.length ? list(dets) + ' declined to be photographed.' : '');
+    } else if (kind === 'died') {
+      /* stage 4c: the man didn't leave the room */
+      var dd = a.died || {}, byWho = dd.by || 'officers';
+      kicker = pick(R, ['IN CUSTODY', 'DEATH AT PRECINCT 9', 'CASE CLOSED']);
+      head = dd.how === 'vigilante' ? 'SUSPECT SHOT DEAD IN INTERVIEW ROOM; DETECTIVE SAYS SUSPECT "GRABBED FOR HIS GUN"' : dd.how === 'riot' ? 'RIOT TEAM ENDS INTERVIEW ROOM STANDOFF; SUSPECT DEAD' : dd.how === 'det' ? 'DETECTIVE SHOOTS ARMED SUSPECT IN INTERVIEW 2' : pick(R, ['SUSPECT DIES IN PRECINCT 9 CUSTODY', 'ARMED SUSPECT KILLED IN INTERVIEW ROOM STANDOFF', 'SWAT ENDS STANDOFF AT PRECINCT 9']);
+      sub = (nick ? 'The man officers called "' + titleName(nick) + '"' : 'The man arrested in ' + where) + ' died in Interview Room 2; the department says ' + (dd.how === 'vigilante' ? 'he grabbed for a detective\'s weapon' : 'he was armed') + '. The case is closed';
+      body.push('{DL}The man arrested in ' + where + ' died in Interview Room 2 at Precinct 9 late last night, ' + (dd.how === 'vigilante' ? 'shot by ' + byWho + ', who told investigators the suspect "grabbed for his gun" in the dark.' : 'shot by ' + byWho + ' after what the department describes as "an armed standoff."') + ' He had been in custody for ' + num(Math.max(1, (iv.turns || 10))) + ' exchanges.');
+      body.push('Officers had arrested him in connection with ' + victimsTxt + (cops.length ? ', including ' + list(cops.map(function (c) { return c.name; })) : '') + '. ' + (iv.gun && iv.gun.from ? 'How he came to be armed inside a police station is "under review." ' : '') + 'The department has opened an investigation into the shooting, as it is required to, and has already said what it expects it to find.');
+      body.push('The case against him was closed this morning, by death of the suspect. ' + (n > 1 ? 'It was his ' + nthW(n) + ' arrest. ' : '') + 'The corner camera in Interview 2 recorded all of it. The footage has not been released.');
+      caption = 'Booking photo, Precinct 9. Case ' + a.id + '. Deceased.'; photo = 'mug';
+    } else if (kind === 'hostage') {
+      var hn = pz.lost || (iv.voss && iv.voss.name) || 'a detective';
+      kicker = pick(R, ['HOSTAGE', 'AT LARGE', 'PRECINCT 9 HUMILIATED']);
+      head = pick(R, ['SUSPECT WALKS OUT OF PRECINCT 9 WITH A DETECTIVE AT GUNPOINT', 'HOSTAGE WALK: SUSPECT TAKES DETECTIVE OUT THE FRONT DOOR', '"LET HIM WALK," NEGOTIATOR SAYS; HE DOES']);
+      sub = 'County negotiator Lt. Mara Voss talked him into letting ' + hn + ' go at the curb. He has not been seen since';
+      body.push('{DL}The man arrested in ' + where + ' walked out of the front door of Precinct 9 last night with ' + hn + ' in front of him and a gun at the detective\'s ear, through a bullpen full of officers who had been told not to move.');
+      body.push('Lt. Mara Voss of the county crisis team negotiated through the door of Interview Room 2 for ' + num(Math.max(2, (iv.voss && iv.voss.beat) || 3)) + ' exchanges. At the curb, he shoved the detective at her and ran. ' + hn + ' was unhurt. "I\'d like to not talk about it," he said.');
+      body.push('Officers had arrested him in connection with ' + victimsTxt + '. ' + (iv.gun && iv.gun.from === 'briefcase' ? 'The gun came out of his own lawyer\'s briefcase. Barry Glick says it is "licensed. Mostly." ' : iv.gun && iv.gun.from === 'holster' ? 'The gun was a detective\'s own service weapon. ' : '') + 'Anyone who sees him is asked to call the precinct, and not to let him explain.');
+      caption = 'Booking photo, Precinct 9. Case ' + a.id + '. Armed. Wanted.'; photo = 'mug';
     } else if (kind === 'unfit') {
       kicker = 'MARLOW STATE';
       head = pick(R, ['SUSPECT DEEMED UNFIT', 'BASEMENT SUSPECT "NOT FIT," SAYS PSYCHIATRIST', 'TO THE HOSPITAL, NOT A CELL']);
@@ -363,6 +408,12 @@
       sub = (N ? cap(num(N)) + ' dead in ' + where : 'Arrest in ' + where) + (cops.length ? (cops.length === 1 ? ' and an officer' : ' and ' + num(cops.length) + ' officers') + ' killed in the raid' : '') + '; ' + (s ? (lawyer ? 'his own lawyer asked for more' : 'judge hands down ' + s.text) : 'held without bail');
       body.push('{DL}' + (nick ? 'The man officers at Precinct 9 call "' + titleName(nick) + '"' : 'A man arrested in ' + where) + ' was ' + (s ? 'sentenced to ' + s.text : 'charged') + ' yesterday' + (lawyer ? ', after his own attorney stood up and asked the court for more time' : '') + '. Police had been called to the building by neighbors who reported ' + heard + '.');
       body.push('Officers found ' + victimsTxt + (sig ? ', and ' + toolTxt + (/^the /.test(toolTxt) ? ' still in the room' : '') : '') + '. ' + (cops.length ? cap(list(cops.map(function (c) { return c.name; }))) + (cops.length > 1 ? ' were' : ' was') + ' killed in the raid. ' : '') + 'The suspect ' + (HOW[a.how] || 'was taken into custody') + '.');
+      /* stage 4c: the gun, in the interview room */
+      if (pz.why === 'gun') {
+        kicker = 'ARMED IN INTERVIEW 2';
+        head = pz.how === 'breach' ? 'SWAT STORMS INTERVIEW ROOM, TAKES ARMED SUSPECT ALIVE' : pz.how === 'riot' ? 'RIOT TEAM COMES THROUGH THE ONE-WAY MIRROR' : pz.how === 'empty' ? 'SUSPECT PULLS GUN IN INTERVIEW ROOM. IT HAD ONE BULLET' : pz.how === 'down' ? 'SUSPECT PULLS GUN IN INTERVIEW ROOM, THEN PUTS IT DOWN' : 'DETECTIVES TACKLE ARMED SUSPECT IN INTERVIEW 2';
+        body.splice(1, 0, iv.gun && iv.gun.from === 'ren' ? 'The weapon, an old revolver, had been taped under the interview table for years. Detectives say it belonged to the man the city calls Ren. It had one round in it.' : iv.gun && iv.gun.from === 'holster' ? 'The weapon was a detective\'s own service pistol, taken off his belt during the interview. The detective has been reassigned to a desk without a chair.' : iv.gun && iv.gun.from === 'briefcase' ? 'The weapon came out of his own attorney\'s briefcase. Barry Glick says the pistol is "licensed. Mostly," and has asked for it back.' : 'How a suspect came to be armed inside a police station is "under review."');
+      }
       if (celD) body.push('Defense attorney Celeste Moreau, retained during the interrogation, had charges withdrawn and years taken off the rest. "My client was done talking," she said outside the courthouse, and then she was done talking too.');
       else if (lawyer) body.push('"' + pick(R, ['My client is innocent, and also he would like to plead guilty,', 'We\'re very happy with the outcome,', 'I\'ve had worse days. Not many. This one\'s up there,', 'Tell the judge thank you for the extra time. My client means that,']) + '" said defense attorney Barry Glick, whose ad on the bus bench outside the Palace Club reads YOU DID IT? I DON\'T CARE. Mr. Glick did not respond to questions about his billing.');
       else body.push(q ? '"' + q.text + '" said ' + q.by + ', who questioned him overnight.' + (yq ? ' Asked if he had anything to say, the suspect offered: "' + yq.text + '"' : '') : 'Detectives declined to comment beyond the charges.');

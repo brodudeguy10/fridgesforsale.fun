@@ -119,7 +119,8 @@
     /* stage 4ba: the paper's photo. the biggest moment of the night, grabbed off the camera half a second in */
     if (!ns && !o.src) { var pri = STILL[kind] || 3, k0 = kind; if (!C.still || pri >= C.still.pri) setTimeout(function () { try { if (!shot || shot.ns || !src || src.width < 40) return; C.still = { k: k0, pri: pri, url: src.toDataURL('image/jpeg', 0.72), t: Date.now() }; } catch (e) {} }, 520); }
   };
-  var STILL = { recorder: 6, evidence: 5, flip: 10, quit: 9, psychflip: 9, coffee: 8, storm: 8, partners: 8, caught: 8, celeste: 7, keys: 7, walkout: 7, alarm: 7, psych: 6, polygraph: 6, needle: 5, lights: 4 };
+  var STILL = { recorder: 6, evidence: 5, flip: 10, quit: 9, psychflip: 9, coffee: 8, storm: 8, partners: 8, caught: 8, celeste: 7, keys: 7, walkout: 7, alarm: 7, psych: 6, polygraph: 6, needle: 5, lights: 4,
+    /* stage 4c */ gun: 9, gungrab: 8, shot: 9, detshot: 11, breach: 11, hostage: 10, death: 12, vigilante: 10, lightsback: 6 };
   C.log = function (kind, o) { if (o && o.nolog) return; var S = TR.irx && TR.irx.S && TR.irx.S(); C.moments.push({ k: kind, t: Date.now(), turn: S ? S.turns.length : 0, cam: !(o && o.nosig) }); if (C.moments.length > 60) C.moments.shift(); if (S) { S.moments = C.moments.slice(-40); } };
   C.stop = function () { if (!shot) return; shot = null; if (wrap) wrap.classList.remove('on', 'nosig'); document.documentElement.classList.remove('cc-on'); sound(false); };
   C.active = function () { return !!shot; };
@@ -158,6 +159,8 @@
       gl.uniformMatrix3fv(uni.Hm, false, new Float32Array(homography(q)));
       gl.uniform1f(uni.bk, shot.bk); gl.uniform1f(uni.time, (now - shot.t0) / 1000); gl.uniform1f(uni.aspect, cw / ch); gl.uniform1f(uni.nosig, shot.ns); gl.uniform1f(uni.glitch, glitch); gl.uniform2f(uni.res, W2 / 1.5, H2 / 1.5);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      /* stage 4c: the tape keeps a few frames a second of whatever the camera shows */
+      if (TR.reel && TR.reel.tap && !shot.src && !shot.ns) TR.reel.tap(glc, shot, proj(q, cw, ch));
     } else {
       /* no WebGL: the patch drawn turned and stretched, greyed by the canvas filter, grain over it */
       if (fbc.width !== W2 || fbc.height !== H2) { fbc.width = W2; fbc.height = H2; }
@@ -172,8 +175,28 @@
       }
       x.fillStyle = 'rgba(255,255,255,0.05)'; for (var i = 0; i < 260; i++) x.fillRect(Math.random() * W2, Math.random() * H2, 2, 1);
       x.fillStyle = 'rgba(0,0,0,0.18)'; for (var yy = 0; yy < H2; yy += 3) x.fillRect(0, yy, W2, 1);
+      if (TR.reel && TR.reel.tap && !shot.src && !shot.ns) TR.reel.tap(fbc, shot, proj(q, cw, ch));
     }
   };
+  /* stage 4c: where a point in the room ends up in the camera's picture (0 to 1 across and down), for the tape's red
+     circles: the screen, back through the slant, back through the lens */
+  function inv3(m) {
+    var a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8];
+    var A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C; if (Math.abs(det) < 1e-12) return null;
+    return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+  }
+  function proj(q, cw, ch) {
+    var M = inv3([].concat.apply([], (function (hm) { return [[hm[0], hm[3], hm[6]], [hm[1], hm[4], hm[7]], [hm[2], hm[5], hm[8]]]; })(homography(q)))), bk = shot ? shot.bk : 0.32, asp = cw / ch;
+    return function (wx, wy) {
+      if (!M || !TR.cam) return null;
+      var sp = TR.cam.toScreen(wx, wy), fx = sp.x / cw, fy = sp.y / ch;
+      var X = M[0] * fx + M[1] * fy + M[2], Y = M[3] * fx + M[4] * fy + M[5], Z = M[6] * fx + M[7] * fy + M[8]; if (!Z) return null;
+      var dx = X / Z, dy = Y / Z, vx = dx, vy = dy;
+      for (var k = 0; k < 4; k++) { var cx = (vx - 0.5) * asp, cy = vy - 0.5, r2 = cx * cx + cy * cy, s = 1 + bk * r2 + bk * 0.7 * r2 * r2; vx = 0.5 + (dx - 0.5) / s; vy = 0.5 + (dy - 0.5) / s; }
+      return { x: vx, y: vy };
+    };
+  }
+  C.proj = proj;
   /* the room's own camera, on or off (it goes with the recorder and the power): for what it saw */
   C.seeing = function () { var room = TR.room; return !!(room && room.cam.on !== false && room.power !== false); };
 })();

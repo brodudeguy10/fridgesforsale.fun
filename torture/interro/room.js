@@ -259,7 +259,7 @@
   };
   room.powerOn = function () {
     if (room.power) return;
-    room.power = true; lamp.state = 'ok'; lamp.flickT = 1.4; lamp.lvl = 0.2;
+    room.power = true; lamp.state = lamp.shot ? 'dead' : 'ok'; lamp.flickT = 1.4; lamp.lvl = lamp.shot ? 0 : 0.2;
     var Y = TR.syn, ac = Y && Y.ctx(); if (ac) { var b = Y.bus('wall'), t = ac.currentTime + 0.02; Y.tone(b, t, 2.2, 'sawtooth', 38, 60, 0.18, 0.4); Y.noise(b, t, 2, 'lowpass', 180, 260, 0.5, 0.2, 0.5); for (var i = 0; i < 5; i++) Y.noise(Y.room(W / 2), t + 1.1 + i * rnd(0.05, 0.16), 0.03, 'highpass', 3000, 3000, 0.8, 0.12, 0.001); }
   };
   room.strobe = function (on) { strobe.on = !!on; strobe.t = 0; };
@@ -306,7 +306,8 @@
     door(ctx);
     clock(ctx);
     /* the camera's light: on while the tape runs */
-    if (CAM.on) { var on = (Date.now() % 1600) < 1150; ctx.fillStyle = on ? 'rgba(255,40,30,0.95)' : 'rgba(110,20,16,0.8)'; ctx.beginPath(); ctx.arc(CAM.x + 3.4, CAM.y + 3.6, 0.9, 0, Math.PI * 2); ctx.fill(); }
+    if (CAM.shot) camShot(ctx);
+    else if (CAM.on) { var on = (Date.now() % 1600) < 1150; ctx.fillStyle = on ? 'rgba(255,40,30,0.95)' : 'rgba(110,20,16,0.8)'; ctx.beginPath(); ctx.arc(CAM.x + 3.4, CAM.y + 3.6, 0.9, 0, Math.PI * 2); ctx.fill(); }
     else { ctx.fillStyle = 'rgba(40,14,12,0.9)'; ctx.beginPath(); ctx.arc(CAM.x + 3.4, CAM.y + 3.6, 0.9, 0, Math.PI * 2); ctx.fill(); }
     /* the emergency light's lens, lit when the power's gone */
     if (emer.k > 0.02) { ctx.fillStyle = 'rgba(255,' + Math.round(40 + 30 * emer.k) + ',30,' + (0.9 * emer.k).toFixed(3) + ')'; ctx.beginPath(); ctx.ellipse(EMER.x, EMER.y + 4, 5, 2.4, 0, 0, Math.PI); ctx.fill(); }
@@ -314,6 +315,53 @@
     ctx.fillStyle = icom.t > 0 ? (Date.now() % 400 < 260 ? '#ffb02a' : '#7a4a10') : '#2a2416'; ctx.beginPath(); ctx.arc(ICOM.x + 5.5, ICOM.y - 7.8, 0.7, 0, Math.PI * 2); ctx.fill();
     if (strobe.on && strobe.t > 0.5) { ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fillRect(FIRE.x - 5, FIRE.y - 6.5, 10, 4.5); }
   };
+  /* stage 4c: the camera, shot off its arm: a scorch on the wall where it was, the box hanging by its cable, a spark
+     now and then */
+  function camShot(ctx) {
+    var t = Date.now() / 1000;
+    var g = ctx.createRadialGradient(CAM.x + 6, CAM.y + 1, 1, CAM.x + 6, CAM.y + 1, 15); g.addColorStop(0, 'rgba(8,8,8,0.95)'); g.addColorStop(0.6, 'rgba(20,18,16,0.75)'); g.addColorStop(1, 'rgba(20,18,16,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(CAM.x + 6, CAM.y + 1, 15, 0, Math.PI * 2); ctx.fill();
+    var sw = Math.sin(t * 1.3) * 0.08;
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(CAM.x - 1, CAM.y - 2); ctx.quadraticCurveTo(CAM.x + 2, CAM.y + 9, CAM.x + 1 + sw * 30, CAM.y + 16); ctx.stroke();
+    ctx.save(); ctx.translate(CAM.x + 1 + sw * 30, CAM.y + 16); ctx.rotate(1.35 + sw);
+    ctx.fillStyle = '#2a2b2b'; ctx.fillRect(-2, -3, 13, 6); ctx.fillStyle = '#101111'; ctx.fillRect(10, -2.4, 3, 5); ctx.strokeStyle = 'rgba(200,220,230,0.5)'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(11, -2); ctx.lineTo(13, 2); ctx.moveTo(13, -2); ctx.lineTo(11, 1); ctx.stroke();
+    ctx.restore();
+    if (Math.random() < 0.012) room.sparkAt(CAM.x + 1, CAM.y + 4, 3);
+  }
+  /* the people behind the glass, drawn (by the knock's light, or through the hole a round made) */
+  function figures(ctx, who, k) {
+    for (var i = 0; i < who.length; i++) {
+      var w = who[i], wx = MIR.x0 + w.x * (MIR.x1 - MIR.x0);
+      ctx.fillStyle = 'rgba(6,6,6,' + (0.75 * k).toFixed(3) + ')';
+      if (w.kind === 'fridge') {
+        ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(wx - 15, MIR.y0 + 22, 30, 100, 6); else ctx.rect(wx - 15, MIR.y0 + 22, 30, 100); ctx.fill();
+        ctx.fillRect(wx - 22, MIR.y0 + 46, 44, 80);
+        var cg = 0.6 + 0.4 * Math.sin(Date.now() / 300); ctx.fillStyle = 'rgba(255,' + Math.round(90 + 60 * cg) + ',30,' + (0.9 * k).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(wx + 9, MIR.y0 + 52, 1.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(180,140,90,' + (0.25 * k * cg).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(wx + 9, MIR.y0 + 52, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(30,40,30,' + (0.5 * k).toFixed(3) + ')'; ctx.fillRect(wx - 9, MIR.y0 + 34, 18, 5);
+      } else {
+        var hy = MIR.y0 + (w.h || 28) + (w.duck ? 30 : 0);
+        ctx.beginPath(); ctx.arc(wx, hy, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(wx - 30, MIR.y1 + 2); ctx.quadraticCurveTo(wx - 28, hy + 18, wx - 8, hy + 14); ctx.lineTo(wx + 8, hy + 14); ctx.quadraticCurveTo(wx + 28, hy + 18, wx + 30, MIR.y1 + 2); ctx.closePath(); ctx.fill();
+        if (w.glint) { ctx.fillStyle = 'rgba(220,220,200,' + (0.3 * k).toFixed(3) + ')'; ctx.fillRect(wx - 6, hy - 1, 4, 1.2); ctx.fillRect(wx + 2, hy - 1, 4, 1.2); }
+        if (w.lit) { ctx.fillStyle = 'rgba(190,150,110,' + (0.35 * k).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(wx + 3, hy - 1, 6, 0, Math.PI * 2); ctx.fill(); }
+      }
+    }
+  }
+  /* the glass, after a round goes through it: a hole you can see the observation room through, cracks out to the frame */
+  function broken(ctx) {
+    var B = MIR.broken; if (!B) return;
+    if (!B.poly) { var r0 = 2209 + Math.round(B.x * 7 + B.y * 13), rr = function () { r0 = (r0 * 1664525 + 1013904223) >>> 0; return r0 / 4294967296; }; B.poly = []; for (var i = 0; i < 16; i++) { var a = i / 16 * Math.PI * 2, d = (B.big ? 70 : 26) + rr() * (B.big ? 60 : 30); B.poly.push([B.x + Math.cos(a) * d * 1.2, B.y + Math.sin(a) * d * 0.9]); } B.cracks = []; for (i = 0; i < 14; i++) { var a2 = rr() * Math.PI * 2, L = 60 + rr() * 140, pts = [[B.x, B.y]], cx = B.x, cy = B.y; for (var j = 0; j < 5; j++) { cx += Math.cos(a2 + (rr() - 0.5) * 0.7) * L / 5; cy += Math.sin(a2 + (rr() - 0.5) * 0.7) * L / 5; pts.push([cx, cy]); } B.cracks.push(pts); } }
+    ctx.save(); ctx.beginPath(); B.poly.forEach(function (p, i) { if (!i) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); }); ctx.closePath(); ctx.clip();
+    var og = ctx.createRadialGradient(MIR.x0 + 60, MIR.y1 - 10, 4, MIR.x0 + 60, MIR.y1 - 10, 170); og.addColorStop(0, 'rgba(120,108,80,0.95)'); og.addColorStop(1, 'rgba(22,20,16,1)');
+    ctx.fillStyle = og; ctx.fillRect(MIR.x0, MIR.y0, MIR.x1 - MIR.x0, MIR.y1 - MIR.y0);
+    ctx.fillStyle = '#2a241a'; ctx.fillRect(MIR.x0, MIR.y1 - 24, MIR.x1 - MIR.x0, 24);
+    figures(ctx, (B.who || []).map(function (w) { return Object.assign({ lit: true, duck: Date.now() - B.t > 1200 }, w); }), 1);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(225,235,238,0.55)'; ctx.lineWidth = 0.5;
+    B.cracks.forEach(function (c) { ctx.beginPath(); c.forEach(function (p, i) { if (!i) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); }); ctx.stroke(); });
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.8; ctx.beginPath(); B.poly.forEach(function (p, i) { if (!i) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); }); ctx.closePath(); ctx.stroke();
+  }
   function mirror(ctx) {
     var p = room.lampPos(), lv = lamp.state === 'ok' ? lamp.lvl : 0.2;
     ctx.save(); ctx.beginPath(); ctx.rect(MIR.x0, MIR.y0, MIR.x1 - MIR.x0, MIR.y1 - MIR.y0); ctx.clip();
@@ -322,30 +370,14 @@
       var k = watch.k;
       var og = ctx.createRadialGradient(MIR.x0 + 60, MIR.y1 - 10, 4, MIR.x0 + 60, MIR.y1 - 10, 160); og.addColorStop(0, 'rgba(120,110,80,' + (0.5 * k).toFixed(3) + ')'); og.addColorStop(1, 'rgba(30,30,24,' + (0.25 * k).toFixed(3) + ')');
       ctx.fillStyle = og; ctx.fillRect(MIR.x0, MIR.y0, MIR.x1 - MIR.x0, MIR.y1 - MIR.y0);
-      for (var i = 0; i < watch.who.length; i++) {
-        var w = watch.who[i], wx = MIR.x0 + w.x * (MIR.x1 - MIR.x0);
-        ctx.fillStyle = 'rgba(6,6,6,' + (0.75 * k).toFixed(3) + ')';
-        if (w.kind === 'fridge') {
-          /* a fridge, standing at the glass in a long coat, a cigarette that never goes out */
-          ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(wx - 15, MIR.y0 + 22, 30, 100, 6); else ctx.rect(wx - 15, MIR.y0 + 22, 30, 100); ctx.fill();
-          ctx.fillRect(wx - 22, MIR.y0 + 46, 44, 80);
-          var cg = 0.6 + 0.4 * Math.sin(Date.now() / 300); ctx.fillStyle = 'rgba(255,' + Math.round(90 + 60 * cg) + ',30,' + (0.9 * k).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(wx + 9, MIR.y0 + 52, 1.3, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = 'rgba(180,140,90,' + (0.25 * k * cg).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(wx + 9, MIR.y0 + 52, 5, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = 'rgba(30,40,30,' + (0.5 * k).toFixed(3) + ')'; ctx.fillRect(wx - 9, MIR.y0 + 34, 18, 5);
-        } else {
-          /* a man: head, shoulders, the light behind him */
-          var hy = MIR.y0 + (w.h || 28);
-          ctx.beginPath(); ctx.arc(wx, hy, 11, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.moveTo(wx - 30, MIR.y1 + 2); ctx.quadraticCurveTo(wx - 28, hy + 18, wx - 8, hy + 14); ctx.lineTo(wx + 8, hy + 14); ctx.quadraticCurveTo(wx + 28, hy + 18, wx + 30, MIR.y1 + 2); ctx.closePath(); ctx.fill();
-          if (w.glint) { ctx.fillStyle = 'rgba(220,220,200,' + (0.3 * k).toFixed(3) + ')'; ctx.fillRect(wx - 6, hy - 1, 4, 1.2); ctx.fillRect(wx + 2, hy - 1, 4, 1.2); }
-        }
-      }
+      figures(ctx, watch.who, k);
     }
     /* the tube's reflection, a long smear near the top of the glass, and the room's light on the glass */
     var rx = clamp(p.x, MIR.x0 - 60, MIR.x1 + 60);
     var rg = ctx.createLinearGradient(0, MIR.y0, 0, MIR.y0 + 24); rg.addColorStop(0, 'rgba(220,235,230,' + (0.16 * lv).toFixed(3) + ')'); rg.addColorStop(1, 'rgba(220,235,230,0)');
     ctx.fillStyle = rg; ctx.fillRect(rx - 120, MIR.y0, 160, 24);
     ctx.fillStyle = 'rgba(255,255,255,' + (0.05 * lv).toFixed(3) + ')'; ctx.fillRect(MIR.x0, MIR.y0 + 4, MIR.x1 - MIR.x0, 0.8);
+    broken(ctx);
     ctx.restore();
   }
   function door(ctx) {
@@ -383,12 +415,14 @@
     }
   }
   function clock(ctx) {
-    var now = new Date(), s = now.getSeconds(), m = now.getMinutes() + s / 60, h = (now.getHours() % 12) + m / 60, C = CLOCK;
+    var now = room.clockShot ? new Date(room.clockShot) : new Date(), s = now.getSeconds(), m = now.getMinutes() + s / 60, h = (now.getHours() % 12) + m / 60, C = CLOCK;
     var hand = function (a, l, w, col) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(C.x - Math.sin(a) * l * 0.18, C.y + Math.cos(a) * l * 0.18); ctx.lineTo(C.x + Math.sin(a) * l, C.y - Math.cos(a) * l); ctx.stroke(); };
     hand(h / 12 * Math.PI * 2, C.r * 0.52, 1.1, '#151515'); hand(m / 60 * Math.PI * 2, C.r * 0.8, 0.7, '#151515'); hand(s / 60 * Math.PI * 2, C.r * 0.86, 0.3, '#b3261e');
     ctx.fillStyle = '#151515'; ctx.beginPath(); ctx.arc(C.x, C.y, 0.8, 0, Math.PI * 2); ctx.fill();
     /* the glass over it */
     ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.beginPath(); ctx.ellipse(C.x - 4, C.y - 5, 6, 2.5, -0.5, 0, Math.PI * 2); ctx.fill();
+    /* stage 4c: where the round went in. it stopped at that minute and it'll stay stopped */
+    if (room.clockShot) { var hx = C.x + 3.5, hy = C.y - 2.5; ctx.fillStyle = '#0a0a0a'; ctx.beginPath(); ctx.arc(hx, hy, 1.4, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(240,240,235,0.6)'; ctx.lineWidth = 0.25; for (var i = 0; i < 7; i++) { var a = i * 0.9 + 0.3; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(a) * C.r * 0.9, hy + Math.sin(a) * C.r * 0.9); ctx.stroke(); } }
   }
   /* the fixture, its chains and its cage, over the table */
   room.drawFixture = function (ctx) {
@@ -400,7 +434,9 @@
     ctx.fillStyle = '#2a2c2b'; ctx.fillRect(-lamp.w / 2, -lamp.h / 2, lamp.w, lamp.h * 0.55);
     ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(-lamp.w / 2, -lamp.h / 2, lamp.w, 0.8);
     var lv = lamp.lvl; ctx.fillStyle = 'rgb(' + Math.round(120 + 130 * lv) + ',' + Math.round(130 + 125 * lv) + ',' + Math.round(122 + 120 * lv) + ')';
-    ctx.fillRect(-lamp.w / 2 + 3, lamp.h * 0.12, lamp.w - 6, 2);
+    /* stage 4c: shot out: two stubs of tube left in the clips, the rest on the table */
+    if (lamp.shot) { ctx.fillStyle = '#6d726e'; ctx.fillRect(-lamp.w / 2 + 3, lamp.h * 0.12, 14, 2); ctx.fillRect(lamp.w / 2 - 20, lamp.h * 0.12, 17, 2); ctx.fillStyle = 'rgba(220,230,230,0.4)'; ctx.beginPath(); ctx.moveTo(-lamp.w / 2 + 17, lamp.h * 0.12); ctx.lineTo(-lamp.w / 2 + 21, lamp.h * 0.12 + 1); ctx.lineTo(-lamp.w / 2 + 17, lamp.h * 0.12 + 2); ctx.fill(); }
+    else ctx.fillRect(-lamp.w / 2 + 3, lamp.h * 0.12, lamp.w - 6, 2);
     /* the cage: wire hoops over the tube */
     ctx.strokeStyle = 'rgba(60,62,60,0.95)'; ctx.lineWidth = 0.55;
     for (var i = -lamp.w / 2 + 4; i <= lamp.w / 2 - 4; i += 8) { ctx.beginPath(); ctx.moveTo(i, lamp.h * 0.05); ctx.quadraticCurveTo(i, lamp.h * 0.75, i + 1, lamp.h * 0.75); ctx.stroke(); }
@@ -414,9 +450,9 @@
   var LM = document.createElement('canvas'), LMS = 0.5; LM.width = Math.ceil(VW * LMS); LM.height = Math.ceil((VH + EXT) * LMS);
   var lmx = LM.getContext('2d'), lmKey = '';
   function lightMap(p, lv, dk) {
-    var ek = Math.round(emer.k * 12), key = Math.round(p.x * 2) + ',' + Math.round(p.y * 2) + ',' + Math.round(lv * 100) + ',' + Math.round(dk * 20) + ',' + ek;
+    var ek = Math.round(emer.k * 12), key = Math.round(p.x * 2) + ',' + Math.round(p.y * 2) + ',' + Math.round(lv * 100) + ',' + Math.round(dk * 20) + ',' + ek + (lamp.shot ? ',s' : '');
     if (key === lmKey) return; lmKey = key;
-    var amb = 0.08 + dk * 0.1;
+    var amb = 0.08 + dk * 0.1 + (lamp.shot && room.power ? 0.035 : 0);
     lmx.setTransform(LMS, 0, 0, LMS, -VX0 * LMS, -VY0 * LMS);
     if (ek > 0) {
       /* the dark: the room gone to almost nothing, and red from over the door */
@@ -433,6 +469,8 @@
     var st = [[0, 1.05], [0.16, 0.92], [0.34, 0.64], [0.55, 0.38], [0.78, 0.22], [1, 0.12]];
     for (var i = 0; i < st.length; i++) { var b = amb + (st[i][1] - amb) * lv; gr.addColorStop(st[i][0], 'rgb(' + Math.round(255 * Math.min(1, b) * 0.97) + ',' + Math.round(255 * Math.min(1, b)) + ',' + Math.round(255 * Math.min(1, b) * 0.93) + ')'); }
     lmx.fillStyle = gr; lmx.fillRect(VX0, VY0, VW, VH + EXT);
+    /* stage 4c: the light shot out: all there is, is the hall's, through the little window in the door */
+    if (lamp.shot && room.power) { var wg = lmx.createRadialGradient(DOOR.x0 + 64, DOOR.top + 70, 4, DOOR.x0 + 30, DOOR.top + 140, 260); wg.addColorStop(0, 'rgba(255,252,236,0.55)'); wg.addColorStop(1, 'rgba(255,252,236,0)'); lmx.globalCompositeOperation = 'lighter'; lmx.fillStyle = wg; lmx.fillRect(VX0, VY0, VW, VH + EXT); lmx.globalCompositeOperation = 'source-over'; }
     /* the hall, lit, through the open door */
     if (dk > 0.02) { var dg = lmx.createRadialGradient(DOOR.cx, BACK, 10, DOOR.cx, BACK - 40, 220); dg.addColorStop(0, 'rgba(255,255,240,' + (0.7 * dk).toFixed(3) + ')'); dg.addColorStop(1, 'rgba(255,255,240,0)'); lmx.globalCompositeOperation = 'lighter'; lmx.fillStyle = dg; lmx.fillRect(VX0, VY0, VW, VH); lmx.globalCompositeOperation = 'source-over'; }
     var vg = lmx.createRadialGradient(W / 2, H * 0.5, Math.min(VW, VH) * 0.32, W / 2, H * 0.5, VW * 0.7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)');

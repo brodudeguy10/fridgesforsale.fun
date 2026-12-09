@@ -28,7 +28,7 @@
     var ed = E ? E.F.edition : 'final', tab = ed === 'tabloid', sun = E && E.sunday;
     var head = tab && E.tab ? E.tab : h.head;
     var photo = '';
-    if (h.photo === 'mug') photo = '<canvas class="mug" data-mug="' + esc(a.id) + '" data-mode="pair" data-scale="1.2" aria-label="booking photographs"></canvas>';
+    if (h.photo === 'mug') photo = '<canvas class="mug" data-mug="' + esc(a.id) + '" data-mode="pair" data-scale="1.2" aria-label="booking photographs"></canvas>' + (kind === 'died' ? '<i class="band" aria-hidden="true"></i>' : '');
     else if (kind === 'walk' && o.cam) photo = '<img class="cr-ht" alt="" src="' + o.cam + '"><span class="ts">INTERVIEW 2 &middot; CAM 1</span>';
     else if (o.photo) photo = '<img alt="" src="' + o.photo + '">' + (kind === 'escape' ? '<i class="band" aria-hidden="true"></i>' : '');
     else photo = '<canvas class="mug" data-mug="' + esc(a.id) + '" data-mode="front" data-scale="1.2" aria-label="booking photograph"></canvas>';
@@ -40,11 +40,11 @@
     var by = E ? '<p class="cr-byline">By <b>' + esc(E.story.by.name) + '</b> &middot; ' + esc(E.story.by.desk) + '</p>' : '';
     var inside = E ? ['Word on the street, A2', E.oped.kind === 'captain' ? 'The captain explains himself, A3' : 'Letters, A3', E.obits.length ? 'Obituaries, B1' : 'Nobody died (for once), B1', 'Madame Starling, B2'] : h.inside;
     var ear = tab ? '<div class="ear"><b>NIGHT EDITION</b><span>50&cent;</span></div><h1 class="np-title tab"><small>MARLOW\'S COLDEST NEWS</small>THE ICEBOX</h1><div class="ear r"><b>' + (kind === 'keys' || kind === 'escape' ? 'AT LARGE' : 'SHOCKING') + '</b><span>EXCLUSIVE</span></div>'
-      : '<div class="ear"><b>' + (ed === 'extra' ? 'EXTRA EDITION' : sun ? 'SUNDAY EDITION' : 'LATE CITY FINAL') + '</b><span>' + (sun ? '$1.50' : esc(M.price)) + '</span></div><h1 class="np-title"><small>THE MARLOW</small>CRISPER</h1><div class="ear r"><b>' + (kind === 'escape' ? 'GAS ADVISORY' : kind === 'keys' ? 'WANTED' : 'COLD TODAY') + '</b><span>' + (kind === 'escape' || kind === 'keys' ? 'PRECINCT 9' : 'COLDER TONIGHT') + '</span></div>';
+      : '<div class="ear"><b>' + (ed === 'extra' ? 'EXTRA EDITION' : sun ? 'SUNDAY EDITION' : 'LATE CITY FINAL') + '</b><span>' + (sun ? '$1.50' : esc(M.price)) + '</span></div><h1 class="np-title"><small>THE MARLOW</small>CRISPER</h1><div class="ear r"><b>' + (kind === 'escape' ? 'GAS ADVISORY' : kind === 'keys' ? 'WANTED' : kind === 'hostage' ? 'ARMED' : kind === 'died' ? 'IN CUSTODY' : 'COLD TODAY') + '</b><span>' + (kind === 'escape' || kind === 'keys' || kind === 'hostage' || kind === 'died' ? 'PRECINCT 9' : 'COLDER TONIGHT') + '</span></div>';
     var look = '';
     if (E && E.F.coffee.length) { var cr = REC().rng('ring' + a.id); look += '<i class="cr-ring" aria-hidden="true" style="left:' + (8 + cr() * 70).toFixed(0) + '%;top:' + (14 + cr() * 60).toFixed(0) + '%;transform:rotate(' + (cr() * 360).toFixed(0) + 'deg)"></i>'; }
     look += '<i class="cr-fold" aria-hidden="true"></i>';
-    var a1 = '<article class="np np-pg cur ed-' + ed + (kind === 'escape' ? ' mourn' : '') + '" data-pg="A1" aria-label="the front page">' + look +
+    var a1 = '<article class="np np-pg cur ed-' + ed + (kind === 'escape' || kind === 'died' ? ' mourn' : '') + '" data-pg="A1" aria-label="the front page">' + look +
       (ed === 'extra' ? '<div class="cr-extra" aria-hidden="true">EXTRA! EXTRA!</div>' : '') +
       '<header class="np-mast">' + ear + '</header>' +
       '<div class="np-rule"><span>' + esc(M.date) + '</span><span>VOL. ' + M.vol + ' &middot; NO. ' + M.no + '</span><span>' + (tab ? 'IF IT\'S COLD, IT\'S IN HERE' : 'ALL THE NEWS THAT\'S FIT TO CHILL') + '</span></div>' +

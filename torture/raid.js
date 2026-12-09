@@ -567,7 +567,10 @@
     return out.map(function (c) { return c[0]; });
   }
   function book(how) {
-    var r = rap(), n = r.arrests.length + 1;
+    var r = rap();
+    /* stage 4c: the last man died in Interview 2. this one's somebody else: his file goes in a drawer first */
+    var fresh = !!(r.dead && TR.rec && TR.rec.closeFile && TR.rec.closeFile(r));
+    var n = r.arrests.length + 1;
     R0.noteSubject(true);
     var hurt = Object.keys(REC.copsHurt).map(function (k) { return REC.copsHurt[k]; });
     var e = {
@@ -588,6 +591,7 @@
     if (TR.rec) TR.rec.you(r, true);
     saveRap(r);
     R0.lastBooking = e;
+    if (fresh && TR.ui && TR.ui.toast) setTimeout(function () { TR.ui.toast('a new face at the desk. nobody at Precinct 9 has seen this one before'); }, 1200);
     return e;
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -639,7 +643,7 @@
   function openInterro(e, resume) {
     if (!e || R0.interro || TR.noInterro) return false;
     try { if (!resume) localStorage.setItem(CKEY, JSON.stringify({ v: 1, id: e.id })); } catch (er) { return false; }
-    var f = document.createElement('iframe'); f.id = 'tr-interro'; f.src = 'interro.html?v=4.2.0'; f.title = 'interview room 2'; f.allow = 'autoplay';
+    var f = document.createElement('iframe'); f.id = 'tr-interro'; f.src = 'interro.html?v=4.3.0'; f.title = 'interview room 2'; f.allow = 'autoplay';
     document.body.appendChild(f);
     var I = R0.interro = { f: f, e: e, ready: false };
     I.to = setTimeout(function () {
@@ -666,6 +670,7 @@
         closeInterro();
         if (d.outcome === 'walk') walkFree('released. there\'s a car on the street for a while: keep it down');
         else if (d.outcome === 'escape') { walkFree('you ran. they\'re looking for you'); HT.v = 72; REC.fled = true; }
+        else if (d.outcome === 'died') release('you died in interview room 2. this is somebody else now. nobody down here knows his face');
         else release(d.outcome === 'jail' ? (d.sentence ? 'sentenced: ' + String(d.sentence).toLowerCase() + '. somehow you\'re back down here' : 'charged. somehow you\'re back down here') : null);
         setTimeout(function () { flashEl.classList.add('out'); }, 120);
       }, 260);

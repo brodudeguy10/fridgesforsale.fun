@@ -93,7 +93,7 @@
     U.menu({ x: sx, y: sy, title: TITLE[k] ? TITLE[k](o) : k, items: items });
     return true;
   };
-  var NAME = { cup: 'the coffee', file: 'the case file', rec: 'the tape recorder', mug: 'the detective\'s mug', tray: 'the ashtray', pen: 'the pen', mic: 'the microphone', badge: 'the badge', rkeys: 'the rookie\'s keys', note: 'the note', tarot: 'the tarot card' };
+  var NAME = { cup: 'the coffee', file: 'the case file', rec: 'the tape recorder', mug: 'the detective\'s mug', tray: 'the ashtray', pen: 'the pen', mic: 'the microphone', badge: 'the badge', rkeys: 'the rookie\'s keys', note: 'the note', tarot: 'the tarot card', case: 'Barry Glick\'s briefcase' };
   var TITLE = {
     cup: function (o) { return o.empty ? 'THE CUP. EMPTY.' : o.fresh ? 'THE COFFEE. STILL HOT.' : 'THE COFFEE. STONE COLD.'; },
     file: function (o) { return 'CASE ' + (o.label || '') + (o.soak > 0.3 ? ' (SOAKED)' : ''); },
@@ -105,7 +105,8 @@
     badge: function (o) { return (o.by ? o.by.toUpperCase() + '\'S BADGE' : 'A DETECTIVE\'S BADGE') + ', LEFT ON THE TABLE'; },
     rkeys: function () { return 'THE ROOKIE\'S KEYS. A PINK TAG THAT SAYS "HOME"'; },
     note: function (o) { return o.key && o.keyLeft ? 'A NOTE. SOMETHING\'S TAPED TO THE BACK' : 'A NOTE, FOLDED TWICE'; },
-    tarot: function (o) { return 'A TAROT CARD: ' + (o.card || 'THE FRIDGE'); }
+    tarot: function (o) { return 'A TAROT CARD: ' + (o.card || 'THE FRIDGE'); },
+    case: function () { return 'BARRY GLICK\'S BRIEFCASE. A BUS BENCH STICKER ON IT'; }
   };
   /* too far: the chain stops your hands an inch short, it rattles, and somebody notices */
   function strain(k, o) {
@@ -148,6 +149,7 @@
     rkeys: function (o) { return TR.people ? TR.people.rkeysMenu(o) : []; },
     note: function (o) { return TR.people ? TR.people.noteMenu(o) : []; },
     tarot: function (o) { return TR.people ? TR.people.tarotMenu(o) : []; },
+    case: function () { return [{ label: 'OPEN THE BRIEFCASE', cls: 'hot', act: function () { if (TR.gun) TR.gun.openCase(); } }, { label: 'LEAVE IT', act: function () { U.toast('it smells like tuna.'); } }]; },
     mic: function () { return [{ label: 'TAP IT', act: function () { var Y = TR.syn, ac = Y && Y.ctx(); if (ac) { var o = Y.room(T.at('mic').x); for (var i = 0; i < 2; i++) Y.noise(o, ac.currentTime + i * 0.3, 0.06, 'lowpass', 900, 200, 0.7, 0.25, 0.001); } X().noteOnce('he taps the microphone. is this thing on'); } }]; }
   };
   /* ---------------- the coffee */
@@ -346,9 +348,15 @@
     it.push({ label: T.flip.st === 'up' ? 'BANG ON THE TABLE' : 'BANG ON THE FLOOR', act: function () { x.bang(); } });
     if (T.flip.st === 'up') it.push({ label: 'FEEL AROUND UNDER THE TABLE', act: function () { feel(); } });
     else it.push({ label: 'FEEL AROUND ON THE FLOOR', act: function () { feelFloor(); } });
-    if (T.over() && T.tapeAt) it.push({ label: 'PULL AT THE TAPE UNDER THE TABLE', act: function () { U.toast('it\'s wrapped round something heavy and cold, under the 38. it won\'t come loose. not tonight.'); x.noteOnce('he pulls at an old wad of duct tape under the table; it is wrapped round something heavy and won\'t come loose'); } });
+    /* stage 4c: the tape under the 38 comes loose now. with your hands chained, it takes a few goes */
+    var GN = TR.gun;
+    if (GN && GN.canPull()) it.push({ label: 'PULL AT THE TAPE UNDER THE TABLE', cls: 'hot', act: function () { GN.pullTape(); } });
+    else if (T.over() && T.tapeAt && !(s.renTape && s.renTape.done)) it.push({ label: 'PULL AT THE TAPE UNDER THE TABLE', act: function () { if (GN) { GN.tapeFound(); GN.pullTape(); } } });
+    var gi = GN && GN.handItems ? GN.handItems() : [];
+    /* with a gun out, there's nothing else your hands are for */
+    if (GN && GN.out && GN.out()) { U.menu({ x: sx, y: sy, title: 'YOUR HANDS', sub: GN.handLine(), items: gi }); return; }
     var ki = TR.keys && TR.keys.handItems ? TR.keys.handItems() : [];
-    U.menu({ x: sx, y: sy, title: 'YOUR HANDS', sub: TR.keys && TR.keys.handLine ? TR.keys.handLine() : '', items: ki.concat(it) });
+    U.menu({ x: sx, y: sy, title: 'YOUR HANDS', sub: TR.keys && TR.keys.handLine ? TR.keys.handLine() : '', items: gi.concat(ki, it) });
   };
   /* what's under there, decided once per case: gum (always), the power strip (the second time, if not the first),
      a note somebody left, sometimes a little key, now and then something you can't get loose */
@@ -357,13 +365,15 @@
     var pool = ['gum', 'gum', 'strip'];
     if (Math.random() < 0.65) pool.push('note');
     if (Math.random() < 0.07) pool.push('cuffkey');
-    if (Math.random() < 0.14) pool.push('tape');
+    if (Math.random() < 0.14 || s.force && s.force.ren) pool.push('tape');
     if (Math.random() < 0.18) pool.push('iou');
     if (Math.random() < 0.1) pool.push('tooth');
     if (Math.random() < 0.08) pool.push('ring');
     pool.sort(function () { return Math.random() - 0.5; });
     var si = pool.indexOf('strip'); if (si > 1) { pool.splice(si, 1); pool.splice(1, 0, 'strip'); }
     if (s.force && s.force.cuffkey) { var ck = pool.indexOf('cuffkey'); if (ck >= 0) pool.splice(ck, 1); pool.splice(Math.min(2, pool.length), 0, 'cuffkey'); }
+    /* stage 4c: Ren's tape, from the console: it's the first thing your fingers find */
+    if (s.force && s.force.ren) { var tp = pool.indexOf('tape'); if (tp >= 0) pool.splice(tp, 1); pool.unshift('tape'); }
     s.ev.pool = pool;
     return pool;
   }
@@ -386,13 +396,14 @@
       gum: pick(['gum. old gum. a lot of it.', 'gum, hard as a rock. somebody\'s initials pressed into it.', 'gum. still a little soft. you\'d rather not think about it.']),
       strip: 'a power strip, taped to the table leg. the recorder\'s cord runs into it.',
       note: null, cuffkey: 'a tiny key on a strip of old tape. a handcuff key.',
-      tape: 'duct tape, old and hard, under the carved 38, wrapped round something heavy. it won\'t come loose. not with your hands chained like this.',
+      tape: 'duct tape, old and hard, under the carved 38, wrapped round something heavy and cold. it gives a little when you pull. (your hands: PULL AT THE TAPE)',
       iou: 'a folded slip: "I.O.U. $40. -N." the N has a little smiley face in it.',
       tooth: 'a tooth. a human tooth. you put it back.',
       ring: 'a wedding ring, stuck in the gum. engraved inside: FOREVER, R.'
     }[found];
     if (found === 'strip') s.ev.strip = true;
     if (found === 'cuffkey') { s.cuffKey = { have: true, at: s.turns.length }; if (TR.keys && TR.keys.show) TR.keys.show(); }
+    if (found === 'tape' && TR.gun) TR.gun.tapeFound();
     if (found === 'note') { noteFound(); }
     else U.toast(msg, 4200);
     x.noteOnce('he feels around under the table');

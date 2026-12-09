@@ -47,6 +47,8 @@
   };
   function chipText() {
     var s = S(), bits = [];
+    /* stage 4c: what's in your lap comes first */
+    if (TR.gun && TR.gun.chip && TR.gun.chip()) bits.push(TR.gun.chip());
     if (s.ring) bits.push(s.ring.name.toUpperCase() + '\'S KEYS');
     if (s.pen && s.pen.have) bits.push('A PEN');
     if (s.cuffKey && s.cuffKey.have) bits.push('A LITTLE KEY');
@@ -60,6 +62,7 @@
   K.quietChanged = function () { K.show(); };
   K.handLine = function () {
     var s = S(), q = K.quiet(), t = [];
+    if (TR.gun && TR.gun.handLine && TR.gun.handLine()) t.push(TR.gun.handLine());
     if (s.ring) t.push('you\'re holding ' + s.ring.name + '\'s keys');
     if (s.pen && s.pen.have) t.push('there\'s a pen up your sleeve');
     if (s.cuffKey && s.cuffKey.have) t.push('you\'ve got a little handcuff key');
@@ -91,13 +94,19 @@
 
   /* ---------------- the window: he's bent over you, and the ring on his belt swings into view */
   D.onLoom = function (d, side) {
-    var s = S(); if (!s || s.done || !d || d.p.lawyer || s.wary[d.key] || s.wary.all || s.ring || d.p.keysGone || K.bp) return;
+    var s = S(); if (!s || s.done || !d || d.p.lawyer || K.bp || s.wary[d.key] || s.wary.all) return;
+    /* stage 4c: some looms, his jacket swings open on the holster too (keys or no keys) */
+    var keys = !(s.ring || d.p.keysGone), hol = !!(TR.gun && TR.gun.holsterRoll && TR.gun.holsterRoll(d));
+    if (!keys && !hol) return;
     var dur = coarse ? 2400 : 2000;
-    K.win = { d: d, side: side, t0: now(), until: now() + dur, late: now() + dur + 700, pants: d.p.look.pants || '#2a2c30', jacket: d.p.look.jacket };
-    jingle(0.25);
+    K.win = { d: d, side: side, t0: now(), until: now() + dur, late: now() + dur + 700, pants: d.p.look.pants || '#2a2c30', jacket: d.p.look.jacket, keys: keys, holster: hol };
+    if (keys) jingle(0.25);
+    if (hol && TR.irx) TR.irx.noteOnce(D.name(d.p) + '\'s jacket swings open over his holster when he leans in');
   };
+  /* stage 4c: where his hip is on the screen right now (the holster hangs off it) */
+  K.hip = function () { var w = K.win; if (!w) return null; var k = slide(w), sd = w.side; return { bx: T.cx + sd * (205 - 70 * k), by: T.yN - 96, sd: sd, k: k }; };
   function ringPos() {
-    var w = K.win; if (!w) return null;
+    var w = K.win; if (!w || w.keys === false) return null;
     var k = slide(w), x0 = T.cx + w.side * (150 - 52 * k);
     return { x: x0 - w.side * 6 + Math.sin((now() - w.t0) / 210) * 3, y: T.yN - 50 + Math.cos((now() - w.t0) / 260) * 1.5, r: coarse ? 22 : 15 };
   }
@@ -110,7 +119,8 @@
     var k = slide(w), sd = w.side, bx = T.cx + sd * (205 - 70 * k), by = T.yN - 96;
     ctx.save();
     ctx.fillStyle = w.pants; ctx.beginPath(); ctx.moveTo(bx - sd * 60, by - 20); ctx.quadraticCurveTo(bx - sd * 10, by - 30, bx + sd * 50, by - 26); ctx.lineTo(bx + sd * 70, by + 150); ctx.lineTo(bx - sd * 70, by + 150); ctx.closePath(); ctx.fill();
-    if (w.jacket) { ctx.fillStyle = w.jacket; ctx.beginPath(); ctx.moveTo(bx - sd * 64, by - 60); ctx.lineTo(bx + sd * 30, by - 64); ctx.lineTo(bx + sd * 36, by + 16); ctx.lineTo(bx - sd * 66, by + 28); ctx.closePath(); ctx.fill(); }
+    /* the jacket: swung back off the hip when the holster's showing */
+    if (w.jacket) { var jx = w.holster ? -18 : 0; ctx.fillStyle = w.jacket; ctx.beginPath(); ctx.moveTo(bx - sd * 64, by - 60); ctx.lineTo(bx + sd * (30 + jx), by - 64); ctx.lineTo(bx + sd * (36 + jx * 1.6), by + 16); ctx.lineTo(bx - sd * 66, by + 28); ctx.closePath(); ctx.fill(); if (w.holster) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(bx + sd * (34 + jx * 1.6) - 1, by - 60, 2, 76); } }
     ctx.fillStyle = '#1e140c'; ctx.beginPath(); ctx.moveTo(bx - sd * 62, by + 30); ctx.lineTo(bx + sd * 66, by + 22); ctx.lineTo(bx + sd * 67, by + 31); ctx.lineTo(bx - sd * 62, by + 40); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#9da2a4'; ctx.fillRect(bx - sd * 4 - 4, by + 26, 8, 9); ctx.fillStyle = '#1e140c'; ctx.fillRect(bx - sd * 4 - 2, by + 28, 4, 5);
     var r = ringPos(); if (r) {
@@ -126,7 +136,7 @@
   };
   /* a click: on the ring, in time, and it's yours */
   K.click = function (p) {
-    var w = K.win; if (!w) return false;
+    var w = K.win; if (!w || w.keys === false) return false;
     var r = ringPos(); if (!r || Math.hypot(p.x - r.x, p.y - r.y - 6) > r.r + 8) return false;
     var t = now();
     if (t <= w.until) palm(w); else if (t <= w.late) fumble(w);
@@ -386,7 +396,7 @@
     x.charge('Attempted escape');
     if (how === 'palm' || how === 'search' || how === 'badge' || /keys/.test(had)) x.charge('Theft of police property');
     if (s.badge) { s.badge = null; }
-    x.notes.push('HE WAS CAUGHT TRYING TO ESCAPE (' + ({ palm: 'grabbing a detective\'s keys off his belt', search: 'with ' + had + ' hidden in his hand', loose: 'with his cuffs undone', heard: 'working his cuffs in the dark', door: 'going for the door', bullpen: 'halfway across the bullpen', badge: 'with a detective\'s badge up his sleeve', keypad: 'punching numbers into the keypad by the door' }[how] || how) + '). ' + by + ' gave him a black eye for it. Attempted escape is on the charges now, and nobody is getting close to him again tonight');
+    x.notes.push('HE WAS CAUGHT TRYING TO ESCAPE (' + ({ palm: 'grabbing a detective\'s keys off his belt', search: 'with ' + had + ' hidden in his hand', loose: 'with his cuffs undone', heard: 'working his cuffs in the dark', door: 'going for the door', bullpen: 'halfway across the bullpen', badge: 'with a detective\'s badge up his sleeve', keypad: 'punching numbers into the keypad by the door', gun: 'with his hand on a detective\'s gun' }[how] || how) + '). ' + by + ' gave him a black eye for it. Attempted escape is on the charges now, and nobody is getting close to him again tonight');
     if (TR.cctv) TR.cctv.shot('caught', { dur: 2.2 });
     if (d) { D.mood(d, 'furious'); dets().forEach(function (q) { q.noLoom = true; }); }
     setTimeout(function () { x.setBusy(false); x.save(); }, 2600);

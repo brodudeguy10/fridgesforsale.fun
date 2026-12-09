@@ -118,7 +118,10 @@
     badge: { u: 0.13, v: 0.62, jump: 0, vy: 0, here: false, opt: true, by: '' },
     rkeys: { u: -0.17, v: 0.6, jump: 0, vy: 0, here: false, opt: true, by: '' },
     note: { u: 0.02, v: 0.66, jump: 0, vy: 0, here: false, opt: true, text: '', key: false },
-    tarot: { u: 0.25, v: 0.5, jump: 0, vy: 0, here: false, opt: true, card: '' }
+    tarot: { u: 0.25, v: 0.5, jump: 0, vy: 0, here: false, opt: true, card: '' },
+    /* stage 4c: Barry Glick's briefcase, left on the table while he takes a call; a gun, put down */
+    case: { u: 0.36, v: 0.6, jump: 0, vy: 0, here: false, opt: true, open: false, gun: true },
+    gun: { u: 0.08, v: 0.62, jump: 0, vy: 0, here: false, opt: true, kind: 'pistol' }
   };
   var HOME = {}; for (var hk in P) HOME[hk] = { u: P[hk].u, v: P[hk].v };
   /* where something on the table is, in the room */
@@ -141,7 +144,7 @@
   function spillCup() { var cup = P.cup; cup.spilt = true; cup.spillT = 0; T.spill = { u: cup.u + 0.06, v: cup.v + 0.03, r: 0, max: rnd(9, 13), drip: 0 }; if (T.onSpill) T.onSpill(); }
   T.spillCup = spillCup;
   /* the recorder: on, or off "for a minute" */
-  T.recorder = function (on) { P.rec.on = !!on; room.cam.on = !!on && room.power !== false; };
+  T.recorder = function (on) { P.rec.on = !!on; room.cam.on = !!on && room.power !== false && !room.cam.shot; };
 
   /* ---------------- moving things across the steel: slid over to you, pulled back out of reach */
   T.moveTo = function (o, u, v, dur) {
@@ -270,11 +273,13 @@
   }
 
   /* ---------------- what's in reach, or under the pointer: one place that knows how big everything is */
-  var BOX = { cup: [5, 13, 3], file: [19, 20, 5], rec: [17, 12, 4], mug: [5, 10, 2], tray: [7, 4, 3], pen: [6, 3, 3], mic: [5, 15, 2], badge: [6, 5, 3], rkeys: [6, 5, 3], note: [7, 4, 3], tarot: [5, 5, 3] };
+  var BOX = { cup: [5, 13, 3], file: [19, 20, 5], rec: [17, 12, 4], mug: [5, 10, 2], tray: [7, 4, 3], pen: [6, 3, 3], mic: [5, 15, 2], badge: [6, 5, 3], rkeys: [6, 5, 3], note: [7, 4, 3], tarot: [5, 5, 3], case: [13, 9, 3] };
   T.propAt = function (x, y) {
     if (T.cardAt(x, y)) return { k: 'card', o: T.card };
+    /* stage 4c: Glick's briefcase sits on top of whatever photos it was put down on */
+    if (T.here('case') && !P.case.held && !P.case.f) { var ca = T.at('case'), cb = BOX.case, cs = ca.s; if (Math.abs(x - ca.x) < cb[0] * cs + 2 && y > ca.y - cb[1] * cs - 1 && y < ca.y + cb[2] * cs + 1) return { k: 'case', o: P.case }; }
     var ph = T.photoAt(x, y); if (ph) return { k: 'photo', o: ph };
-    var order = ['note', 'rkeys', 'badge', 'tarot', 'pen', 'cup', 'mug', 'mic', 'rec', 'file', 'tray'];
+    var order = ['note', 'rkeys', 'badge', 'tarot', 'pen', 'case', 'cup', 'mug', 'mic', 'rec', 'file', 'tray'];
     for (var i = 0; i < order.length; i++) {
       var k = order[i], p = P[k]; if (!T.here(k) || p.held || p.f) continue;
       var at = T.at(k), b = BOX[k], s = at.s;
@@ -523,6 +528,8 @@
         ctx.fillStyle = '#3a3632'; ctx.save(); ctx.translate(x - w * 0.12, y - h * 0.62); ctx.rotate(-0.4); ctx.fillRect(-5 * s, -2.5 * s, 10 * s, 4.5 * s); ctx.restore();
         ctx.strokeStyle = '#4a2e1c'; ctx.lineWidth = 0.6 * s; ctx.beginPath(); ctx.moveTo(x - w * 0.12, y - h * 0.5); ctx.bezierCurveTo(x - w * 0.4, y + 2 * s, x + w * 0.1, y + 6 * s, x - w * 0.3, y + 9 * s); ctx.bezierCurveTo(x - w * 0.6, y + 11 * s, x - w * 0.1, y + 13 * s, x - w * 0.5, y + 12 * s); ctx.stroke();
       }
+      /* stage 4c: where the round went through it */
+      if (p.holes) { ctx.fillStyle = '#050505'; ctx.beginPath(); ctx.arc(x - w * 0.05, y - h * 0.35, 1.3 * s, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(200,200,200,0.5)'; ctx.lineWidth = 0.3; for (var hk = 0; hk < 5; hk++) { var ha = hk * 1.3; ctx.beginPath(); ctx.moveTo(x - w * 0.05, y - h * 0.35); ctx.lineTo(x - w * 0.05 + Math.cos(ha) * 3 * s, y - h * 0.35 + Math.sin(ha) * 2 * s); ctx.stroke(); } }
       /* the cable to the mic, while they're both up there */
       if (!p.f && !p.floor && !P.mic.floor && !P.mic.f && T.flip.st === 'up') { var m = T.at('mic'); ctx.strokeStyle = '#111'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.quadraticCurveTo((x + m.x) / 2, Math.max(y, m.y) + 4, m.x, m.y); ctx.stroke(); }
     },
@@ -617,6 +624,34 @@
       ctx.fillStyle = 'rgba(200,40,40,0.5)'; ctx.fillRect(-4.4 * s, -4 * s, 0.25 * s, 8 * s);
       ctx.fillStyle = 'rgba(20,20,30,0.8)'; for (i = 0; i < 3; i++) ctx.fillRect(-3.6 * s, -2.4 * s + i * 1.4 * s, (7 - i * 1.6) * s, 0.5 * s);
       if (p.key) { ctx.fillStyle = 'rgba(230,220,180,0.75)'; ctx.fillRect(2 * s, 1.4 * s, 4.6 * s, 2 * s); ctx.fillStyle = '#9da2a4'; ctx.fillRect(2.8 * s, 2 * s, 3 * s, 0.6 * s); }
+      ctx.restore();
+    },
+    /* stage 4c: Barry Glick's briefcase, tan, scuffed, a sticker on it (it's his bus bench); open, the lid up */
+    case: function (ctx, p, at) {
+      var s = at.s, x = at.x, y = at.y - p.jump * s, w = 13 * s, h = 9 * s;
+      if (!p.f) shadow(ctx, x, y + 1.5 * s, w * 0.7, 0.8);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(0.05);
+      if (p.open) {
+        ctx.fillStyle = '#6e5228'; ctx.fillRect(-w, -h * 1.5, w * 2, h * 1.1);
+        ctx.fillStyle = '#e9dfc6'; ctx.fillRect(-w * 0.9, -h * 1.4, w * 1.8, h * 0.9);
+        ctx.fillStyle = 'rgba(40,30,20,0.4)'; for (var i = 0; i < 4; i++) ctx.fillRect(-w * 0.8, -h * 1.25 + i * h * 0.2, w * (1.2 - i * 0.15), 0.4 * s);
+      }
+      ctx.fillStyle = '#8a6a3a'; ctx.fillRect(-w, -h * 0.4, w * 2, h * 0.9);
+      ctx.fillStyle = '#6e5228'; ctx.fillRect(-w, -h * 0.4, w * 2, h * 0.14);
+      ctx.strokeStyle = '#3a2a14'; ctx.lineWidth = 0.5 * s; ctx.strokeRect(-w, -h * 0.4, w * 2, h * 0.9);
+      ctx.fillStyle = '#d9b040'; ctx.fillRect(-w * 0.6, -h * 0.34, 1.6 * s, 1 * s); ctx.fillRect(w * 0.5, -h * 0.34, 1.6 * s, 1 * s);
+      ctx.fillStyle = '#f2d34a'; ctx.fillRect(-w * 0.3, -h * 0.05, w * 0.6, h * 0.32); ctx.fillStyle = '#1a1a1a'; ctx.font = 'bold ' + (1.3 * s).toFixed(2) + 'px Arial'; ctx.textAlign = 'center'; ctx.fillText('GLICK', 0, h * 0.18);
+      ctx.restore();
+    },
+    /* a gun, put down on the steel, pointed at nobody */
+    gun: function (ctx, p, at) {
+      var s = at.s, x = at.x, y = at.y - p.jump * s;
+      if (!p.f) shadow(ctx, x, y + 1 * s, 6 * s, 0.6);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(-0.3); ctx.scale(1, 0.6);
+      var nick = p.kind === 'compact', rev = p.kind === 'revolver' || p.kind === 'snub';
+      ctx.fillStyle = nick ? '#b8bcc0' : '#1b1c1f'; ctx.fillRect(-6 * s, -1.2 * s, rev ? 7 * s : 10 * s, 2.4 * s);
+      if (rev) { ctx.fillStyle = '#2a2b2f'; ctx.beginPath(); ctx.arc(1.5 * s, 0, 2 * s, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = p.kind === 'revolver' ? '#5a4a3a' : '#0d0d0f'; ctx.save(); ctx.translate(-5 * s, 1 * s); ctx.rotate(0.5); ctx.fillRect(-1.2 * s, 0, 2.6 * s, 4.6 * s); ctx.restore();
       ctx.restore();
     },
     /* a tarot card, face up: a crowned refrigerator */
@@ -741,6 +776,10 @@
     if (HN.look) { lx = clamp((HN.look.x - a.x) * 0.05, -9, 9); ly = clamp((HN.look.y - (a.y - 4)) * 0.04, -5, 3); }
     if (HN.go) { HN.go.t += h / HN.go.d; var k = Math.sin(clamp(HN.go.t, 0, 1) * Math.PI); lx = HN.go.dx * k; ly = HN.go.dy * k; if (HN.go.t >= 1) HN.go = null; }
     if (HN.strain) { HN.strain.t += h; var ks = clamp(HN.strain.t * 4, 0, 1) * (HN.strain.t > 1.1 ? clamp(1 - (HN.strain.t - 1.1) * 3, 0, 1) : 1); lx = HN.strain.dx * ks + (Math.random() - 0.5) * 1.6 * ks; ly = HN.strain.dy * ks; if (HN.strain.t > 1.5) HN.strain = null; }
+    /* stage 4c: dead: the hands go slack and slide off toward the edge, and stay there */
+    if (HN.dead) { lx = -14; ly = 26; HN.tremble = 0; HN.clench = 0; }
+    /* stage 4c: the gun's out. both hands up off the steel, on whatever it's pointed at, shaking a little */
+    if (HN.gunOut && TR.gun && TR.gun.aimOffset && !HN.go) { var ao = TR.gun.aimOffset(a); if (ao) { lx = ao.x + (Math.random() - 0.5) * 0.9; ly = ao.y + (Math.random() - 0.5) * 0.7; } }
     HN.tx = lx; HN.ty = ly;
     HN.x += (HN.tx - HN.x) * Math.min(1, h * (HN.go || HN.strain ? 9 : 4)); HN.y += (HN.ty - HN.y) * Math.min(1, h * (HN.go || HN.strain ? 9 : 4));
     HN.flinch = Math.max(0, HN.flinch - h * 2.6); HN.bang = Math.max(0, HN.bang - h * 3.4);
@@ -761,9 +800,12 @@
     else if (HN.loose === 2) { chain(ctx, bar.x, bar.y + 0.5, bar.x + 3, bar.y + 12, 3); openCuffs(ctx, bar.x + 3, bar.y + 13); }
     else chain(ctx, bar.x, bar.y + 0.5, cx, cy + 4 * HK, 4, HN.strain ? 0 : null);
     ctx.save(); ctx.translate(cx, cy); if (a.rot) ctx.rotate(a.rot); ctx.scale(HK * a.k, HK * a.k);
-    arm(ctx, { x: -11, y: 0 }, -1, t); arm(ctx, { x: 11, y: 0 }, 1, t);
-    if (HN.loose !== 2) chain(ctx, -8, 4, 8, 4, 3);
-    if (HN.holding) held(ctx, HN.holding, t);
+    /* stage 4c: with the gun out the fists come together round the grip */
+    var ws = HN.gunOut ? 6.5 : 11;
+    if (HN.gunOut && TR.gun && TR.gun.drawHeld) TR.gun.drawHeld(ctx, t);
+    arm(ctx, { x: -ws, y: 0 }, -1, t); arm(ctx, { x: ws, y: 0 }, 1, t);
+    if (HN.loose !== 2) chain(ctx, -ws + 3, 4, ws - 3, 4, 3);
+    if (HN.holding && !HN.gunOut) held(ctx, HN.holding, t);
     ctx.restore();
   };
   /* what's in your right fist: the ring you lifted off his belt, a pen, a little key */
@@ -859,7 +901,7 @@
   }
 
   /* ---------------- the state of it all, for the save (and back again on a reload) */
-  var KEEP = ['u', 'v', 'h', 'floor', 'spilt', 'empty', 'fresh', 'sips', 'soak', 'torn', 'bite', 'docs', 'here', 'broke', 'a', 'gone', 'by', 'text', 'key', 'card', 'bk'];
+  var KEEP = ['u', 'v', 'h', 'floor', 'spilt', 'empty', 'fresh', 'sips', 'soak', 'torn', 'bite', 'docs', 'here', 'broke', 'a', 'gone', 'by', 'text', 'key', 'card', 'bk', 'gun', 'kind', 'holes'];
   T.save = function () {
     var o = { props: {}, photos: {}, flip: { st: T.flip.st === 'flip' ? 'over' : T.flip.st, dir: T.flip.dir, tries: T.flip.tries, sh: T.flip.sh }, spills: T.spills.map(function (s) { return { u: s.u, v: s.v, r: s.max, max: s.max }; }), papers: T.papers.slice(0, 16).map(function (p) { return { u: p.u, v: p.v, h: T.FLOOR, a: p.a, w: p.w, soak: p.soak, paper: true }; }), spill: T.spill ? { u: T.spill.u, v: T.spill.v, r: T.spill.max, max: T.spill.max, drip: 1 } : null };
     for (var k in P) { var q = {}; KEEP.forEach(function (f) { if (P[k][f] != null) q[f] = P[k][f]; }); o.props[k] = q; }
@@ -881,7 +923,8 @@
     for (var k in P) { var p = P[k]; p.u = HOME[k].u; p.v = HOME[k].v; p.h = 0; p.floor = false; p.f = null; p.mv = null; p.gone = false; p.a = 0; p.held = null; }
     P.cup.spilt = false; P.cup.fresh = 0; P.cup.empty = false; P.cup.sips = 0; P.file.docs = 3; P.file.soak = 0; P.file.torn = 0; P.file.bite = false; P.pen.here = false; P.mug.broke = false;
     P.badge.here = false; P.badge.by = ''; P.rkeys.here = false; P.rkeys.by = ''; P.note.here = false; P.note.text = ''; P.note.key = false; P.tarot.here = false; P.tarot.card = '';
-    P.rec.on = true; P.rec.state = 'run'; P.rec.side = 'A'; P.rec.used = 0; P.rec.count = 0; room.cam.on = true;
-    HN.free = false; HN.loose = 0; HN.holding = null; HN.go = null; HN.strain = null;
+    P.rec.on = true; P.rec.state = 'run'; P.rec.side = 'A'; P.rec.used = 0; P.rec.count = 0; P.rec.holes = 0; room.cam.on = true; room.cam.shot = false;
+    P.case.here = false; P.case.open = false; P.case.gun = true; P.gun.here = false;
+    HN.free = false; HN.loose = 0; HN.holding = null; HN.go = null; HN.strain = null; HN.gun = null; HN.gunOut = false; HN.aimAt = null; HN.recoil = 0; HN.dead = false;
   };
 })();

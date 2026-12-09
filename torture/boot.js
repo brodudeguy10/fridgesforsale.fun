@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   var here = (document.currentScript && document.currentScript.src) || location.href;
-  var GAME = new URL('index.html?v=4.2.0', here).href;
+  var GAME = new URL('index.html?v=4.3.0', here).href;
   var wrap = null, musicWasOn = false, prevActive = false;
 
   function button() {

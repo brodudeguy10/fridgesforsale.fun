@@ -121,11 +121,12 @@
     var nodes = [osc, vib, vg, f1, f2, f3, g1, g2, g3, env, mix];
     if (shout) { var sh = ac.createWaveShaper(); sh.curve = curve(2.2 + shout * 1.6); mix.connect(sh); sh.connect(env); nodes.push(sh); } else mix.connect(env);
     env.connect(dest);
-    var t = t0, up = 1 + shout * 0.28;
+    /* stage 4c: slow (the tape's narrator: the same beeps, a long way down and slowed) */
+    var t = t0, up = 1 + shout * 0.28, slow = o.slow || 1;
     for (var w = 0; w < words.length; w++) {
       var word = words[w], n = clamp((word.match(/[aeiouy]+/g) || ['x']).length, 1, 4);
       for (var s = 0; s < n; s++) {
-        var d = (shout ? 0.135 : 0.1) + Math.random() * 0.06, v = VOW[(Math.random() * VOW.length) | 0];
+        var d = ((shout ? 0.135 : 0.1) + Math.random() * 0.06) * slow, v = VOW[(Math.random() * VOW.length) | 0];
         var p = pitch * up * (1 + (Math.random() - 0.5) * 0.16) * (s === 0 && shout ? 1.08 : 1);
         osc.frequency.setValueAtTime(p, t); osc.frequency.linearRampToValueAtTime(p * (s === n - 1 ? 0.88 : 1.02), t + d);
         f1.frequency.setValueAtTime(v[0] * (1 + shout * 0.18), t); f2.frequency.setValueAtTime(v[1] * (1 + shout * 0.1), t);
@@ -133,7 +134,7 @@
         if (Math.random() < 0.65) Y.noise(dest, t, 0.035, 'highpass', 2600, 3800, 0.8, g0 * (0.35 + shout * 0.25));
         t += d + 0.012;
       }
-      t += /[.!?]$/.test(word) ? 0.24 : /,$/.test(word) ? 0.13 : 0.045;
+      t += (/[.!?]$/.test(word) ? 0.24 : /,$/.test(word) ? 0.13 : 0.045) * slow;
     }
     osc.start(t0); vib.start(t0); osc.stop(t + 0.05); vib.stop(t + 0.05);
     later((t - ac.currentTime) * 1000 + 400, nodes);

@@ -226,3 +226,18 @@
 .bc.b.cel small { font: italic 400 13px 'Crimson Text', Georgia, serif; color: #7a7260; }
 .so-t tr.dr td { color: #8a7f66; }
 .so-t tr.dr s { text-decoration-thickness: 2px; text-decoration-color: #b2161c; }
+/* stage 4c: the rap sheet of a man who died in Interview 2, the files of the ones before, and the tapes */
+.rs.dead .rs-stamp { border-color: #111; color: #111; }
+.rs.dead .rs-face { filter: grayscale(1) contrast(1.1); position: relative; }
+.rs.dead .rs-face::after { content: ''; position: absolute; left: -6px; right: -6px; top: 46%; height: 16px; background: #111; transform: rotate(-8deg); }
+.rs-closed { display: grid; gap: 8px; }
+.rs-cf { border: 1px dashed #6a6452; background: rgba(0,0,0,.04); padding: 8px 10px; font-size: 12px; }
+.rs-cf .h { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.rs-cf .h em { font-style: normal; color: #111; border: 2px solid #111; padding: 0 6px; font-size: 10px; letter-spacing: 2px; transform: rotate(-3deg); }
+.rs-cf .k { font-size: 10px; letter-spacing: 1.5px; color: #6a6452; }
+.rs-tapes { margin: 6px 0 10px; }
+.rs-tapes .rs-hint { text-align: left; margin: 0 0 6px; max-width: none; }
+.rs-tape { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; border: 1px solid #b9b19a; background: rgba(0,0,0,.06); padding: 7px 10px; margin-bottom: 6px; }
+.rs-tape b { flex: 1 1 60%; }
+.rs-tape small { flex: 1 1 100%; order: 3; color: #6a6452; font-size: 11px; }
+.rs-tape button { background: #b3121a; color: #fff; border: 0; font: 700 11px/1 Arial, sans-serif; letter-spacing: 1.5px; padding: 7px 11px; cursor: pointer; }

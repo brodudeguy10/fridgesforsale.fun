@@ -28,7 +28,7 @@
   var CFG = window.TR_AI || {};
   AI.cfg = CFG;
   AI.live = function () { return !!(CFG.url && /^https:\/\/[^\s]+$/.test(String(CFG.url).trim())); };
-  var DO = ['slam', 'lean', 'loom', 'pace', 'stare', 'coffee', 'give_coffee', 'slide_near', 'pull_away', 'recorder_off', 'recorder_on', 'rights', 'flip_table', 'knock', 'file', 'point', 'tell', 'sit_back', 'none', 'vision', 'note', 'cards', 'tap', 'polygraph', 'psych', 'quit'];
+  var DO = ['slam', 'lean', 'loom', 'pace', 'stare', 'coffee', 'give_coffee', 'slide_near', 'pull_away', 'recorder_off', 'recorder_on', 'rights', 'flip_table', 'knock', 'file', 'point', 'tell', 'sit_back', 'none', 'vision', 'note', 'cards', 'tap', 'polygraph', 'psych', 'quit', 'hands_up'];
   AI.DO = DO;
 
   /* ---------------- the case, in words */
@@ -90,6 +90,9 @@
     if (p.rookie) t += '\n  Reads questions off index cards (do "cards"). Believes plausible lies until corrected by the partner. Apologises by reflex.';
     if (p.role === 'psychic') t += '\n  Has visions in the room (do "vision"; describe what she "sees", vague and dramatic, sometimes weirdly specific). If he plays along with her visions, she warms to him and comes to believe he is innocent.';
     if (p.role === 'legend') t += '\n  Says very little. Silence and nerve impress him; begging, babble and bluster do not. Can tap the carved 38 on the table (do "tap").';
+    /* stage 4c: the quiet one's secret; a partner who was shot tonight */
+    if (p.vig && TR.vigil && TR.vigil.profile) { var vt = TR.vigil.profile(p, S); if (vt) t += '\n' + vt; }
+    if (p.metDead && p.metDead.length) t += '\n  ' + pr.he.charAt(0).toUpperCase() + pr.he.slice(1) + ' has never met this suspect. But ' + pr.he + ' was in this room when a suspect died in custody (' + p.metDead.slice(-1)[0].how + '), and this one looks a little like him. ' + pr.he.charAt(0).toUpperCase() + pr.he.slice(1) + ' might say so.';
     return t;
   };
   function looks(p) {
@@ -199,6 +202,10 @@
     if (TR.poly && TR.poly.status) L = L.concat(TR.poly.status(S));
     if (TR.psych && TR.psych.status) L = L.concat(TR.psych.status(S));
     if (TR.celeste && TR.celeste.status) L = L.concat(TR.celeste.status(S));
+    /* stage 4c: a gun, a hostage, the quiet one */
+    if (TR.gun && TR.gun.status) L = L.concat(TR.gun.status(S));
+    if (TR.voss && TR.voss.status) L = L.concat(TR.voss.status(S));
+    if (TR.vigil && TR.vigil.status) L = L.concat(TR.vigil.status(S));
     return L;
   };
   AI.system = function (S) {
@@ -215,6 +222,7 @@
     if (S.lawyer && S.lawyer.here && TR.lawyer) { L.push(''); L.push(TR.lawyer.prompt(S)); }
     if (S.cel && S.cel.here && TR.celeste) { L.push(''); L.push(TR.celeste.prompt(S)); }
     if (S.psych && S.psych.here && TR.psych) { L.push(''); L.push(TR.psych.prompt(S)); }
+    if (S.voss && !S.voss.outcome && TR.voss) { L.push(''); L.push(TR.voss.prompt(S)); }
     L.push('');
     L.push(AI.brief(S));
     L.push('');
@@ -238,7 +246,10 @@
     if (start > 0) m.push({ role: 'user', content: '[' + start + ' earlier exchanges are not shown. His claims from them are in the case notes.]' });
     for (var i = start; i < turns.length; i++) {
       var t = turns[i];
-      if (t.you != null || t.open || t.lawyer || t.celeste || t.psych || t.poly) m.push({ role: 'user', content: youText(t, i, S) });
+      if (t.you != null || t.open || t.lawyer || t.celeste || t.psych || t.poly || t.voss) m.push({ role: 'user', content: youText(t, i, S) });
+      /* a reply with nothing of his before it (a scene the game started itself): a line in between, so the roles
+         still take turns */
+      if (t.reply && m[m.length - 1].role === 'assistant') m.push({ role: 'user', content: '[the scene goes on]' });
       if (t.reply) m.push({ role: 'assistant', content: JSON.stringify(compact(t.reply)) });
     }
     if (extra) { var last = m[m.length - 1]; if (last.role === 'user') last.content += '\n' + extra; else m.push({ role: 'user', content: extra }); }
@@ -260,6 +271,9 @@
     if (t.psych === 'arrive') s = '[Dr. Halloway (P) has just come in. The detectives are outside. ' + (t.notes && t.notes.length ? t.notes.join('; ') + '.' : '') + ' The game is showing him plate I.]';
     if (t.psychBeat && t.psych !== 'arrive') s += '\n(Dr. Halloway\'s session, plate ' + Math.min(4, t.psychBeat) + ' of 4.' + (t.psychBeat >= 4 ? ' Her last plate: she gives her finding now, verdict "unfit" or "faking".' : '') + ')';
     if (t.poly === 'begin') s = '[The polygraph is hooked up and calibrated. The tech says go ahead. Ask him your first question for the machine.]';
+    /* stage 4c */
+    if (t.voss === 'arrive') s = '[He has ' + (S.voss ? S.voss.name : 'a detective') + ' at gunpoint. The other one backed out and the door is shut. Lt. Mara Voss (V) has just spoken through the door for the first time.]';
+    if (t.vossBeat) s += '\n(The negotiation, exchange ' + t.vossBeat + ' of at most 7. Voss and the hostage only. verdict "".)';
     var n = i + 1;
     if (n >= 60) s += '\n(It has been a very long night. Decide now: verdict must be "walk" or "jail".)';
     else if (n >= 48) s += '\n(It is getting late. Start bringing it to an end.)';
@@ -293,12 +307,13 @@
   AI.normalize = function (o, S) {
     if (!o || typeof o !== 'object') return null;
     MOODS = MOODS || D.MOODS;
-    var keys = Object.keys(S.keys), present = S.present.slice(), law = !!(S.lawyer && S.lawyer.here), cel = !!(S.cel && S.cel.here), psy = !!(S.psych && S.psych.here);
-    var nameKey = function (w) { w = String(w || '').trim(); var u = w.toUpperCase(); if (law && (u === 'L' || /GLICK|BARRY|LAWYER|COUNSEL|ATTORNEY/.test(u))) return 'L'; if (cel && (u === 'C' || /CELESTE|MOREAU|LAWYER|COUNSEL|ATTORNEY/.test(u))) return 'C'; if (psy && (u === 'P' || /HALLOWAY|INGRID|DOCTOR|DR\b|PSYCH/.test(u))) return 'P'; if (keys.indexOf(u) >= 0) return u; for (var i = 0; i < keys.length; i++) { var p = S.keys[keys[i]]; if (u.indexOf(p.last.toUpperCase()) >= 0 || u.indexOf(p.first.toUpperCase()) >= 0) return keys[i]; } return null; };
+    var keys = Object.keys(S.keys), present = S.present.slice(), law = !!(S.lawyer && S.lawyer.here), cel = !!(S.cel && S.cel.here), psy = !!(S.psych && S.psych.here), vos = !!(S.voss && !S.voss.outcome);
+    var nameKey = function (w) { w = String(w || '').trim(); var u = w.toUpperCase(); if (vos && (u === 'V' || /VOSS|MARA|LIEUTENANT|\bLT\b|NEGOTIAT/.test(u))) return 'V'; if (law && (u === 'L' || /GLICK|BARRY|LAWYER|COUNSEL|ATTORNEY/.test(u))) return 'L'; if (cel && (u === 'C' || /CELESTE|MOREAU|LAWYER|COUNSEL|ATTORNEY/.test(u))) return 'C'; if (psy && (u === 'P' || /HALLOWAY|INGRID|DOCTOR|DR\b|PSYCH/.test(u))) return 'P'; if (keys.indexOf(u) >= 0) return u; for (var i = 0; i < keys.length; i++) { var p = S.keys[keys[i]]; if (u.indexOf(p.last.toUpperCase()) >= 0 || u.indexOf(p.first.toUpperCase()) >= 0) return keys[i]; } return null; };
     var enter = nameKey(o.enter), leave = nameKey(o.leave);
     if (enter && present.indexOf(enter) >= 0) enter = null;
     if (leave && present.indexOf(leave) < 0) leave = null;
     var inRoom = present.slice().filter(function (k) { return k !== 'T'; }); if (enter) inRoom.push(enter); if (law && inRoom.indexOf('L') < 0) inRoom.push('L'); if (psy) inRoom = ['P'];
+    if (vos) inRoom = ['V', S.voss.key];
     var lines = Array.isArray(o.lines) ? o.lines : o.say ? [{ who: o.who, say: o.say, do: o.do }] : [];
     var out = [];
     /* his scene is his: the lawyer gets room for a speech */
@@ -329,7 +344,8 @@
     var head = verdict ? String(o.headline || '').replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, '\'').replace(/[{}\[\]<>]/g, '').replace(/\s+/g, ' ').trim().toUpperCase() : '';
     if (head.length < 8 || head.length > 90 || head.split(' ').length < 3) head = '';
     var comp = {}; if (o.composure && typeof o.composure === 'object') for (var ck in o.composure) { var kc = nameKey(ck), cv = parseFloat(o.composure[ck]); if (kc && isFinite(cv)) comp[kc] = clamp(Math.round(cv), 0, 100); }
-    return { lines: out, photo: photo, mood: mood, composure: comp, claims: claims, charges: charges, suspicion: sus, verdict: verdict, headline: head, enter: enter || '', leave: leave || '' };
+    var trust = parseFloat(o.trust); trust = vos && isFinite(trust) ? clamp(trust, -10, 10) : null;
+    return { lines: out, photo: photo, mood: mood, composure: comp, claims: claims, charges: charges, suspicion: sus, verdict: verdict, headline: head, enter: enter || '', leave: leave || '', trust: trust };
   };
   /* a reply with no JSON in it at all, that still reads like their dialogue: take it as lines */
   function plain(text, S) {
@@ -608,6 +624,23 @@
   };
   /* stage 4b, without the model: the refrigerator's notes, the psychic's visions, the rookie's cards (and his partner
      correcting him), the legend saying almost nothing */
+  /* stage 4c: the quiet one never sounds like the others. whatever the script handed him, he says this instead */
+  var VIGQ = {
+    open: ['Cigarette? ...No? Okay. Maybe later.', 'Don\'t mind me. I\'m just sitting in.', 'Take your time. Nobody\'s in a hurry tonight.'],
+    any: ['Mm.', 'Go on.', 'Take your time.', 'You want some water? No? Okay.', 'I\'m listening.', 'Tell me about Tuesday. Not the basement. Just Tuesday.', 'You ever lose anybody?', 'What time is it? ...Huh. Still early.', 'Cigarette?', 'Funny. You don\'t look like much.', 'Long night. For everybody.', 'Nobody\'s going anywhere.']
+  };
+  var script0 = AI.script;
+  function quietOne(r, S) {
+    if (!r || !r.lines) return r;
+    var open = !!(S.turns[S.turns.length - 1] || {}).open, used = {};
+    r.lines.forEach(function (l) {
+      var d = D.get(l.who); if (!d || !d.p.vig) return;
+      var bank = (open ? VIGQ.open : VIGQ.any).filter(function (q) { return !used[q] && (S.log || []).slice(-12).every(function (e) { return e.text !== q; }); });
+      l.say = pick(bank.length ? bank : VIGQ.any); used[l.say] = 1; l.do = open ? 'none' : 'stare';
+    });
+    return r;
+  }
+  AI.script = function (S) { return quietOne(script0(S), S); };
   function rare(r, c, S) {
     var keys = S.present.slice(), rk = keys.filter(function (k) { return S.keys[k] && S.keys[k].rookie; })[0], partner = rk ? keys.filter(function (k) { return k !== rk && S.keys[k] && !S.keys[k].fridge; })[0] : null;
     if (rk && partner && (c === 'deny' || c === 'alibi' || c === 'blame') && !r.verdict && Math.random() < 0.5) {

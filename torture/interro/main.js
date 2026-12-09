@@ -31,6 +31,8 @@
   var TP = TR.tape, EV = TR.ev, RC = TR.reach, KY = TR.keys, CC = TR.cctv;
   /* stage 4b: the people, the polygraph, the psychiatrist, Ms. Moreau */
   var PE = TR.people, PG = TR.poly, PS = TR.psych, CEL = TR.celeste;
+  /* stage 4c: the gun, Lt. Voss at the door, the quiet one, the tape */
+  var GN = TR.gun, VS = TR.voss, VG = TR.vigil, REEL = TR.reel;
   /* the refrigerator doesn't talk. it writes */
   var FRIDGE_TAG = 'DET. FRIGIDAIRE (A NOTE)';
   function fridgeText(t) { return String(t || '...').toUpperCase().slice(0, 120); }
@@ -108,7 +110,9 @@
     T.drawHands(ctx);
     if (PG) PG.drawWires(ctx);
     if (KY) KY.draw(ctx);
+    if (GN) GN.drawLoom(ctx);
     if (RC) RC.drawFx(ctx);
+    if (GN) GN.drawWorld(ctx);
     room.drawFixture(ctx);
     room.drawLight(ctx, 1);
     ctx.restore();
@@ -152,13 +156,16 @@
        of the words, and clears them, a moment later */
     var fz = {}; try { String(localStorage.getItem('ffs_torture_force') || '').toLowerCase().split(/[^a-z]+/).forEach(function (k) { if (k) fz[k] = true; }); } catch (e) {}
     var lu = D.lineup({ severity: sev }, fz);
+    /* stage 4c: on a night a cop died, maybe the quiet one sits in */
+    var vg = VG ? VG.roll(e, lu, fz) : null;
     var keys = { A: lu.dets[0] }; if (lu.dets[1]) keys.B = lu.dets[1];
     return {
       v: 1, id: e.id, case: e, mode: mode, lineup: lu.kind, keys: keys, present: lu.kind === 'tag' ? ['A'] : Object.keys(keys),
       turns: [], log: [], claims: [], charges: (e.charges || []).slice(), suspicion: clamp(Math.round(35 + sev * 0.6), 20, 92), recorder: true, silence: 0,
       started: Date.now(), elapsed: 0, rapText: rp.text, priors: rp.priors, clock: clockText(), docs: mode === 'all' ? 6 : 3, script: null, done: false, bangs: 0,
       nick: nickBefore(r, e.id), confessed: false, nicky: false, lawyer: null,
-      confessions: [], extraCharges: [], moments: []
+      confessions: [], extraCharges: [], moments: [],
+      vig: vg ? { key: vg.key, at: fz.vigilante ? 2 : 3 + Math.floor(Math.random() * 3), stage: 'waiting', outcome: '' } : null
     };
   }
 
@@ -255,6 +262,11 @@
     if (cl === 'nicky') S.nicky = true;
     /* nobody read you your rights, and you say so: they answer, and then it goes up to the captain */
     if (cl === 'rights' && EV) { if (EV.callRights()) turn.notes.push('HE CALLED IT OUT: nobody has read him his rights tonight'); else turn.notes.push('he says nobody read him his rights' + (S.rights.read != null ? ', but they were read at exchange ' + S.rights.read : '')); }
+    /* stage 4c: she's at the door, or a gun's out: nothing else happens until that's over */
+    if (VS && VS.on()) { VS.onYou(turn, t); ask(); return; }
+    if (GN && GN.out()) { turn.gun = true; ask(); return; }
+    /* Glick stepped out to take a call: he's back before anybody says anything */
+    if (S.lawyer && S.lawyer.out && GN) GN.lawyerBack();
     /* Dr. Halloway's session: an answer for her (the detectives are outside) */
     if (PS && PS.here()) { PS.onBeat(turn, t); ask(); return; }
     /* Ms. Moreau is here: nobody's asking you anything any more */
@@ -283,7 +295,7 @@
     var forced = null; try { forced = localStorage.getItem('ffs_torture_fail'); if (forced) localStorage.removeItem('ffs_torture_fail'); } catch (e) {}
     var p = forced ? new Promise(function (ok) { setTimeout(function () { ok({ ok: false, code: WHY[forced] ? forced : 'network' }); }, 1500); })
       : AI.live() ? AI.ask(S, function (code) { if (code === 'busy') U.toast('they\'re conferring...'); })
-      : new Promise(function (ok) { setTimeout(function () { var r; try { var lt = S.turns[S.turns.length - 1] || {}; r = S.cel && S.cel.here && CEL ? CEL.script(S, S.cel.beat, lt.you) : S.psych && S.psych.here && PS ? PS.script(S, S.psych.beat, lt.you) : S.lawyer && S.lawyer.here && LW ? LW.script(S, S.lawyer.beat, lt.you) : AI.script(S); } catch (e) { G.err('script', e); r = null; } ok(r ? { ok: true, reply: r } : { ok: false, code: 'garbled' }); }, rnd(900, 2100)); });
+      : new Promise(function (ok) { setTimeout(function () { var r; try { var lt = S.turns[S.turns.length - 1] || {}; r = VS && VS.on() ? VS.script(S, lt.you) : GN && GN.out() ? GN.script(S) : S.cel && S.cel.here && CEL ? CEL.script(S, S.cel.beat, lt.you) : S.psych && S.psych.here && PS ? PS.script(S, S.psych.beat, lt.you) : S.lawyer && S.lawyer.here && LW ? LW.script(S, S.lawyer.beat, lt.you) : AI.script(S); } catch (e) { G.err('script', e); r = null; } ok(r ? { ok: true, reply: r } : { ok: false, code: 'garbled' }); }, rnd(900, 2100)); });
     p.then(function (res) {
       /* a reply that comes back instantly still waits a beat: nobody answers that fast in that room */
       var wait = Math.max(0, 700 - (performance.now() - t0));
@@ -330,6 +342,9 @@
       if (!r.lines.length) r.lines.push({ who: 'P', say: pick(['Mm.', 'Mm-hm.', 'I see.']), do: 'none' });
       r.lines.forEach(function (l) { if (!/^(none|stare|sit_back)$/.test(l.do || 'none')) l.do = 'none'; });
     }
+    /* stage 4c: Voss's scene is hers; with the gun out, the game ends the night, not them */
+    if (VS && VS.on()) VS.onReply(r);
+    else if (GN && GN.out()) GN.sanitize(r);
     /* nobody comes back in who quit, stormed out, or went with the doctor */
     if (r.enter && (S.left || []).indexOf(r.enter) >= 0) r.enter = null;
     if (r.claims && r.claims.length) r.claims.forEach(function (c) { if (S.claims.indexOf(c) < 0) { S.claims.push(c); S.docs++; } });
@@ -344,12 +359,23 @@
       if (d0) { U.line({ kind: 'note', text: '[' + D.name(S.keys[r.enter]) + ' comes in]' }); log('note', '', D.name(S.keys[r.enter]) + ' enters the room'); }
     }
     for (var k in r.mood) { var dm = D.get(k); if (dm) D.mood(dm, r.mood[k]); }
+    /* stage 4c: somebody who isn't in the room right now (Glick on the phone with his mother in the hall, say) doesn't
+       get his lines read out by a detective */
+    var OUTSIDE = { L: 1, C: 1, P: 1, T: 1 };
+    var kept = r.lines.filter(function (l) { return !(OUTSIDE[l.who] && !D.get(l.who)); });
+    if (kept.length < r.lines.length) {
+      if (!kept.length) { var dq = D.here().filter(function (q) { return !q.p.lawyer && !q.p.civ; })[0]; if (dq) kept.push({ who: dq.key, say: S.lawyer && S.lawyer.out ? pick(['Your lawyer\'s on the phone with his mother. We\'ll wait.', '...We\'ll wait for Mr. Glick.']) : pick(['...', 'Mm.']), do: 'none' }); }
+      r.lines = kept;
+    }
     var i = 0;
     var photoDone = !r.photo;
     function next() {
       if (!S || S.done) return;
       if (i >= r.lines.length) return finish();
-      var l = r.lines[i++], d = D.get(l.who) || D.here()[0];
+      var l = r.lines[i++];
+      /* stage 4c: Lt. Voss isn't in the room: her lines come through the door */
+      if (l.who === 'V' && VS) { var dv = VS.say(l.say); setTimeout(next, dv * 1000 + 420); return; }
+      var d = D.get(l.who) || D.here()[0];
       if (!d) return finish();
       /* the one who just came in finishes coming in first */
       var gate = d.state === 'entering' || d.state === 'walkin' ? 1200 : 0;
@@ -363,6 +389,8 @@
         var fz = S.force || {};
         if (fz.flip && l === r.lines[0] && !d.p.lawyer && T.flip.st === 'up' && S.turns.length >= 3 && (!S.flipTry || S.turns.length - S.flipTry.at >= 2)) l.do = 'flip_table';
         else if (fz.keys && l === r.lines[0] && S.turns.length >= 2 && !d.p.lawyer && !d.p.keysGone && !S.ring && !(S.wary && (S.wary.all || S.wary[d.key]))) { l.do = 'loom'; fz.keys = false; }
+        /* stage 4c: his holster, from the console (gun.js clears it when the jacket swings open) */
+        else if (fz.holster && l === r.lines[0] && S.turns.length >= 2 && !d.p.lawyer && !d.p.civ && !d.p.noKeys && !d.p.fridge && !(S.gun && S.gun.have) && !(S.wary && (S.wary.all || S.wary[d.key]))) l.do = 'loom';
         if (l.do === 'loom' && S.wary && (S.wary.all || S.wary[d.key])) l.do = 'lean';
         /* stage 4b: the polygraph and the doctor only get called for if they can come; visions are the psychic's and
            index cards are the rookie's */
@@ -444,7 +472,9 @@
       /* stage 4b: the polygraph (wheeled in, or finished), the doctor (called, or not), the people (the history, a quit,
          the rookie's tape and keys, the psychic, the legend, the refrigerator's notes, the badge) */
       function (n) { if (PG) { PG.forceCheck(); PG.after(n); } else n(); }, function (n) { if (PS) PS.after(n); else n(); }, function (n) { if (PE) PE.after(n); else n(); },
-      function (n) { if (KY) KY.after(n); else n(); }];
+      function (n) { if (KY) KY.after(n); else n(); },
+      /* stage 4c: Glick's phone, Lt. Voss's patience, the hall outside a gun, the quiet one */
+      function (n) { if (GN) GN.lawyerAfter(n); else n(); }, function (n) { if (VS) VS.after(n); else n(); }, function (n) { if (GN) GN.after(n); else n(); }, function (n) { if (VG) VG.after(n); else n(); }];
     (function run(i) { if (!S || S.done) return; if (i >= steps.length) return done(); try { steps[i](function () { run(i + 1); }); } catch (e) { G.err('after', e); run(i + 1); } })(0);
   }
   function note(t) { U.line({ kind: 'note', text: '[' + t + ']' }); log('note', '', t); }
@@ -488,7 +518,7 @@
     S.endKind = kind;
     /* the photograph for the paper when you walk: the room, the way you left them in it */
     if (walk && !unfit && REC) { var rp = snapRoom(); if (rp) REC.pressPut(S.id, { photo: rp, kind: 'walk' }); }
-    record(walk ? 'walked' : 'jailed', { headline: r && r.headline, kind: kind, why: why });
+    record(walk ? 'walked' : 'jailed', { headline: r && r.headline, kind: kind, why: why, how: r && r.gun || '' });
     var e = S.case, charges = S.charges.length ? S.charges : e.charges;
     var byTag = r && r.byTag ? r.byTag : by ? (by.p.fridge ? FRIDGE_TAG : D.tag(by.p)) : '';
     var badge = S.badge ? '<p>' + U.esc(S.badge.name) + '\'s badge is still up your sleeve.</p>' : '';
@@ -496,6 +526,7 @@
     setTimeout(function () {
       if (unfit) U.card({ kind: 'walk', stamp: 'UNFIT', title: 'MARLOW STATE HOSPITAL', quote: last ? last.say : '', by: byTag, body: '<p>Dr. Halloway signs something without looking at it. Two orderlies come in, very gently, and nobody in the building argues with them.</p>' + badge + '<p class="mut">It counts as a walk. With an asterisk. There\'s still a car on the street for a while.</p>', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) paper('unfit'); else leave('walk'); } });
       else if (walk) U.card({ kind: 'walk', stamp: 'RELEASED', title: W[0], quote: last ? last.say : '', by: byTag, body: '<p>' + W[1] + '</p>' + badge + '<p class="mut">There\'s a car on the street for a while. Anything loud counts for more.</p>', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) paper('walk'); else leave('walk'); } });
+      else if (why === 'gun') U.card({ kind: 'jail', stamp: 'CHARGED', title: GUNEND[r.gun] || 'THEY TOOK THE GUN', quote: last ? last.say : '', by: byTag, body: '<ul>' + charges.slice(0, 9).map(function (c) { return '<li>' + U.esc(c) + '</li>'; }).join('') + '</ul>' + '<p class="mut">' + (r.gun === 'down' ? 'You put it down yourself. The judge will hear that. It won\'t help much.' : r.gun === 'empty' ? 'Ren\'s revolver only ever had the one. Everybody in the building knew that but you.' : 'Next: a judge, who has already read the file' + (room.cam.shot ? ', and seen what\'s left of the footage.' : ', and seen the footage.')) + '</p>', button: PRESS ? 'TO SENTENCING' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) sentencing(kind); else leave('jail'); } });
       else U.card({ kind: 'jail', stamp: 'CHARGED', title: kind === 'lawyer' ? 'YOUR LAWYER DID THIS' : kind === 'celeste' ? 'MOREAU CUT A DEAL' : 'HELD WITHOUT BAIL', quote: last ? last.say : '', by: byTag, body: '<ul>' + charges.slice(0, 8).map(function (c) { return '<li>' + U.esc(c) + '</li>'; }).join('') + '</ul>' + badge + '<p class="mut">' + (kind === 'lawyer' ? 'Barry Glick has asked the court to "go big." The court is happy to.' : kind === 'celeste' ? 'The charges they can\'t prove go away, and years come off the rest. The judge has met Ms. Moreau before.' : 'Next: a judge, who has already read the file.') + '</p>', button: PRESS ? 'TO SENTENCING' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) sentencing(kind); else leave('jail'); } });
     }, 700);
   }
@@ -510,10 +541,13 @@
     legend: ['NOT HIS GUY', 'Halvorsen tapped the 38 and let you go. Nobody argued with him. Nobody ever has.'],
     rookie: ['THE ROOKIE BELIEVED YOU', 'First day on the job, and he let you walk. His training officer is going to have words with him.'],
     celeste: ['RELEASED TO COUNSEL', 'Ms. Moreau read their night back to them, one hole at a time, and walked you out the front door.'],
-    flip: ['THE DOCTOR TOOK HIS DETECTIVE', 'Dr. Halloway decided the detective needed her more than you did, and nobody was left to put on you.']
+    flip: ['THE DOCTOR TOOK HIS DETECTIVE', 'Dr. Halloway decided the detective needed her more than you did, and nobody was left to put on you.'],
+    vigilante: ['THE DETECTIVE GOES TO JAIL INSTEAD', 'When the lights came back he was standing over you with a gun that wasn\'t his. The case didn\'t survive the next ten minutes. Neither did his career.']
   };
+  /* stage 4c: how the gun ended it */
+  var GUNEND = { down: 'YOU PUT IT DOWN', tackled: 'THEY TOOK IT OFF YOU', empty: 'IT ONLY EVER HAD THE ONE', breach: 'SWAT TOOK YOU ALIVE', riot: 'THROUGH THE GLASS, AND YOU\'RE STILL BREATHING' };
   /* whatever the room was doing stops when the night does: the alarm, the camera, the windows */
-  function stopRoom() { try { if (EV) { EV.stopAlarm(); } if (KY) KY.win = null; if (U.closeMinigame) U.closeMinigame(); } catch (e) {} }
+  function stopRoom() { try { if (EV) { EV.stopAlarm(); } if (KY) KY.win = null; if (U.closeMinigame) U.closeMinigame(); var vg = document.getElementById('ir-vig'); if (vg) vg.remove(); } catch (e) {} }
   /* ---------------- out the front: across the bullpen and through the exit, with a detective's keys (or not) */
   function endKeys(mode) {
     if (S.done) return;
@@ -530,6 +564,51 @@
       U.card({ kind: 'escape', stamp: 'ESCAPED CUSTODY', title: code ? 'OUT THE FRONT DOOR. YOU KNEW THE CODE.' : how === 'keys' ? 'OUT THE FRONT DOOR WITH HIS KEYS' : 'OUT THE FRONT DOOR', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', body: '<p>' + (mode === 'fire' ? 'Down the fire stairs with everybody else, out into the cold with the whole precinct standing around in the lot. Nobody counts heads.' : mode === 'run' ? 'Through the bullpen at a dead run, through the exit, down the steps, gone.' : 'Head down, hands in your pockets, past the desks and the desk sergeant and out the exit. Nobody looked up.') + '</p>' + (badge && mode !== 'run' ? '<p>' + U.esc(badge) + '\'s badge on your belt. "Night, detective," the desk sergeant said, and went back to his crossword.</p>' : '') + '<p>' + (how === 'keys' ? (ownName || 'The detective') + ' is going to have a very bad morning.' : how === 'pen' ? 'Somebody\'s going to find a ballpoint pen in an empty pair of cuffs.' : frKey ? 'Somebody\'s going to find a little key in an empty pair of cuffs. It\'s cold.' : 'Somebody\'s going to wonder where that little key under the table came from.') + ' You\'re wanted: the street starts hot.</p>', onDone: function () { if (PRESS) paper('keys'); else leave('escape'); } });
       w.classList.remove('black'); U.white(false, 600);
     }, 1100);
+  }
+  /* ---------------- stage 4c: you don't leave the room. the corner camera keeps the picture for good, its red light
+     still blinking; no white this time; the card is the coroner's */
+  function die(how, by) {
+    if (!S || S.done) return;
+    S.done = true; busy = true; U.busy(true, ''); U.lock(true); U.closeAll && U.closeAll(); stopRoom();
+    S.dead = { how: how, by: by || '', at: S.turns.length };
+    var camSaw = !!(CC && CC.seeing && CC.seeing());
+    S.endKind = 'died';
+    log('note', '', 'the suspect is dead', false, { mark: true });
+    U.line({ kind: 'note', text: '[the suspect is dead]' });
+    T.hands.gunOut = false; T.hands.gun = null; T.hands.flinch = 1; T.hands.tremble = 0; T.hands.dead = true;
+    /* what comes out of you onto the steel, slowly, toward the near edge (the camera sees it spread) */
+    if (T.flip.st === 'up') for (var bi = 0; bi < 22; bi++) (function (k) { setTimeout(function () { T.blood.push({ u: clamp(-0.12 + rnd(-0.16, 0.12) - k * 0.004, -0.9, 0.9), v: clamp(0.8 + k * 0.009 + rnd(-0.04, 0.04), 0, 0.99), r: 1.2 + k * 0.32 + rnd(0, 1.2), a: rnd(0.6, 0.9) }); }, 300 + k * 420); })(bi);
+    /* they stop holding their hands up */
+    D.here().forEach(function (q) { q.frozen = null; q.drawn = false; if (q.held === 'gun') q.held = null; D.setPose(q, q.p.role === 'rookie' ? 'temples' : 'cross'); D.mood(q, 'shocked'); q.lookAt = { x: T.cx, y: T.yN - 10 }; });
+    cam.floorT = 1; cam.closeUntil = 0; cam.zkT = 1;
+    if (CC && !room.cam.shot) { CC.stop(); setTimeout(function () { CC.shot('death', { forever: true }); }, 700); }
+    var Y = TR.syn; try { if (Y && Y.heart) { Y.heart(0.8); setTimeout(function () { Y.heart(0.55); }, 1500); setTimeout(function () { Y.heart(0.3); }, 3400); } if (Y && Y.muffle) Y.muffle(8, 260); } catch (e) {}
+    record('died', { kind: 'died', how: how, by: by });
+    var ttl = how === 'vigilante' ? String(by || 'the detective').toUpperCase() + ' SAYS YOU GRABBED FOR HIS GUN' : how === 'riot' ? 'THE RIOT TEAM CAME THROUGH THE GLASS' : 'PRECINCT 9 SWAT CAME THROUGH THE DOOR';
+    setTimeout(function () {
+      var rr = REC ? REC.load() : null, nk = rr && REC ? REC.nickname(rr) : null, n = S.case.n || 1;
+      U.card({ kind: 'died', stamp: 'DECEASED', title: ttl, body: '<p>Case ' + U.esc(S.id) + ' is closed, by death of the suspect. ' + (camSaw ? 'The corner camera got all of it.' : room.cam.shot ? 'You shot the corner camera earlier. There\'s no footage of any of it.' : 'The corner camera was dead with the lights. There\'s no footage. There\'s ' + (how === 'vigilante' ? 'his report.' : 'their report.')) + '</p><div class="obit"><b>JOHN DOE' + (nk && nk.name !== 'NEW GUY' ? ' (&ldquo;' + U.esc(nk.name) + '&rdquo;)' : '') + '.</b> Arrested ' + (REC ? REC.times(n) : n + ' times') + ' at Marlow and Fifth. Never gave his name. Died in Interview Room 2, ' + U.esc(clockText()) + '.</div><p class="mut">The next time they book somebody down there, it won\'t be you. A new face, no priors, and nobody at Precinct 9 will know him. Mostly.</p>', button: PRESS ? 'THE OBITUARY' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) paper('died'); else leave('died'); } });
+    }, 4800);
+  }
+  /* ---------------- stage 4c: the walk, with Voss's deal: out of the room, through the bullpen, down the steps, gone */
+  function endHostage(v) {
+    if (!S || S.done) return;
+    S.done = true; busy = true; U.busy(true, ''); U.lock(true); stopRoom();
+    S.endKind = 'hostage';
+    var hn = v && v.name ? v.name : 'the detective';
+    record('escaped', { kind: 'hostage', how: 'hostage', hostage: hn });
+    var w = document.getElementById('ir-white'); w.classList.add('black'); U.white(true, 1200);
+    setTimeout(function () {
+      U.card({ kind: 'escape', stamp: 'ESCAPED CUSTODY', title: 'OUT THE FRONT DOOR WITH ' + hn.toUpperCase(), body: '<p>Through the bullpen with ' + U.esc(hn) + ' in front of you and the barrel at his ear. Thirty cops with their hands on their holsters, and not one of them moves. Lt. Voss walks backwards in front of you the whole way, talking.</p><p>Down the steps. At the curb you shove him at her, and you run, and you keep running.</p><p class="mut">You\'re wanted and armed, and every cop in Marlow has seen your face now. The street starts hot.</p>', button: PRESS ? 'TOMORROW\'S PAPER' : 'BACK TO THE ROOM', onDone: function () { if (PRESS) paper('hostage'); else leave('escape'); } });
+      w.classList.remove('black'); U.white(false, 600);
+    }, 1500);
+  }
+  /* the tape: built when the night ended; the AI may still be writing it */
+  function tape() {
+    if (!REEL) return;
+    var go = function () { REEL.show(REEL.last && REEL.last.id === S.id ? REEL.last : S.id, {}); };
+    var p = REEL.pending && REEL.pending();
+    if (p) { U.toast('the tape\'s still being cut (the narrator\'s slow tonight). it opens on its own when it\'s done.', 6000); p.then(go); } else go();
   }
   /* the judge: every year itemised, your photo clipped to it, and sometimes somebody in the next cell over */
   function sentencing(kind) {
@@ -553,7 +632,7 @@
     var rr = REC.load(), a = REC.find(rr, S.id); if (!a) { leave(outOf(kind)); return; }
     var pr = REC.press(S.id) || {};
     var o = { sentence: kind === 'jail' || kind === 'lawyer' || kind === 'celeste' ? (S.sentence || REC.sentence(a, rr, { lawyer: kind === 'lawyer', celeste: kind === 'celeste' && CEL ? CEL.deal(S) : null })) : null, photo: pr.photo, heads: S.heads || 1, lawyer: !!S.lawyerBurst, years: S.firstYears, confessed: S.confessed && confessOnTape(), aiHead: a.press && a.press.aiHead, cam: pr.cam || null };
-    PRESS.show(PRESS.front(a, rr, kind, o), { esc: false, record: rr, buttons: [{ label: 'TRANSCRIPT', onClick: function () { transcriptView(kind); } }, { label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'BACK TO THE ROOM', cls: 'go', onClick: function () { leave(outOf(kind)); } }] });
+    PRESS.show(PRESS.front(a, rr, kind, o), { esc: false, record: rr, buttons: [{ label: 'TRANSCRIPT', onClick: function () { transcriptView(kind); } }].concat(REEL ? [{ label: '\u25b6 THE TAPE', keep: true, onClick: tape }] : []).concat([{ label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'BACK TO THE ROOM', cls: 'go', onClick: function () { leave(outOf(kind)); } }]) });
     /* the night desk's story came in after the presses ran: a late edition, on top of the paper you're holding */
     if (pend && !a.story) pend.then(function (st) {
       var c = document.querySelector('.ppr.on .crp'); if (!st || !c || c.querySelector('.cr-late')) return;
@@ -563,7 +642,7 @@
     });
   }
   /* what the room upstairs hears about it: unfit is a walk, her deal is jail */
-  function outOf(kind) { return kind === 'escape' || kind === 'keys' ? 'escape' : kind === 'walk' || kind === 'unfit' ? 'walk' : 'jail'; }
+  function outOf(kind) { return kind === 'escape' || kind === 'keys' || kind === 'hostage' ? 'escape' : kind === 'walk' || kind === 'unfit' ? 'walk' : kind === 'died' ? 'died' : 'jail'; }
   function transcriptView(kind) {
     var rr = REC.load(), a = REC.find(rr, S.id); if (!a) { paper(kind); return; }
     PRESS.show(PRESS.transcript(a, rr), { esc: false, record: rr, sound: 'feed', buttons: [{ label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'BACK TO THE PAPER', cls: 'go', onClick: function () { paper(kind); } }] });
@@ -579,7 +658,7 @@
       var a = r.arrests.filter(function (x) { return x.id === S.id; })[0];
       if (a) {
         a.lawyer = S.lawyer && S.lawyer.here ? { calls: S.lawyer.calls } : a.lawyer || null;
-        a.press = { kind: extra && extra.kind || (outcome === 'escaped' ? 'escape' : outcome === 'walked' ? 'walk' : 'jail'), aiHead: extra && extra.headline || '', why: extra && extra.why || '', how: extra && extra.how || '', mode: extra && extra.mode || '', lost: extra && extra.lostKeys && S.keys[extra.lostKeys] ? D.name(S.keys[extra.lostKeys]) : '', badge: S.badge ? S.badge.name : '', door: S.byCode ? 'code' : '' };
+        a.press = { kind: extra && extra.kind || (outcome === 'escaped' ? 'escape' : outcome === 'walked' ? 'walk' : 'jail'), aiHead: extra && extra.headline || '', why: extra && extra.why || '', how: extra && extra.how || '', mode: extra && extra.mode || '', lost: extra && extra.lostKeys && S.keys[extra.lostKeys] ? D.name(S.keys[extra.lostKeys]) : extra && extra.hostage || '', badge: S.badge ? S.badge.name : '', door: S.byCode ? 'code' : '' };
         /* what tonight added to your face and your charges, and what happened to the tape */
         (S.case.injuries || []).forEach(function (h) { if (h.caught && !(a.injuries || []).some(function (q) { return q.caught; })) (a.injuries = a.injuries || []).push(h); });
         a.outcome = outcome; a.detectives = Object.keys(S.keys).map(function (k) { return D.name(S.keys[k]); });
@@ -611,6 +690,11 @@
         a.interview.paper = Object.keys(S.force || {}).filter(function (k) { return /^(intern|walt|marguerite|dee|icebox|dog)$/.test(k); });
         a.interview.cam = TR.cctv && TR.cctv.moments ? TR.cctv.moments.slice(-20).map(function (m) { return m.k; }) : [];
         if (S.cuffKey) a.interview.cuffKey = true;
+        /* stage 4c: the gun, Voss, the quiet one, and if you didn't leave the room, that */
+        if (S.gun) a.interview.gun = { out: S.gun.at != null, from: S.gun.from, kind: S.gun.kind, shots: S.gun.shots.map(function (q) { return q.what; }), killed: S.gun.killed.length, killedNames: S.gun.killed.map(function (k) { return S.keys[k] ? D.name(S.keys[k]) : ''; }).filter(Boolean), end: S.gun.end || '', hostage: S.gun.hostage && S.keys[S.gun.hostage] ? D.name(S.keys[S.gun.hostage]) : '' };
+        if (S.voss) a.interview.voss = { name: S.voss.name, outcome: S.voss.outcome, beat: S.voss.beat, trust: S.voss.trust };
+        if (S.vig) a.interview.vig = { outcome: S.vig.outcome || '', stage: S.vig.stage, name: S.keys[S.vig.key] ? D.name(S.keys[S.vig.key]) : '', brother: S.keys[S.vig.key] ? S.keys[S.vig.key].brotherFull || '' : '' };
+        if (outcome === 'died') { a.died = { how: extra.how, by: extra.by || '', at: Date.now() }; r.dead = { id: S.id, date: Date.now(), how: extra.how, by: extra.by || '' }; r.wanted = null; }
         if (S.prophecy) { var pk = S.prophecy.kind; a.interview.prophecy = { kind: pk, forced: !!S.prophecy.forced, came: pk === 'storm' ? !!S.storm : pk === 'dark' ? !!(S.power && S.power.cuts) : !!(S.intr && S.intr.done && S.intr.kind === pk) }; }
         a.interview.fridge = !!S.fr; a.interview.rookie = !!S.rk; if (S.badge) a.interview.badge = S.badge.name;
         if (S.extraCharges && S.extraCharges.length && outcome === 'jailed') S.extraCharges.forEach(function (c) { if ((a.charges || []).indexOf(c) < 0) (a.charges = a.charges || []).push(c); });
@@ -627,12 +711,16 @@
         }
       }
     }
-    var ds = D.load(), heads = outcome === 'escaped' && !(extra && extra.kind === 'keys') ? S.present.slice(0, 2) : [];
+    var ds = D.load(), heads = outcome === 'escaped' && !(extra && (extra.kind === 'keys' || extra.kind === 'hostage')) ? S.present.slice(0, 2) : [];
     Object.keys(S.keys).forEach(function (k) {
       var p = S.keys[k], o = ds.list.filter(function (q) { return q.id === p.id; })[0];
       if (!o) { o = JSON.parse(JSON.stringify(p)); delete o.returning; ds.list.push(o); }
       var quit = (S.quits || []).some(function (q) { return q.key === k; }), took = !!(S.psych && S.psych.took === k);
-      o.met = (o.met || []).concat([{ case: S.id, n: S.case.n, date: Date.now(), outcome: quit ? 'I quit on that one' : took ? 'the doctor took me off it' : outcome === 'walked' ? 'he walked' : outcome === 'jailed' ? 'charged' : extra && extra.kind === 'keys' ? (extra.lostKeys === k ? 'he walked out with my keys' : 'he walked out of the building') : 'he escaped', notes: S.claims.slice(0, 2).map(function (c) { return 'claimed "' + c + '"'; }).join(', ') }]).slice(-6);
+      /* stage 4c: the one he shot; the quiet one; the one he walked out the front door; the night he died */
+      var shotK = !!(S.gun && S.gun.killed.indexOf(k) >= 0), vigK = !!(S.vig && S.vig.key === k && /caught|nerve|shot|disarmed/.test(S.vig.outcome || '')), hostK = !!(S.voss && S.voss.key === k);
+      o.met = (o.met || []).concat([{ case: S.id, n: S.case.n, date: Date.now(), outcome: quit ? 'I quit on that one' : took ? 'the doctor took me off it' : outcome === 'died' ? 'he died in that room' : hostK && extra && extra.kind === 'hostage' ? 'he walked me out the front door at gunpoint' : outcome === 'walked' ? 'he walked' : outcome === 'jailed' ? (S.gun && S.gun.at != null ? 'charged (he pulled a gun on us)' : 'charged') : extra && extra.kind === 'keys' ? (extra.lostKeys === k ? 'he walked out with my keys' : 'he walked out of the building') : extra && extra.kind === 'hostage' ? 'he took my partner hostage and walked out' : 'he escaped', notes: S.claims.slice(0, 2).map(function (c) { return 'claimed "' + c + '"'; }).join(', ') }]).slice(-6);
+      if (shotK) o.retired = 'shot';
+      if (vigK) o.retired = 'vigilante';
       delete o.keysGone; delete o.keysOnTable;
       /* the refrigerator's door blows open, the milk goes over, and it's back the next week */
       if (heads.indexOf(k) >= 0 && !p.fridge) o.retired = 'head';
@@ -643,6 +731,8 @@
       if (extra && extra.lostKeys === k) { o.demoted = true; o.lostKeys = S.id; if (o.rank === 'Detective Sergeant') o.rank = 'Detective'; }
     });
     D.save(ds);
+    /* stage 4c: somebody on the internet starts cutting the tape (a beat later: the camera's still rolling) */
+    if (REEL && REEL.build) setTimeout(function () { try { REEL.build({ ai: AI.live() && !S.failCode, portraits: portraits }); } catch (e) { G.err('tape', e); } }, outcome === 'died' ? 6500 : 2600);
   }
 
   /* ---------------- the end nobody planned: whatever is playing them stops, and so do they */
@@ -734,6 +824,8 @@
     if (S.done || KY && KY.bp) return;
     var p = cam.toWorld(e.clientX, e.clientY), m = room.mirror, dr = room.door;
     if (cam.roll) { var cc = cam.toWorld(cam.cw / 2, UIT + cam.availH / 2), sc = 1 + Math.abs(cam.roll) * 0.6, dx = (p.x - cc.x) / sc, dy = (p.y - cc.y) / sc, cr = Math.cos(-cam.roll), sr = Math.sin(-cam.roll); p = { x: cc.x + dx * cr - dy * sr, y: cc.y + dx * sr + dy * cr }; }
+    /* stage 4c: a holster under a swung-open jacket; with a gun out, whatever you tap is what you shoot */
+    if (GN && GN.click(p, e)) return;
     /* the keys on his belt, while they're there to be had */
     if (KY && KY.click(p)) return;
     /* his card lies on top of everything on the table, so it's first */
@@ -743,7 +835,11 @@
     /* anything on the table (or the floor): in reach, a menu; out of it, the chain */
     var hit = T.propAt(p.x, p.y);
     if (hit && RC.click(hit, e.clientX, e.clientY)) return;
-    if (T.over() && T.tapeAt && Math.hypot(p.x - T.tapeAt.x, p.y - T.tapeAt.y) < T.tapeAt.r + 4) { U.toast('duct tape, old and grey, round something heavy, right under the 38. it won\'t come loose. not tonight.', 4200); noteOnce('he stares at a wad of duct tape under the upturned table'); return; }
+    if (T.over() && T.tapeAt && Math.hypot(p.x - T.tapeAt.x, p.y - T.tapeAt.y) < T.tapeAt.r + 4) {
+      /* stage 4c: it comes loose now, with the table on its side and the tape right in front of you */
+      if (GN && !(S.gun && S.gun.have) && !(S.renTape && S.renTape.done)) { GN.tapeFound(); GN.pullTape(); return; }
+      U.toast('duct tape, old and grey, under the 38. whatever it held, it doesn\'t now.', 4200); noteOnce('he stares at a wad of duct tape under the upturned table'); return;
+    }
     /* stage 4b: the keypad by the door (four digits, three buttons worn shiny) */
     if (KY && KY.PAD && Math.abs(p.x - KY.PAD.x) < 10 && Math.abs(p.y - KY.PAD.y) < 13) { KY.keypad(); return; }
     /* the wall: the rights on their placard, the intercom, the fire alarm, the light over the door */
@@ -923,6 +1019,7 @@
     if (cam.narrow && !cam.closeUntil && !(S && S.failCode)) { var mv = D.list.filter(function (d) { return d.state === 'entering' || d.state === 'walkout' || d.state === 'leaving'; })[0]; cam.fxT = mv ? BODYX(mv) : T.over() ? T.handsAt().x : W / 2; }
     else if (!cam.closeUntil && T.over() && !(S && S.failCode)) cam.fxT = W / 2 + (T.handsAt().x - W / 2) * 0.5;
     if (KY) KY.tick(h);
+    if (GN) GN.tick(h);
     camUpdate(h);
     draw();
     if (CC) CC.frame();
@@ -976,6 +1073,8 @@
     /* stage 4b's share: how much of each of them is left, the history between them, the rookie's tape, the refrigerator */
     try { if (PE) PE.init(S); if (TP && TP.show) TP.show(); } catch (e) { G.err('4b.init', e); }
     if (S.force && S.force.pen) { T.props.pen.here = true; S.force.pen = false; }
+    /* stage 4c's share: the gun, Lt. Voss, the quiet one; the tape starts empty every night */
+    try { if (REEL) REEL.reset(); if (GN) GN.init(S); if (VS) VS.init(S); if (VG) VG.init(S); } catch (e) { G.err('4c.init', e); }
     document.body.classList.add('lit');
     if (window.ensureAudioContext) ensureAudioContext();
     requestAnimationFrame(function (t) { last = t; frame(t); });
@@ -986,7 +1085,7 @@
     if (S.resumed) {
       spawnPresent(true);
       if (KY) KY.init(S);
-      if (S.lawyer && S.lawyer.here && S.lawyerP) { var dl0 = D.spawn(S.lawyerP, 'L', 372); if (dl0) { dl0.home = dl0.post = 372; dl0.held = 'case'; } var dz = D.here().filter(function (q) { return !q.p.lawyer; }); dz.forEach(function (q, i) { q.home = q.post = dz.length > 1 ? [168, 254][i] : 214; }); T.cardSlide(372); T.card.t = 1; }
+      if (S.lawyer && S.lawyer.here && S.lawyerP && !S.lawyer.out) { var dl0 = D.spawn(S.lawyerP, 'L', 372); if (dl0) { dl0.home = dl0.post = 372; dl0.held = 'case'; } var dz = D.here().filter(function (q) { return !q.p.lawyer; }); dz.forEach(function (q, i) { q.home = q.post = dz.length > 1 ? [168, 254][i] : 214; }); T.cardSlide(372); T.card.t = 1; }
       /* stage 4b: Ms. Moreau, still in her chair; Dr. Halloway, mid-session; a polygraph nobody finished */
       if (S.cel && S.cel.here && CEL) { var dc0 = D.spawn(CEL.profile(), 'C', 372); if (dc0) { dc0.home = dc0.post = 372; dc0.held = 'case2'; } var dz2 = D.here().filter(function (q) { return !q.p.civ && !q.p.lawyer; }); dz2.forEach(function (q, i) { q.home = q.post = dz2.length > 1 ? [168, 254][i] : 214; }); T.cardSlide(372, 'celeste'); T.card.t = 1; }
       if (S.psych && S.psych.here && PS) { var dp0 = D.spawn(PS.profile(), 'P', 280); if (dp0) { dp0.home = dp0.post = 280; dp0.held = 'pad'; } PS.blot(S.psych.beat || 1); }
@@ -998,6 +1097,7 @@
         return;
       }
       setTimeout(function () {
+        if (GN && GN.out() || VS && VS.on()) return listen();
         var d = D.here().filter(function (q) { return !q.p.civ && !q.p.lawyer; })[0] || D.here()[0]; if (!d) return listen();
         var t = d.p.role === 'psych' ? 'Ah. You\'re back. Where were we.' : d.p.role === 'celeste' ? 'Sit down. You\'re still not talking.' : pick(['Where were we.', 'Welcome back. Sit down.', 'Thought you could leave? Sit.', 'Look who\'s back. We didn\'t go anywhere.']);
         var dur = bark(d, t);
@@ -1024,6 +1124,8 @@
     ask: function () { ask(); }, onTape: function () { return confessOnTape(); },
     red: function (k) { redK = Math.max(redK, k || 1); }, watchers: watchers, bang: doBang, endKeys: endKeys,
     endNow: function (v, r) { end(v, r); },
+    /* stage 4c */
+    die: function (how, by) { die(how, by); }, endHostage: function (v) { endHostage(v); }, portraits: function () { return portraits; },
     /* the table's gone over and you with it */
     onFloor: function () { cam.floorT = 1; cam.closeUntil = 0; cam.zkT = 1; },
     /* dragged back in from the bullpen: cuffed to the bar again, the detectives in their places */
@@ -1041,6 +1143,11 @@
     loom: function (key) { var d = D.get(key || 'A') || D.here()[0]; if (d) return D.act(d, 'loom'); }, slide: function (what, near, key) { var d = D.get(key || 'A') || D.here()[0]; if (d) return D.act(d, near === false ? 'pull_away' : 'slide_near', { what: what || 'coffee' }); },
     endKeys: function (m) { endKeys(m || 'walk'); }, status: function () { return AI.status(S); }, system: function () { return AI.system(S); }, cam: function () { return cam; }, draw: draw, listen: listen,
     /* stage 4b */
-    bark: function (key, text) { var d = D.get(key || 'A'); return d ? bark(d, text) : 0; }, ask: function () { ask(); } };
+    bark: function (key, text) { var d = D.get(key || 'A'); return d ? bark(d, text) : 0; }, ask: function () { ask(); },
+    /* stage 4c */
+    gun: function (kind, from, out) { GN.give(kind || 'pistol', from || 'holster', { owner: 'A', ownerName: S.keys.A ? D.name(S.keys.A) : '', out: false }); if (out) GN.pull(); return S.gun; },
+    pull: function () { GN.pull(); }, fire: function (what, key) { var d = key ? D.get(key) : null; GN.fire(what === 'det' ? { k: 'det', d: d || D.here()[0], part: 'chest' } : { k: what || 'light' }, { x: room.mirror.x0 + 90, y: 110 }); },
+    hostage: function (key) { S.cuffs = 'off'; var d = D.get(key || 'A') || D.here()[0]; if (!GN.out()) GN.pull(); GN.takeHostage(d); }, putDown: function () { GN.putDown(); }, breach: function (how) { GN.breach(how || 'door'); },
+    vig: function (how) { VG.start(how); }, die: function (how, by) { die(how || 'swat', by || 'Precinct 9 SWAT'); }, tape: function () { tape(); }, reel: function () { return REEL; }, paperKind: function (k) { paper(k); } };
   boot();
 })();

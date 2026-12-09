@@ -54,12 +54,14 @@
     rookie: { label: 'rookie (first day as a detective)', desc: 'day one: reads every question off a stack of index cards, believes most of what he is told until his partner corrects him, tries to sound tough and it does not land, apologises by reflex', want: 'to not screw up his first interview in front of his partner; a confession would make his whole year', swear: [0, 1], temper: [2, 5], moods: ['nervous', 'calm'], acts: ['cards', 'file', 'stare', 'point'] },
     psychic: { label: 'psychic consultant', desc: 'not a detective at all: a psychic the department hired by mistake (the form said PSYCHIATRIST); she has visions right there in the room, dramatic and vague, reads auras, talks to the room\'s "energy"; the captain swears she has never been wrong', want: 'to see the truth in a vision and be believed; if the suspect plays along with her visions, she comes to believe he is innocent and says so', swear: [0, 0], temper: [1, 3], moods: ['calm', 'amused'], acts: ['vision', 'stare'] },
     legend: { label: 'the legend (retired)', desc: 'retired, pulled back for this one case: the detective who arrested Ren. slow, quiet, unhurried, never raises his voice, stares; has seen everything twice; respects silence and nerve, despises begging, bluster and babble', want: 'to know, for himself, whether this is his guy. if the suspect shows real nerve, he can decide he is not, and walk him', swear: [1, 2], temper: [2, 5], moods: ['calm', 'tired'], acts: ['stare', 'file', 'coffee'] },
-    fridge: { label: 'a refrigerator in a trench coat', desc: 'a refrigerator, in a trench coat and a fedora, with a detective\'s badge clipped to the coat. it hums. it never speaks: it slides notes across the table. nobody in the building has ever acknowledged that it is a refrigerator', want: 'nobody knows. it hums', swear: [0, 0], temper: [0, 1], moods: ['calm'], acts: ['note'] }
+    fridge: { label: 'a refrigerator in a trench coat', desc: 'a refrigerator, in a trench coat and a fedora, with a detective\'s badge clipped to the coat. it hums. it never speaks: it slides notes across the table. nobody in the building has ever acknowledged that it is a refrigerator', want: 'nobody knows. it hums', swear: [0, 0], temper: [0, 1], moods: ['calm'], acts: ['note'] },
+    /* stage 4c: only on a night a cop died, and only one of them is in the room for the reason he says */
+    vigilante: { label: 'the quiet one', desc: 'quiet, polite, almost gentle; asks very little about the case; offers cigarettes; watches the suspect the whole time', want: 'to sit across the table from this man tonight', swear: [0, 1], temper: [2, 4], moods: ['calm', 'tired'], acts: ['stare', 'coffee', 'sit_back'] }
   };
   D.ROLES = ROLES;
   /* the six that work this room most nights (the rest are rare, and some of them are one of a kind) */
   D.BASIC = ['bad', 'good', 'burned', 'book', 'dirty', 'truecrime'];
-  D.SPECIAL = { rookie: 1, psychic: 1, legend: 1, fridge: 1 };
+  D.SPECIAL = { rookie: 1, psychic: 1, legend: 1, fridge: 1, vigilante: 1 };
   var ORIGIN = ['came up through narcotics', 'spent nine years in vice', 'transferred in from Port Kelvin PD after a car chase that ended in the river', 'was military police before this', 'is a third-generation cop (his father worked this same room)', 'taught high school chemistry before the academy', 'was a public defender before he switched sides', 'worked the Palace Club robbery and never closed it', 'did two years undercover at the Fridge Palace and still dreams about the slot machines', 'started in traffic and talks about it like it was a war', 'got here from the bomb squad and does not explain why', 'was a paramedic first, so the bodies do not bother him', 'came over from Internal Affairs and nobody has forgiven him'];
   var HOME = ['divorced twice', 'has a teenage daughter who stopped calling', 'quit smoking three days ago and is not handling it', 'is training for a half marathon and brings it up constantly', 'lives with his mother', 'just had a baby and has not slept in a month', 'owes money to people at the Palace Club', 'has a bad knee from a foot chase in 2009', 'collects vinyl and has opinions', 'is up for promotion and needs this one', 'is nineteen days from retirement and counting', 'is in couples therapy and uses the techniques on suspects', 'keeps a goldfish on his desk named Miranda', 'lost forty dollars to Three Cup Nicky last week and is still angry about it'];
   var CAREER = ['closed the Marlow Street strangler case', 'has the best confession rate in the precinct', 'was on desk duty last year for "an incident"', 'got shot once in 2011 and brings it up', 'testified in a corruption trial and nobody trusts him since', 'has a wall of commendations and no friends', 'lost a big case on a technicality and hates lawyers', 'got a confession out of a mime once (it took eleven hours)', 'once arrested Ren and let him go, and regrets it', 'is the only one in the building who has never lost money to Three Cup Nicky'];
@@ -224,8 +226,9 @@
     var store = D.load(), alive = function (id) { var q = store.list.filter(function (x) { return x.id === id; })[0]; return !q || !q.retired; };
     var spec = ['fridge', 'legend', 'rookie', 'psychic'].filter(function (k) { return force[k]; })[0] || null;
     if (!spec) { var r0 = Math.random(); spec = r0 < 0.015 ? 'fridge' : r0 < 0.065 ? 'legend' : r0 < 0.145 ? 'rookie' : r0 < 0.195 ? 'psychic' : null; }
-    /* the refrigerator only ever works alone: when the console asked for two, the dice don't get to send it */
-    if (spec === 'fridge' && !force.fridge && fk && fk !== 'solo') spec = null;
+    /* the refrigerator only ever works alone, and has no nerves to lose: on a night set up from the console, the dice
+       don't get to send it (only the word fridge does) */
+    if (spec === 'fridge' && !force.fridge && Object.keys(force).length) spec = null;
     /* the one-of-a-kind ones stay gone once they're gone */
     if (spec && FIXED[spec] && !alive(FIXED[spec]) && !force[spec]) spec = null;
     var a, b;
@@ -236,7 +239,8 @@
     else if (spec === 'psychic') { kind = fk || (chance(0.6) ? 'pair' : 'tag'); a = pick(['book', 'burned', 'bad', 'good', 'truecrime']); b = 'psychic'; }
     else if (kind === 'pair') { if (chance(0.6)) { a = 'bad'; b = 'good'; } else { a = pick(roles); b = pick(roles.filter(function (x) { return x !== a; })); } }
     else { a = heavy && chance(0.35) ? 'bad' : pick(roles); b = kind === 'tag' ? pick(roles.filter(function (x) { return x !== a; })) : null; }
-    var back = store.list.filter(function (p) { return p.met && p.met.length && !p.retired && !p.fixed && p.role !== 'rookie' && !D.SPECIAL[p.role]; });
+    /* stage 4c: and now and then one who knew the last man, the one who died in here */
+    var back = store.list.filter(function (p) { return (p.met && p.met.length || p.metDead && p.metDead.length && chance(0.35)) && !p.retired && !p.fixed && p.role !== 'rookie' && !D.SPECIAL[p.role]; });
     var out = [], used = [];
     [a, b].forEach(function (role, i) {
       if (!role) return;
@@ -360,6 +364,9 @@
       case 'card': o.L = { x: x + 5 * S, y: c.y + 6 * S, bend: true }; o.R = { x: x - 4 * S, y: c.y + 7 * S, bend: true }; break;
       /* a hand to the crystal on her chest */
       case 'pendant': o.R = { x: x - 1 * S, y: c.y - 2 * S, bend: true }; o.L = { x: x + 8 * S, y: c.y + 9 * S, bend: true }; break;
+      /* stage 4c: hands up, open, where you can see them; and a gun out, two hands on it, pointed at you */
+      case 'hands': var tr = Math.sin(G.t * 23) * 0.4 * S; o.L = { x: x + 15 * S + tr, y: hp.y - 3 * S, bend: true }; o.R = { x: x - 15 * S - tr, y: hp.y - 3 * S, bend: true }; break;
+      case 'aim': o.R = { x: x - 1 * S, y: c.y + 2 * S, bend: false }; o.L = { x: x + 3 * S, y: c.y + 4 * S, bend: true }; break;
       default: return null;
     }
     return o;
@@ -439,9 +446,13 @@
       if (Math.abs(cx - to) > 16) { d.post = to; d.queue = what; d.queueO = o; d.queueT = G.t; d.lookAt = 'you'; return Math.min(3, Math.abs(cx - to) / 62) + 0.5; }
     }
     d.queue = null;
+    /* stage 4c: frozen (a gun's out): nobody does anything but keep their hands where they are */
+    if (d.frozen && what !== 'draw') { D.setPose(d, d.frozen); d.lookAt = 'you'; return 0.2; }
     d.act = what; d.actT = 0; d.idle = null;
     var P = T.props, s;
     switch (what) {
+      case 'hands_up': D.setPose(d, 'hands'); d.lookAt = 'you'; return 0.3;
+      case 'draw': if (TR.gun && TR.gun.draw) TR.gun.draw(d); return 0.5;
       case 'slam': D.setPose(d, 'slam'); d.poseW = 1; d.slammed = false; d.slamUp = false; d.lookAt = 'you'; return 0.55;
       case 'lean': D.setPose(d, 'lean'); d.lookAt = 'you'; return 0.3;
       case 'pace': var span = D.span(d); span = [span[0] - 30, span[1] + 30]; var np = d.post + (chance(0.5) ? 1 : -1) * rnd(40, 90); if (np < span[0] || np > span[1]) np = d.post - (np - d.post); d.post = clamp(np, span[0], span[1]); D.setPose(d, chance(0.5) ? 'hips' : 'rest'); d.paceBack = G.t + rnd(3, 5); return 0;
@@ -568,6 +579,7 @@
   /* waiting for the next line: something a person does while he thinks (the scene's time, filled) */
   D.think = function (d) {
     if (!d || !d.g || d.g.cleared || !d.g.alive || d.state !== 'here') return;
+    if (d.frozen) { D.setPose(d, d.frozen); d.lookAt = 'you'; d.idle = null; return; }
     var r = d.p.role, opts = ['stare', 'file', 'coffee', 'watch', 'mirror', 'partner'];
     if (r === 'bad') opts = ['stare', 'knuckles', 'pace', 'table', 'stare'];
     if (r === 'good') opts = ['coffee', 'file', 'stare', 'partner'];
@@ -613,6 +625,7 @@
   /* back to listening: things put down, eyes on you */
   D.settle = function (d) {
     if (!d || !d.g || d.g.cleared) return;
+    if (d.frozen) { D.setPose(d, d.frozen); d.lookAt = 'you'; d.idle = null; return; }
     var P = T.props;
     if (d.held === 'file') { P.file.held = null; d.held = null; }
     if (d.held === 'pen' || d.held === 'cards') d.held = null;
@@ -821,6 +834,8 @@
       return;
     }
     if (kind === 'uarm') {
+      /* stage 4c: a black band round his left sleeve. nobody asks */
+      if (L.armband && p.side === 'L') { ctx.fillStyle = '#0b0b0c'; ctx.fillRect(-w * 0.58, -h * 0.05, w * 1.16, h * 0.24); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(-w * 0.58, -h * 0.05, w * 1.16, h * 0.03); }
       if (J) { rr(ctx, -w * 0.56, -h * 0.55, w * 1.12, h * 1.1, w * 0.4, J); ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(-w * 0.1, -h * 0.5, w * 0.12, h); }
       else if (L.rolled) { ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-w * 0.4, h * 0.1); ctx.lineTo(w * 0.4, h * 0.2); ctx.stroke(); }
       return;
@@ -940,6 +955,8 @@
     /* a yellow legal pad (the psychiatrist writes; Ms. Moreau never looks down at hers) */
     if (d.held === 'pad' && b) { var px = b.x - 6, py = b.y - 4; ctx.fillStyle = '#e9d86a'; ctx.fillRect(px, py, 11, 14); ctx.fillStyle = '#7a1a1a'; ctx.fillRect(px, py, 11, 1.6); ctx.fillStyle = 'rgba(60,90,170,0.5)'; for (var pl = 0; pl < 7; pl++) ctx.fillRect(px + 0.5, py + 3 + pl * 1.5, 10, 0.25); ctx.fillStyle = 'rgba(30,30,30,0.55)'; for (pl = 0; pl < 4; pl++) ctx.fillRect(px + 1, py + 3.4 + pl * 1.5, 4 + (pl * 7 % 5), 0.35); if (a) { ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x + 1.5, a.y + 6); ctx.stroke(); } }
     /* her briefcase: black leather, one gold clasp, heavy with files that are all real */
+    /* stage 4c: a gun, held on you: the muzzle's the dark hole in the middle of it */
+    if (d.held === 'gun' && a) { var rv = d.p.vig; ctx.save(); ctx.translate(a.x, a.y - 2.5); ctx.fillStyle = '#141416'; if (rv) { ctx.beginPath(); ctx.arc(0, -1.2, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2a2b2f'; for (var ch = 0; ch < 5; ch++) { var chA = ch / 5 * Math.PI * 2; ctx.beginPath(); ctx.arc(Math.cos(chA) * 2.1, -1.2 + Math.sin(chA) * 2.1, 0.55, 0, Math.PI * 2); ctx.fill(); } } else { ctx.fillRect(-2.6, -3.6, 5.2, 4.8); ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(-2.6, -3.6, 5.2, 0.5); } ctx.fillStyle = '#020202'; ctx.beginPath(); ctx.arc(0, -1.2, 0.95, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#0c0c0e'; ctx.fillRect(-1.2, 0.6, 2.4, 3); ctx.restore(); }
     if (d.held === 'case2' && a) { var cx2 = a.x - 7.5, cy2 = a.y + 2; ctx.fillStyle = '#121214'; ctx.fillRect(cx2, cy2, 15, 10.5); ctx.fillStyle = '#26262a'; ctx.fillRect(cx2, cy2, 15, 1.2); ctx.fillStyle = '#d9b040'; ctx.fillRect(cx2 + 6.2, cy2 + 1.8, 2.6, 1.4); ctx.strokeStyle = '#121214'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(a.x - 2.2, cy2); ctx.quadraticCurveTo(a.x, cy2 - 3, a.x + 2.2, cy2); ctx.stroke(); }
     /* a tarot card held up between two fingers */
     if (d.held === 'tarot' && a) { ctx.save(); ctx.translate(a.x, a.y - 6); ctx.rotate(-0.12); ctx.fillStyle = '#f2e6c8'; ctx.fillRect(-3.5, -6, 7, 11); ctx.strokeStyle = '#7a4a1a'; ctx.lineWidth = 0.4; ctx.strokeRect(-3, -5.5, 6, 10); ctx.fillStyle = '#5a2a5a'; ctx.beginPath(); ctx.arc(0, -1.5, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
