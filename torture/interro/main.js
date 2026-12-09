@@ -540,12 +540,27 @@
     PRESS.show(PRESS.sentence(a, rr, sv, { lawyer: kind === 'lawyer', celeste: kind === 'celeste', confessed: S.confessed && confessOnTape(), nicky: nicky }), { esc: false, record: rr, buttons: [{ label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'TOMORROW\'S PAPER', cls: 'go', onClick: function () { paper(kind); } }] });
   }
   /* the morning paper: every ending gets one */
-  function paper(kind) {
+  function paper(kind, waited) {
     U.hideCard();
+    var CRr = TR.crisper, pend = CRr && CRr.aiPending && CRr.aiPending(S.id);
+    if (pend && !waited) {
+      var go = false, t0 = Date.now(), fin = function () { if (go) return; go = true; paper(kind, true); };
+      PRESS.show('<div class="cr-presses"><b>STOP THE PRESSES</b><span>the night desk is still writing it</span><i></i></div>', { esc: false, cls: 'card', sound: 'feed', buttons: [{ label: 'PRINT IT AS IS', cls: 'go', keep: true, onClick: fin }] });
+      pend.then(function () { setTimeout(fin, Math.max(0, 1200 - (Date.now() - t0))); });
+      setTimeout(fin, 12000);
+      return;
+    }
     var rr = REC.load(), a = REC.find(rr, S.id); if (!a) { leave(outOf(kind)); return; }
     var pr = REC.press(S.id) || {};
-    var o = { sentence: kind === 'jail' || kind === 'lawyer' || kind === 'celeste' ? (S.sentence || REC.sentence(a, rr, { lawyer: kind === 'lawyer', celeste: kind === 'celeste' && CEL ? CEL.deal(S) : null })) : null, photo: pr.photo, heads: S.heads || 1, lawyer: !!S.lawyerBurst, years: S.firstYears, confessed: S.confessed && confessOnTape(), aiHead: a.press && a.press.aiHead };
+    var o = { sentence: kind === 'jail' || kind === 'lawyer' || kind === 'celeste' ? (S.sentence || REC.sentence(a, rr, { lawyer: kind === 'lawyer', celeste: kind === 'celeste' && CEL ? CEL.deal(S) : null })) : null, photo: pr.photo, heads: S.heads || 1, lawyer: !!S.lawyerBurst, years: S.firstYears, confessed: S.confessed && confessOnTape(), aiHead: a.press && a.press.aiHead, cam: pr.cam || null };
     PRESS.show(PRESS.front(a, rr, kind, o), { esc: false, record: rr, buttons: [{ label: 'TRANSCRIPT', onClick: function () { transcriptView(kind); } }, { label: 'PRINT IT', keep: true, onClick: PRESS.print }, { label: 'BACK TO THE ROOM', cls: 'go', onClick: function () { leave(outOf(kind)); } }] });
+    /* the night desk's story came in after the presses ran: a late edition, on top of the paper you're holding */
+    if (pend && !a.story) pend.then(function (st) {
+      var c = document.querySelector('.ppr.on .crp'); if (!st || !c || c.querySelector('.cr-late')) return;
+      var b = document.createElement('div'); b.className = 'cr-late'; b.innerHTML = '<b>LATE EDITION</b><span>' + PRESS.esc(st.by === 'dee' ? 'Dee Kincaid' : st.by === 'mar' ? 'Marguerite Oyelaran-Pike' : st.by === 'tyler' ? 'Tyler Moss' : 'Walt Brennan') + '\'s story just came in off the night desk.</span><button type="button">REPRINT IT</button>';
+      b.querySelector('button').onclick = function () { paper(kind, true); };
+      c.insertBefore(b, c.firstChild); if (PRESS.sound) PRESS.sound('feed');
+    });
   }
   /* what the room upstairs hears about it: unfit is a walk, her deal is jail */
   function outOf(kind) { return kind === 'escape' || kind === 'keys' ? 'escape' : kind === 'walk' || kind === 'unfit' ? 'walk' : 'jail'; }
@@ -588,11 +603,28 @@
         if (S.psych && S.psych.verdict) a.interview.psych = { verdict: S.psych.verdict, acts: (S.psych.acts || []).slice(-4), took: S.psych.took && S.keys[S.psych.took] ? D.name(S.keys[S.psych.took]) : '' };
         a.interview.malinger = !!S.malinger;
         a.interview.quits = (S.quits || []).map(function (q) { return { name: q.name, at: q.at }; });
-        if (S.hist) a.interview.hist = { k: S.hist.k, done: S.hist.done || '' };
+        if (S.hist) a.interview.hist = { k: S.hist.k, done: S.hist.done || '', one: S.keys[S.hist.one] ? D.name(S.keys[S.hist.one]) : '', other: S.keys[S.hist.other] ? D.name(S.keys[S.hist.other]) : '', dog: S.hist.dog || '' };
+        /* stage 4ba: what the paper needs. what you did (and who saw it), the interruption, the storm, the corner
+           camera's moments, and whether Madame Starling's last prophecy came true */
+        a.interview.acts = S.ev ? S.ev.log.slice(-12).map(function (e) { return { what: e.what, seen: e.seen }; }) : [];
+        a.interview.intr = S.intr && S.intr.done ? S.intr.kind : ''; a.interview.storm = !!S.storm;
+        a.interview.paper = Object.keys(S.force || {}).filter(function (k) { return /^(intern|walt|marguerite|dee|icebox|dog)$/.test(k); });
+        a.interview.cam = TR.cctv && TR.cctv.moments ? TR.cctv.moments.slice(-20).map(function (m) { return m.k; }) : [];
+        if (S.cuffKey) a.interview.cuffKey = true;
+        if (S.prophecy) { var pk = S.prophecy.kind; a.interview.prophecy = { kind: pk, forced: !!S.prophecy.forced, came: pk === 'storm' ? !!S.storm : pk === 'dark' ? !!(S.power && S.power.cuts) : !!(S.intr && S.intr.done && S.intr.kind === pk) }; }
         a.interview.fridge = !!S.fr; a.interview.rookie = !!S.rk; if (S.badge) a.interview.badge = S.badge.name;
         if (S.extraCharges && S.extraCharges.length && outcome === 'jailed') S.extraCharges.forEach(function (c) { if ((a.charges || []).indexOf(c) < 0) (a.charges = a.charges || []).push(c); });
         if (outcome === 'jailed' && REC) { S.sentence = REC.sentence(a, r, { lawyer: !!(S.lawyer && S.lawyer.here), celeste: extra && extra.kind === 'celeste' && CEL ? CEL.deal(S) : null }); a.sentence = REC.sentenceBrief(S.sentence); }
         if (REC) REC.save(r); else store(RKEY, r);
+        /* the corner camera's best still goes with the arrest (beside the room photo, not over it); the stars get
+           written for next time; and the paper's reporter starts on the story while you read the card */
+        if (REC && TR.cctv && TR.cctv.still && REC.pressAdd) REC.pressAdd(S.id, { cam: TR.cctv.still.url, camKind: TR.cctv.still.k });
+        if (TR.crisper) {
+          try { TR.crisper.saveProphecy(a); } catch (e) {}
+          var pk2 = extra && extra.kind || (outcome === 'escaped' ? 'escape' : outcome === 'walked' ? 'walk' : 'jail');
+          /* not when the AI is what ended the night (it refused, or you're out of requests): the paper writes its own */
+          try { if (TR.crisper.aiOn() && !S.failCode) TR.crisper.aiStart(S.id, pk2, { sentence: S.sentence || null, heads: S.heads || 1, aiHead: a.press && a.press.aiHead }); } catch (e) { if (window.console) console.warn('[paper] reporter', e); }
+        }
       }
     }
     var ds = D.load(), heads = outcome === 'escaped' && !(extra && extra.kind === 'keys') ? S.present.slice(0, 2) : [];

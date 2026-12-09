@@ -116,7 +116,10 @@
     wrap.classList.add('on'); wrap.classList.toggle('nosig', !!ns); document.documentElement.classList.add('cc-on');
     sound(true);
     C.log(kind, o);
+    /* stage 4ba: the paper's photo. the biggest moment of the night, grabbed off the camera half a second in */
+    if (!ns && !o.src) { var pri = STILL[kind] || 3, k0 = kind; if (!C.still || pri >= C.still.pri) setTimeout(function () { try { if (!shot || shot.ns || !src || src.width < 40) return; C.still = { k: k0, pri: pri, url: src.toDataURL('image/jpeg', 0.72), t: Date.now() }; } catch (e) {} }, 520); }
   };
+  var STILL = { recorder: 6, evidence: 5, flip: 10, quit: 9, psychflip: 9, coffee: 8, storm: 8, partners: 8, caught: 8, celeste: 7, keys: 7, walkout: 7, alarm: 7, psych: 6, polygraph: 6, needle: 5, lights: 4 };
   C.log = function (kind, o) { if (o && o.nolog) return; var S = TR.irx && TR.irx.S && TR.irx.S(); C.moments.push({ k: kind, t: Date.now(), turn: S ? S.turns.length : 0, cam: !(o && o.nosig) }); if (C.moments.length > 60) C.moments.shift(); if (S) { S.moments = C.moments.slice(-40); } };
   C.stop = function () { if (!shot) return; shot = null; if (wrap) wrap.classList.remove('on', 'nosig'); document.documentElement.classList.remove('cc-on'); sound(false); };
   C.active = function () { return !!shot; };

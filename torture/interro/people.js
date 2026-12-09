@@ -151,7 +151,7 @@
     var find = function (r) { return ks.filter(function (k) { return s.keys[k].role === r; })[0]; };
     var rk = find('rookie'), lg = find('legend'), ps = find('psychic'), k, one;
     var f6 = SIX.filter(function (h) { return s.force && s.force[h]; })[0];
-    if (rk) { k = 'training'; one = rk; }
+    if (rk && !f6) { k = 'training'; one = rk; }
     else if (lg && !f6 && chance(0.65)) { k = 'student'; one = lg; }
     else if (ps && !f6 && chance(0.65)) { k = 'fraud'; one = ps; }
     else {

@@ -1,0 +1,167 @@
+/* TORTURE ROOM: THE CRISPER (stage 4ba). the paper, remastered: five pages you flip through, three editions (the
+   Late City Final, the EXTRA, and the Icebox, the Crisper's tabloid sister), the street's faces, and a paper that
+   looks handled: folded, sometimes a coffee ring, older copies yellowing. the fonts come from press.css */
+
+/* ---------- the stack of pages and the bar that flips them */
+.crp { display: flex; flex-direction: column; align-items: center; width: 100%; position: relative; }
+.cr-nav { position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; padding: 8px 6px; margin: -18px 0 10px; background: rgba(4,4,5,.86); backdrop-filter: blur(3px); width: min(1000px, 97vw); box-sizing: border-box; }
+.cr-nav button { font: 700 11.5px 'Anonymous Pro', ui-monospace, monospace; letter-spacing: 1.2px; color: #cfc9ba; background: #1b1c1e; border: 1px solid #45423c; padding: 7px 10px; cursor: pointer; }
+.cr-nav button b { color: #e9e3d2; margin-right: 3px; }
+.cr-nav button.cur { background: #e9e3d2; color: #151412; border-color: #e9e3d2; }
+.cr-nav button.cur b { color: #c3161c; }
+.cr-nav button:hover { border-color: #e9e3d2; }
+.crp .np-pg { display: none; }
+.crp .np-pg.cur { display: block; }
+.crp .np-pg:not([data-pg="A1"]) { animation: cr-turn .45s cubic-bezier(.3,.8,.3,1) both; }
+@keyframes cr-turn { from { transform: translateX(14px) rotate(.4deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.np .cr-byline { margin: -6px 0 10px; font: 600 12.5px 'Crimson Text', serif; letter-spacing: 1px; text-transform: uppercase; color: #3a3631; }
+.np .cr-byline b { color: #151412; letter-spacing: 1.4px; }
+.np .cr-jump { font: 400 13px Anton, sans-serif; letter-spacing: 2px; color: #c3161c; text-align: right; cursor: pointer; margin-top: 4px; }
+.np .cr-jump:hover { text-decoration: underline; }
+
+/* ---------- the handled look: the fold, a coffee ring, the years */
+.np { position: relative; }
+.np .cr-fold { position: absolute; left: 0; right: 0; top: 50%; height: 14px; margin-top: -7px; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(0,0,0,.05) 45%, rgba(255,255,255,.25) 52%, transparent); z-index: 1; }
+.np .cr-ring { position: absolute; width: 132px; height: 128px; margin: -64px 0 0 -66px; border-radius: 50%; pointer-events: none; z-index: 2; background: radial-gradient(circle, transparent 54%, rgba(108,64,22,.22) 57%, rgba(108,64,22,.36) 60%, rgba(108,64,22,.12) 64%, transparent 67%), radial-gradient(circle at 38% 30%, rgba(120,72,26,.08), transparent 60%); mix-blend-mode: multiply; }
+.np .cr-ring::after { content: ''; position: absolute; left: 70%; top: 74%; width: 22px; height: 15px; border-radius: 50%; background: rgba(108,64,22,.2); }
+.crp.old .np-pg { box-shadow: 0 28px 70px rgba(0,0,0,.7), inset 0 0 90px rgba(120,90,40,.28); }
+.cr-archive { position: absolute; top: 120px; right: 4%; z-index: 4; transform: rotate(9deg); border: 3px solid rgba(140,24,24,.7); color: rgba(140,24,24,.75); font: 400 22px Anton, sans-serif; letter-spacing: 4px; padding: 4px 12px; pointer-events: none; }
+
+/* ---------- the EXTRA */
+.np.ed-extra .cr-extra { margin: -6px -14px 8px; background: #c3161c; color: #fff8ee; text-align: center; font: 400 clamp(22px, 4.4vw, 40px)/1 Anton, Impact, sans-serif; letter-spacing: .5em; padding: 6px 0 5px; transform: rotate(-.6deg); box-shadow: 0 3px 0 #151412; }
+.np.ed-extra .np-head { font-size: clamp(46px, 10.4vw, 128px); color: #0e0d0c; }
+.np.ed-extra .np-head.long { font-size: clamp(38px, 7.6vw, 92px); }
+.np.ed-tabloid .np-head.long { font-size: clamp(34px, 6.8vw, 82px); }
+.np.ed-extra .np-kick { background: #c3161c; }
+
+/* ---------- the Icebox: the Crisper's tabloid sister, for the strange nights */
+.np.ed-tabloid { background: #efe9d8; }
+.np.ed-tabloid .np-title.tab { background: #121212; color: #ffd400; font-size: clamp(38px, 8.2vw, 88px); letter-spacing: 3px; transform: skewX(-6deg); box-shadow: 6px 6px 0 #c3161c; }
+.np.ed-tabloid .np-title.tab small { color: #fff8ee; letter-spacing: .4em; }
+.np.ed-tabloid .np-kick { background: #c3161c; color: #fff8ee; }
+.np.ed-tabloid .np-head { background: #121212; color: #ffd400; padding: 8px 12px 6px; font-size: clamp(42px, 9vw, 112px); transform: rotate(-.8deg); box-shadow: 0 0 0 3px #c3161c; }
+.np.ed-tabloid .np-sub { font-style: normal; font-weight: 600; color: #121212; }
+.np.ed-tabloid .np-deck { margin: 12px 0 2px; font: 400 clamp(20px, 3.2vw, 34px)/1.05 Anton, Impact, sans-serif; letter-spacing: .5px; color: #121212; text-transform: uppercase; }
+
+/* ---------- the camera's still, in dots */
+.np-ph.cam, .cr-cam { position: relative; background: #151412; }
+.np-ph .cr-htc, .cr-cam .cr-htc { display: block; width: 100%; height: auto; }
+.np-ph.cam .ts, .cr-cam .ts { position: absolute; left: 8px; top: 7px; font: 700 11px 'Anonymous Pro', monospace; letter-spacing: 1.5px; color: #ebe5d3; background: rgba(0,0,0,.6); padding: 2px 6px; }
+.np-ph.cam::after { display: none; }
+
+/* ---------- the inside pages */
+.np-pg .cr-hd { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; border-bottom: 3px double #151412; padding-bottom: 5px; margin-bottom: 12px; font: 600 12px 'Crimson Text', serif; letter-spacing: 1.6px; }
+.np-pg .cr-hd b { font: 400 22px Anton, sans-serif; letter-spacing: 4px; }
+.np-pg .cr-hd span:last-child { text-align: right; font: 400 16px Anton, sans-serif; }
+.np-pg h3 { margin: 0 0 6px; font: 400 clamp(24px, 3.6vw, 36px)/1 Anton, sans-serif; letter-spacing: .5px; }
+.np-pg h3 small { font: italic 400 14px 'Crimson Text', serif; letter-spacing: 0; color: #4a4540; }
+.np-pg h4 { margin: 0 0 8px; font: 400 17px Anton, sans-serif; letter-spacing: 2.4px; border-bottom: 1px solid #151412; padding-bottom: 3px; }
+.np-pg h5 { margin: 0 0 2px; font: 400 15px Anton, sans-serif; letter-spacing: 1.4px; }
+.np-pg p { margin: 0 0 8px; font: 400 15.5px/1.38 'Crimson Text', Georgia, serif; }
+.np-pg .cr-by { font: 600 12px 'Crimson Text', serif; letter-spacing: 1.2px; text-transform: uppercase; color: #3a3631; margin-bottom: 10px; }
+.np-pg .dl { font: 600 13px 'Crimson Text', serif; letter-spacing: 2px; }
+.cr-cols { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 20px; }
+.cr-cols .cr-side { border-left: 1px solid rgba(0,0,0,.25); padding-left: 16px; display: flex; flex-direction: column; gap: 14px; }
+.cr-cont { column-count: 2; column-gap: 18px; column-rule: 1px solid rgba(0,0,0,.18); }
+.cr-cont h3, .cr-cont .cr-by { column-span: all; }
+.cr-cont p { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+.cr-pull { break-inside: avoid; margin: 8px 0 12px; padding: 10px 4px; border-top: 3px solid #151412; border-bottom: 1px solid #151412; font: italic 400 21px/1.2 'Crimson Text', serif; color: #c3161c; }
+.cr-days { border: 3px solid #151412; text-align: center; padding: 10px 8px 9px; background: #e2dcc8; }
+.cr-days small { display: block; font: 400 12.5px Anton, sans-serif; letter-spacing: 2px; }
+.cr-days b { display: block; font: 400 84px/0.95 Anton, sans-serif; color: #c3161c; margin: 4px 0; }
+.cr-days span { font: italic 400 14px 'Crimson Text', serif; }
+.cr-cam figcaption, .cr-prev p { font: italic 13.5px/1.3 'Crimson Text', serif; color: #3a3631; }
+.cr-cam figcaption { padding: 4px 0 0; background: #ebe5d3; }
+.cr-cam { margin: 0; }
+.cr-prev h5 { border-bottom: 1px solid #151412; margin-bottom: 4px; }
+.cr-prev p { margin: 0 0 6px; font-style: normal; }
+.cr-prev p i { font: 600 11.5px 'Crimson Text', serif; letter-spacing: 1px; color: #6a6258; margin-right: 4px; }
+.cr-street { margin-top: 16px; border-top: 3px double #151412; padding-top: 10px; }
+.cr-street .cr-q { font: italic 400 19px/1.25 'Crimson Text', serif; margin-bottom: 12px; }
+.cr-ppl { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 14px 16px; }
+.cr-p { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(0,0,0,.3); padding-top: 8px; }
+.cr-p .cr-face { width: 64px; height: 74px; border: 1px solid #151412; filter: grayscale(1) contrast(1.05); }
+.cr-p b { display: block; font: 400 15px Anton, sans-serif; letter-spacing: 1px; }
+.cr-p small { display: block; font: italic 12.5px/1.2 'Crimson Text', serif; color: #4a4540; margin-bottom: 4px; }
+.cr-p p { margin: 0; font-size: 15px; }
+.cr-p p::before { content: '\201C'; } .cr-p p::after { content: '\201D'; }
+.cr-p.dog p::before, .cr-p.dog p::after { content: ''; }
+.cr-street .cr-note { font: italic 12px 'Crimson Text', serif; color: #6a6258; margin-top: 10px; }
+.cr-oped h4 { color: #c3161c; border: 0; margin-bottom: 2px; }
+.cr-oped.captain h3::before { content: ''; display: block; width: 46px; height: 4px; background: #151412; margin-bottom: 6px; }
+.cr-oped .cr-by + p::first-letter { font: 400 2.6em/0.8 Anton, sans-serif; float: left; padding: 3px 6px 0 0; }
+.cr-tn { margin: 14px auto 0; max-width: 460px; border: 1px solid #151412; padding: 8px 8px 6px; background: #ece6d4; }
+.cr-tn .cr-toon { display: block; width: 100%; height: auto; }
+.cr-tn figcaption { font: italic 400 15px/1.25 'Crimson Text', serif; text-align: center; padding-top: 6px; }
+.cr-let { border-bottom: 1px dotted rgba(0,0,0,.4); padding-bottom: 8px; }
+.cr-let p { margin: 0 0 4px; font-size: 14.5px; }
+.cr-let p:first-child { font-style: italic; color: #4a4540; }
+.cr-let i { display: block; text-align: right; font: italic 13px 'Crimson Text', serif; }
+.cr-car p { font-size: 14px; }
+.cr-obs { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 0 22px; }
+.cr-ob { break-inside: avoid; margin-bottom: 16px; border-top: 1px solid #151412; padding-top: 6px; }
+.cr-ob h5 { font-size: 17px; }
+.cr-ob h5 i { font-style: normal; color: #1d2a4a; }
+.cr-ob small { display: block; font: 600 12px 'Crimson Text', serif; letter-spacing: 1.5px; color: #4a4540; margin-bottom: 4px; }
+.cr-ob p { font-size: 14.5px; text-align: justify; }
+.cr-ob .svc { font-style: italic; color: #3a3631; }
+.cr-ob.cop { background: linear-gradient(180deg, rgba(29,42,74,.07), transparent 60%); }
+.cr-ob.none { grid-column: 1 / -1; text-align: center; border: 0; }
+.cr-cols.b1 { margin-top: 10px; border-top: 3px double #151412; padding-top: 10px; grid-template-columns: 1fr 1fr; }
+.cr-gw p, .cr-mem p { font-size: 14.5px; }
+.cr-mem .sub { font-style: italic; color: #4a4540; }
+.cr-mem p i { font: 600 11.5px 'Crimson Text', serif; letter-spacing: 1px; color: #6a6258; }
+.cr-cls { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.cr-cl { border: 1px solid #151412; padding: 6px 8px; background: #ece6d4; }
+.cr-cl small { display: block; font: 700 9.5px 'Anonymous Pro', monospace; letter-spacing: 1.5px; color: #6a6258; }
+.cr-cl b { display: block; font: 400 14px Anton, sans-serif; letter-spacing: 1px; margin: 1px 0 3px; }
+.cr-cl p { font-size: 13.5px; line-height: 1.25; margin: 0; }
+.cr-cl.glick { background: #3d1f5c; color: #f6d44a; border: 3px solid #f6d44a; }
+.cr-cl.glick small { color: #f6d44a; }
+.cr-cl.fridge { background: #dfeef2; }
+.cr-stars p { font-size: 13.5px; margin-bottom: 4px; }
+.cr-stars p.gl { font-style: italic; color: #c3161c; }
+.cr-stars p.you { margin-top: 8px; padding: 7px 8px; border: 2px solid #151412; background: #e2dcc8; font-size: 14.5px; }
+.cr-wx .t b { font: 400 34px Anton, sans-serif; vertical-align: -4px; margin-right: 4px; }
+.cr-wx .d { display: flex; gap: 10px; flex-wrap: wrap; font: 400 13px 'Crimson Text', serif; margin: 4px 0 6px; }
+.cr-wx .d b { display: block; font: 400 12px Anton, sans-serif; letter-spacing: 1.5px; }
+.cr-wx .in { font-style: italic; font-size: 13.5px; }
+.cr-blot p { font-size: 14px; }
+.cr-blot p i { font: 600 11.5px 'Crimson Text', serif; letter-spacing: 1px; color: #6a6258; }
+.cr-blot p.you { background: rgba(195,22,28,.07); }
+
+/* ---------- small screens: one column, the bar scrolls */
+@media (max-width: 720px) {
+  .cr-nav { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; -webkit-overflow-scrolling: touch; }
+  .cr-nav button { flex: 0 0 auto; }
+  .cr-cols, .cr-cols.b2 { display: block; }
+  .cr-cols .cr-side { border-left: 0; padding-left: 0; margin-top: 14px; border-top: 3px double #151412; padding-top: 10px; }
+  .cr-cont { column-count: 1; }
+  .cr-obs { display: block; }
+  .cr-ppl { grid-template-columns: 1fr; }
+  .cr-p { flex-direction: row; align-items: flex-start; }
+  .cr-p .cr-face { flex: 0 0 auto; }
+  .np .cr-ring { width: 96px; height: 92px; margin: -46px 0 0 -48px; }
+}
+
+/* ---------- printing: every page, one after another */
+@media print {
+  body.printing .crp .np-pg { display: block !important; break-after: page; animation: none; }
+  body.printing .crp .np-pg:last-of-type { break-after: auto; }
+  body.printing .cr-nav, body.printing .cr-archive { display: none !important; }
+  body.printing .crp { filter: none !important; }
+}
+
+/* ---------- STOP THE PRESSES: the night desk is still writing it */
+.cr-presses { width: min(460px, 90vw); background: #ebe5d3; color: #151412; padding: 26px 22px 22px; text-align: center; box-shadow: 0 28px 70px rgba(0,0,0,.7); animation: ppr-print 1.2s cubic-bezier(.25,.8,.3,1) both; }
+.cr-presses b { display: block; font: 400 34px/1 Anton, sans-serif; letter-spacing: 3px; color: #c3161c; }
+.cr-presses span { display: block; font: italic 400 17px 'Crimson Text', serif; margin: 8px 0 14px; }
+.cr-presses i { display: block; height: 6px; background: repeating-linear-gradient(90deg, #151412 0 14px, transparent 14px 22px); animation: cr-roll .6s linear infinite; }
+@keyframes cr-roll { to { background-position: 22px 0; } }
+
+/* ---------- LATE EDITION: the AI's story came in after the paper printed */
+.cr-late { position: sticky; top: 46px; z-index: 4; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; width: min(1000px, 97vw); box-sizing: border-box; margin: 0 0 10px; padding: 10px 14px; background: #c3161c; color: #fff8ee; box-shadow: 0 6px 20px rgba(0,0,0,.5); animation: cr-turn .5s ease both; }
+.cr-late b { font: 400 20px Anton, sans-serif; letter-spacing: 3px; }
+.cr-late span { font: italic 400 16px 'Crimson Text', serif; }
+.cr-late button { font: 700 12px 'Anonymous Pro', monospace; letter-spacing: 2px; padding: 8px 14px; background: #fff8ee; color: #151412; border: 0; cursor: pointer; }
+@media print { body.printing .cr-late { display: none !important; } }

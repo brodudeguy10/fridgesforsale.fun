@@ -19,25 +19,82 @@
   function clock(ms) { try { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toUpperCase(); } catch (e) { return ''; } }
   function mins(ms) { var s = Math.max(1, Math.round(ms / 1000)), m = Math.floor(s / 60); s %= 60; return (m ? m + ' MIN ' : '') + s + ' SEC'; }
 
-  /* ---------------- the front page */
+  /* ---------------- the paper. A1 is the front page; the newsroom (crisper.js) writes the story and the four pages
+     behind it: A2 (the story, continued, and the street), A3 (opinion), B1 (obituaries), B2 (the back of the paper) */
   P.front = function (a, r, kind, o) {
     o = o || {};
-    var h = REC().headline(a, r, kind, o), M = h.meta;
+    var h = REC().headline(a, r, kind, o), M = h.meta, CRr = TR.crisper, E = null;
+    try { E = CRr ? CRr.edition(a, r, kind, o) : null; } catch (e) { if (window.console) console.warn('[paper] newsroom', e); E = null; }
+    var ed = E ? E.F.edition : 'final', tab = ed === 'tabloid', sun = E && E.sunday;
+    var head = tab && E.tab ? E.tab : h.head;
     var photo = '';
     if (h.photo === 'mug') photo = '<canvas class="mug" data-mug="' + esc(a.id) + '" data-mode="pair" data-scale="1.2" aria-label="booking photographs"></canvas>';
+    else if (kind === 'walk' && o.cam) photo = '<img class="cr-ht" alt="" src="' + o.cam + '"><span class="ts">INTERVIEW 2 &middot; CAM 1</span>';
     else if (o.photo) photo = '<img alt="" src="' + o.photo + '">' + (kind === 'escape' ? '<i class="band" aria-hidden="true"></i>' : '');
     else photo = '<canvas class="mug" data-mug="' + esc(a.id) + '" data-mode="front" data-scale="1.2" aria-label="booking photograph"></canvas>';
-    var body = h.body.map(function (p, i) { return '<p' + (i ? '' : ' class="lede"') + '>' + esc(p).replace('{DL}', '<b class="dl">MARLOW</b> ') + '</p>'; }).join('');
-    var side = h.briefs.map(function (b) { return '<div class="bx ' + (b.k === 'ad' ? 'ad ' + (b.cls || '') : 'brief') + '"><h5>' + esc(b.h) + '</h5><p>' + esc(b.t) + '</p></div>'; }).join('');
-    return '<article class="np' + (kind === 'escape' ? ' mourn' : '') + '" aria-label="the front page">' +
-      '<header class="np-mast"><div class="ear"><b>LATE CITY FINAL</b><span>' + esc(M.price) + '</span></div><h1 class="np-title"><small>THE MARLOW</small>CRISPER</h1><div class="ear r"><b>' + (kind === 'escape' ? 'GAS ADVISORY' : kind === 'keys' ? 'WANTED' : 'COLD TODAY') + '</b><span>' + (kind === 'escape' || kind === 'keys' ? 'PRECINCT 9' : 'COLDER TONIGHT') + '</span></div></header>' +
-      '<div class="np-rule"><span>' + esc(M.date) + '</span><span>VOL. ' + M.vol + ' &middot; NO. ' + M.no + '</span><span>ALL THE NEWS THAT\'S FIT TO CHILL</span></div>' +
+    var caption = kind === 'walk' && o.cam && h.photo !== 'mug' ? 'Interview Room 2, last night, from the corner camera. Surveillance still obtained by the Crisper.' : h.caption;
+    var paras = E ? E.story.paras : h.body, cut = E ? Math.min(3, paras.length - 1) : paras.length;
+    var body = paras.slice(0, cut).map(function (p, i) { return '<p' + (i ? '' : ' class="lede"') + '>' + esc(p).replace('{DL}', '<b class="dl">MARLOW</b> ') + '</p>'; }).join('') + (E && cut < paras.length ? '<p class="cr-jump">CONTINUED ON A2</p>' : '');
+    var briefs = (E ? E.briefs : []).concat(h.briefs); var seen = {}; briefs = briefs.filter(function (b) { if (seen[b.h]) return false; seen[b.h] = 1; return true; }).slice(0, 4);
+    var side = briefs.map(function (b) { return '<div class="bx ' + (b.k === 'ad' ? 'ad ' + (b.cls || '') : 'brief') + '"><h5>' + esc(b.h) + '</h5><p>' + esc(b.t) + '</p></div>'; }).join('');
+    var by = E ? '<p class="cr-byline">By <b>' + esc(E.story.by.name) + '</b> &middot; ' + esc(E.story.by.desk) + '</p>' : '';
+    var inside = E ? ['Word on the street, A2', E.oped.kind === 'captain' ? 'The captain explains himself, A3' : 'Letters, A3', E.obits.length ? 'Obituaries, B1' : 'Nobody died (for once), B1', 'Madame Starling, B2'] : h.inside;
+    var ear = tab ? '<div class="ear"><b>NIGHT EDITION</b><span>50&cent;</span></div><h1 class="np-title tab"><small>MARLOW\'S COLDEST NEWS</small>THE ICEBOX</h1><div class="ear r"><b>' + (kind === 'keys' || kind === 'escape' ? 'AT LARGE' : 'SHOCKING') + '</b><span>EXCLUSIVE</span></div>'
+      : '<div class="ear"><b>' + (ed === 'extra' ? 'EXTRA EDITION' : sun ? 'SUNDAY EDITION' : 'LATE CITY FINAL') + '</b><span>' + (sun ? '$1.50' : esc(M.price)) + '</span></div><h1 class="np-title"><small>THE MARLOW</small>CRISPER</h1><div class="ear r"><b>' + (kind === 'escape' ? 'GAS ADVISORY' : kind === 'keys' ? 'WANTED' : 'COLD TODAY') + '</b><span>' + (kind === 'escape' || kind === 'keys' ? 'PRECINCT 9' : 'COLDER TONIGHT') + '</span></div>';
+    var look = '';
+    if (E && E.F.coffee.length) { var cr = REC().rng('ring' + a.id); look += '<i class="cr-ring" aria-hidden="true" style="left:' + (8 + cr() * 70).toFixed(0) + '%;top:' + (14 + cr() * 60).toFixed(0) + '%;transform:rotate(' + (cr() * 360).toFixed(0) + 'deg)"></i>'; }
+    look += '<i class="cr-fold" aria-hidden="true"></i>';
+    var a1 = '<article class="np np-pg cur ed-' + ed + (kind === 'escape' ? ' mourn' : '') + '" data-pg="A1" aria-label="the front page">' + look +
+      (ed === 'extra' ? '<div class="cr-extra" aria-hidden="true">EXTRA! EXTRA!</div>' : '') +
+      '<header class="np-mast">' + ear + '</header>' +
+      '<div class="np-rule"><span>' + esc(M.date) + '</span><span>VOL. ' + M.vol + ' &middot; NO. ' + M.no + '</span><span>' + (tab ? 'IF IT\'S COLD, IT\'S IN HERE' : 'ALL THE NEWS THAT\'S FIT TO CHILL') + '</span></div>' +
       '<div class="np-kick">' + esc(h.kicker) + '</div>' +
-      '<h2 class="np-head">' + esc(h.head) + '</h2>' +
-      '<p class="np-sub">' + esc(h.sub) + '</p>' +
-      '<div class="np-grid"><div class="np-main"><figure class="np-ph ' + h.photo + '">' + photo + '<figcaption>' + esc(h.caption) + '</figcaption></figure>' +
+      '<h2 class="np-head' + (ed !== 'final' && head.length > 34 ? ' long' : '') + '">' + esc(head) + '</h2>' +
+      (tab && E.tab ? '<p class="np-deck">' + esc(h.head) + '</p>' : '') + '<p class="np-sub">' + esc(h.sub) + '</p>' + by +
+      '<div class="np-grid"><div class="np-main"><figure class="np-ph ' + h.photo + (kind === 'walk' && o.cam && h.photo !== 'mug' ? ' cam' : '') + '">' + photo + '<figcaption>' + esc(caption) + '</figcaption></figure>' +
       '<div class="np-body">' + body + '</div></div><aside class="np-side">' + side + '</aside></div>' +
-      '<footer class="np-in"><b>INSIDE</b>' + h.inside.map(esc).join(' <i>&middot;</i> ') + '</footer></article>';
+      '<footer class="np-in"><b>INSIDE</b>' + inside.map(esc).join(' <i>&middot;</i> ') + '</footer></article>';
+    if (!E) return a1;
+    var pages = CRr.pages(E, { cam: kind === 'walk' && h.photo !== 'mug' ? null : o.cam });
+    var all = [{ id: 'A1', label: 'FRONT PAGE' }].concat(pages);
+    var age = Math.max(0, +o.age || 0), aged = age > 0 ? ' style="filter: sepia(' + Math.min(0.55, 0.06 + age * 0.012).toFixed(2) + ') brightness(' + Math.max(0.86, 1 - age * 0.003).toFixed(3) + ')"' : '';
+    var nav = '<nav class="cr-nav" aria-label="pages">' + all.map(function (p, i) { return '<button type="button" data-go="' + p.id + '"' + (i ? '' : ' class="cur"') + '><b>' + p.id + '</b> ' + esc(p.label) + '</button>'; }).join('') + '</nav>';
+    return '<div class="crp ed-' + ed + (age > 7 ? ' old' : '') + '" data-pages="' + all.map(function (p) { return p.id; }).join(',') + '"' + aged + '>' + nav + a1 + pages.map(function (p) { return p.html; }).join('') + (age > 7 ? '<div class="cr-archive" aria-hidden="true">ARCHIVE COPY</div>' : '') + '</div>';
+  };
+  /* flipping pages: the bar on top, the arrow keys, and a swipe on a phone */
+  P.wirePaper = function (root) {
+    var crp = root.querySelector('.crp'); if (!crp) return;
+    var ids = crp.getAttribute('data-pages').split(','), go = function (id) {
+      if (ids.indexOf(id) < 0) return;
+      crp.querySelectorAll('.np-pg').forEach(function (pg) { pg.classList.toggle('cur', pg.getAttribute('data-pg') === id); });
+      crp.querySelectorAll('.cr-nav button').forEach(function (b) { b.classList.toggle('cur', b.getAttribute('data-go') === id); });
+      crp.setAttribute('data-cur', id); root.scrollTop = 0; P.sound('flip');
+    };
+    crp.setAttribute('data-cur', 'A1');
+    crp.querySelectorAll('.cr-nav button').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-go')); }; });
+    crp.querySelectorAll('.cr-jump').forEach(function (j) { j.onclick = function () { go('A2'); }; j.setAttribute('role', 'button'); j.tabIndex = 0; });
+    P.go = go; P.pages = ids;
+    var x0 = null, y0 = 0; crp.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    crp.addEventListener('touchend', function (e) { if (x0 == null) return; var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.5) return; var i = ids.indexOf(crp.getAttribute('data-cur')); go(ids[Math.max(0, Math.min(ids.length - 1, i + (dx < 0 ? 1 : -1)))]); }, { passive: true });
+  };
+  /* the corner camera's still, the way a newspaper prints a photo: dots */
+  P.halftone = function (root) {
+    root.querySelectorAll('img.cr-ht').forEach(function (img) {
+      var run = function () {
+        try {
+          var w = 360, hgt = Math.max(60, Math.round(w * img.naturalHeight / Math.max(1, img.naturalWidth))), c = document.createElement('canvas'), x = c.getContext('2d');
+          c.width = w; c.height = hgt; x.drawImage(img, 0, 0, w, hgt); var d = x.getImageData(0, 0, w, hgt).data;
+          var o = document.createElement('canvas'), ox = o.getContext('2d'), S = 3, cell = 4; o.width = w * S; o.height = hgt * S;
+          ox.fillStyle = '#ebe5d3'; ox.fillRect(0, 0, o.width, o.height); ox.fillStyle = '#16140f';
+          for (var yy = 0; yy < hgt; yy += cell) for (var xx = (yy / cell) % 2 ? cell / 2 : 0; xx < w; xx += cell) {
+            var i = ((yy | 0) * w + (xx | 0)) * 4, L = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255, rad = (1 - L) * cell * 0.62 * S;
+            if (rad > 0.35) { ox.beginPath(); ox.arc((xx + cell / 2) * S, (yy + cell / 2) * S, rad, 0, 6.2832); ox.fill(); }
+          }
+          o.className = 'cr-htc'; o.setAttribute('aria-hidden', 'true'); img.style.display = 'none'; img.parentNode.insertBefore(o, img);
+        } catch (e) {}
+      };
+      if (img.complete && img.naturalWidth) run(); else img.addEventListener('load', run);
+    });
   };
 
   /* ---------------- the sentencing order */
@@ -181,6 +238,7 @@
       var Y = TR.syn, ac = Y && Y.ctx && Y.ctx(); if (!ac || ac.state !== 'running' || !Y.room) return;
       var o = Y.room(280), t = ac.currentTime + 0.03;
       if (k === 'card') { Y.noise(o, t, 0.06, 'bandpass', 2600, 1800, 1, 0.14, 0.002); return; }
+      if (k === 'flip') { Y.noise(o, t, 0.22, 'bandpass', 1500, 2600, 0.6, 0.06, 0.03); Y.noise(o, t + 0.12, 0.1, 'highpass', 2400, 1200, 0.8, 0.04, 0.01); return; }
       var n = k === 'feed' ? 28 : 16;
       for (var i = 0; i < n; i++) Y.noise(o, t + i * 0.05, 0.028, 'bandpass', 3000 + (i % 3) * 450, 2400, 2.2, 0.05, 0.001);
       Y.noise(o, t + n * 0.05, 0.45, 'highpass', 1900, 900, 0.7, 0.07, 0.05);
@@ -195,7 +253,7 @@
     host.innerHTML = '<div class="ppr-in">' + html + '</div><div class="ppr-bt">' + (o.buttons || [{ label: 'CLOSE' }]).map(function (b, i) { return '<button type="button" data-i="' + i + '" class="' + (b.cls || '') + '">' + esc(b.label) + '</button>'; }).join('') + '</div>';
     host.scrollTop = 0;
     try { if (TR.mug) TR.mug.hydrate(host, o.record); } catch (e) { if (window.console) console.warn('[paper] mugshot', e); }
-    P.wireNicky(host);
+    P.wireNicky(host); P.wirePaper(host); P.halftone(host);
     var bs = o.buttons || [{ label: 'CLOSE' }];
     host.querySelectorAll('.ppr-bt button').forEach(function (b) { b.onclick = function () { var x = bs[+b.getAttribute('data-i')]; if (x.keep) { if (x.onClick) x.onClick(); return; } P.hide(); if (x.onClick) x.onClick(); }; });
     var first = host.querySelector('.ppr-bt button.go') || host.querySelector('.ppr-bt button');
@@ -210,5 +268,6 @@
   /* Ctrl+P with a sheet open prints the sheet, not the room behind it */
   window.addEventListener('beforeprint', function () { if (P.open()) document.body.classList.add('printing'); });
   window.addEventListener('afterprint', function () { document.body.classList.remove('printing'); });
+  window.addEventListener('keydown', function (e) { if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && P.open() && P.go && host && host.querySelector('.crp') && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) { var c = host.querySelector('.crp'), ids = P.pages || [], i = ids.indexOf(c.getAttribute('data-cur')); P.go(ids[Math.max(0, Math.min(ids.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)))]); e.preventDefault(); return; } }, true);
   window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && P.open() && cur && cur.esc !== false) { var bs = cur.buttons || []; var last = bs[bs.length - 1]; P.hide(); if (last && last.onEsc) last.onEsc(); e.stopPropagation(); } }, true);
 })();

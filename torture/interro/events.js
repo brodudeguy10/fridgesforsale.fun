@@ -53,6 +53,22 @@
       if (s.force.dark || s.force.power) s.force.cutAt = 3;
       if (s.force.tape && s.tape) s.tape.used = Math.max(s.tape.used, 41);
     }
+    /* stage 4ba: Madame Starling's last column, written for this arrest. more often than not, she's right. a console
+       setup wins over her (the word "prophecy" makes her right for sure) */
+    if (!s.prophecy) {
+      var pp = null; try { pp = JSON.parse(localStorage.getItem('ffs_torture_prophecy') || 'null'); } catch (e) {}
+      if (pp && s.case && pp.for === s.case.n) {
+        try { localStorage.removeItem('ffs_torture_prophecy'); } catch (e) {}
+        var fset = s.force && Object.keys(s.force).filter(function (k) { return k !== 'prophecy' && k !== 'cutAt'; }).length;
+        var come = s.force && s.force.prophecy ? true : !fset && Math.random() < 0.6;
+        s.prophecy = { kind: pp.kind, forced: come };
+        if (come) {
+          if (/^(fire|phone|icom|lab|door)$/.test(pp.kind) && (s.intr === undefined || s.intr === null)) s.intr = { at: 3 + Math.floor(Math.random() * 4), kind: pp.kind, done: false };
+          if (pp.kind === 'storm') s.storm = true;
+          if (pp.kind === 'dark') { s.force = s.force || {}; s.force.cutAt = 4 + Math.floor(Math.random() * 3); }
+        }
+      }
+    }
     if (s.intr === undefined) s.intr = Math.random() < 0.34 ? { at: 4 + Math.floor(Math.random() * 10), kind: weighted(), done: false } : null;
     if (s.storm == null) s.storm = Math.random() < 0.18;
     if (!s.power) s.power = { out: false, cuts: 0 };

@@ -439,6 +439,9 @@
     return false;
   };
 
+  /* stage 4ba: add to an arrest's entry without losing what's already there (the room photo and the camera's still) */
+  REC.pressAdd = function (id, data) { var cur = REC.press(id) || {}; var o = {}; for (var k in cur) if (k !== 'id') o[k] = cur[k]; for (var j in data) o[j] = data[j]; return REC.pressPut(id, o); };
+
   /* ---------------- the negotiator's bullhorn, reading your record out to the street */
   REC.hornLines = function (r) {
     var s = REC.stats(r), nk = REC.nickname(r);
