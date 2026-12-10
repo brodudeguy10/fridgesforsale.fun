@@ -76,8 +76,12 @@ export class WaveView {
         g.font = `${Math.round(10 * this.dpr)}px Anon, monospace`; g.fillStyle = '#8ae6ff'; g.fillText(mk.label, x1 + 4 * this.dpr, H - 5 * this.dpr);
       }
     }
+    // seeing double: a ghost of the whole thing, a little to the side
+    if (this.ghost > 0.5) { g.globalAlpha = 0.33; g.drawImage(this.c, this.ghost * this.dpr, 0); g.globalAlpha = 1; }
     this.centre();
   }
+  /** double vision, in px (the drinks set it) */
+  ghost = 0;
   private centre() { const { g, c } = this; g.fillStyle = this.color; g.fillRect(c.width / 2 - 1, 0, 2 * this.dpr, c.height); }
 }
 

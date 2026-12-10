@@ -30,6 +30,8 @@ export class Vibe {
   mix: { text: string; tone: Tone } = { text: '', tone: 'dim' };
   target: Target | null = null; cue: Cue = { phase: 'none', bars: 0, beats: 0, kind: 'drop' };
   started = false;                                  // nothing counts until the first record plays
+  assist = false;                                   // the bartender is mixing: her blends aren't your points, her mistakes aren't yours
+  meltdown = false; wrecks = 0;
   private armed: Target | null = null; private freezeDeck: Deck | null = null; private freezeT = 0;
   private overlap = { beats: 0, locked: 0, wreck: false, keyOk: true };
   private wreckT = 0; private wrecking = false; private deadT = 0; private dead = false; private loudT = 0; private loud = false;
@@ -149,7 +151,8 @@ export class Vibe {
         const ms = Math.abs(dph) * 60 / A.effBpm * 1000;
         const bad = tempoOff > 0.012 || ms > 45;
         if (bad) this.wreckT += dt; else { this.wreckT = Math.max(0, this.wreckT - dt * 2); this.overlap.locked += dt * A.effBpm / 60; }
-        if (this.wreckT > 1.2 * 60 / A.effBpm * 1.5 && !this.wrecking) { this.wrecking = true; this.overlap.wreck = true; this.comboBreak(); this.pop({ text: 'TRAINWRECK', sub: tempoOff > 0.012 ? 'the tempos don\'t match' : 'the beats aren\'t lined up', tone: 'bad', big: true }); this.react('boo', 0.35, 4); this.burst('bad'); }
+        if (this.assist) this.wreckT = 0;
+        if (this.wreckT > 1.2 * 60 / A.effBpm * 1.5 && !this.wrecking) { this.wrecks++; this.wrecking = true; this.overlap.wreck = true; this.comboBreak(); this.pop({ text: 'TRAINWRECK', sub: tempoOff > 0.012 ? 'the tempos don\'t match' : 'the beats aren\'t lined up', tone: 'bad', big: true }); this.react('boo', 0.35, 4); this.burst('bad'); }
         if (this.wrecking) { this.heat(-0.035 * dt); if (this.wreckT <= 0.05) this.wrecking = false; }
         mixText = tempoOff > 0.012 ? `TEMPO OFF ${(tempoOff * 100).toFixed(1)}%` : ms < 12 ? `LOCKED · ${ms.toFixed(1)} ms` : ms < 25 ? `TIGHT · ${ms.toFixed(0)} ms` : ms <= 45 ? `LOOSE · ${ms.toFixed(0)} ms` : `OFF THE BEAT · ${ms.toFixed(0)} ms`;
         mixTone = tempoOff > 0.012 || ms > 45 ? 'bad' : ms < 25 ? 'go' : 'hot';
@@ -168,7 +171,7 @@ export class Vibe {
     const m = E.master.meter, buf = this.mbuf && this.mbuf.length === m.fftSize ? this.mbuf : (this.mbuf = new Float32Array(m.fftSize));
     m.getFloatTimeDomainData(buf); let pk = 0; for (let i = 0; i < buf.length; i += 4) pk = Math.max(pk, Math.abs(buf[i]));
     const silent = pk < 0.004;
-    if (this.started && silent && !E.freezing) { this.deadT += dt; if (this.deadT > 1.5 && !this.dead) { this.dead = true; this.comboBreak(); this.pop({ text: 'DEAD AIR', sub: 'the room is waiting', tone: 'bad', big: true }); this.react('boo', 0.5, 4); } }
+    if (this.started && silent && !E.freezing) { this.deadT += dt; if (this.deadT > 1.5 && !this.dead) { this.dead = true; this.wrecks++; this.comboBreak(); this.pop({ text: 'DEAD AIR', sub: 'the room is waiting', tone: 'bad', big: true }); this.react('boo', 0.5, 4); } }
     else { this.deadT = 0; this.dead = false; }
     if (this.dead) this.heat(-0.05 * dt);
     const red = E.master.limiter.reduction;
@@ -188,6 +191,7 @@ export class Vibe {
 
   /** the old record hands the floor to the new one */
   private transition(from: Deck, to: Deck) {
+    if (this.assist) { this.pop({ text: 'NEW RECORD', sub: `the bartender brings in ${to.track?.title || 'the next one'}`, tone: 'dim' }); return; }
     const o = this.overlap, E = this.E, ti = E.decks.indexOf(to), fi = E.decks.indexOf(from);
     const lowGone = (i: number) => E.ch[i].kill.lo || E.ch[i].eq.lo <= 0.25, lowUp = (i: number) => !E.ch[i].kill.lo && E.ch[i].eq.lo >= 0.4;
     const subs: string[] = []; let pts = 0, heat = 0;

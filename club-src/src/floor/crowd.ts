@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { buildAtlas, MOVES, CYCLE, OUTFITS, FRAMES, COLS, CELL_W, CELL_H, ATLAS, type Move } from './sprites';
 
-export type DState = 'arrive' | 'dance' | 'leave' | 'gone' | 'staff';
+export type DState = 'arrive' | 'dance' | 'leave' | 'gone' | 'staff' | 'fighter';
 export interface Dancer {
   x: number; z: number; tx: number; tz: number; state: DState; outfit: number; move: number; pending: number;
   offset: number; scale: number; mirror: number; energy: number; alpha: number; react: number; reactMove: number;
@@ -132,6 +132,18 @@ export class Crowd {
     return { x: rand(FLOOR.x0, FLOOR.x1), z: rand(FLOOR.z0, FLOOR.z1) };
   }
   get onFloor() { return this.dancers.filter(d => d.state === 'dance' || d.state === 'arrive').length; }
+  /** a fight: everybody backs into a circle around it, nobody wanders */
+  ringAt: { x: number; z: number; r: number } | null = null;
+  ring(x: number, z: number, r: number) {
+    this.ringAt = { x, z, r }; const ds = this.dancers.filter(d => d.state === 'dance'); const n = ds.length;
+    ds.forEach((d, i) => { const a = Math.PI * (1.12 + 0.76 * ((i + 0.5) / Math.max(1, n))) + (Math.random() - 0.5) * 0.08, rr = r + (i % 3) * 0.75 + Math.random() * 0.3; d.tx = x + Math.cos(a) * rr * 1.25; d.tz = z - Math.sin(a) * rr; d.wander = 999; });
+  }
+  unring() { this.ringAt = null; for (const d of this.dancers) if (d.state === 'dance') d.wander = Math.random() * 3; }
+  /** take one dancer off the floor (they're the fighter now) and give them back after */
+  hold(d: Dancer) { d.state = 'fighter'; d.alpha = 0; }
+  giveBack(d: Dancer, carried: boolean) { d.alpha = 1; if (carried) { d.state = 'leave'; d.tx = DOOR.x; d.tz = DOOR.z; d.move = MV.walk; } else { d.state = 'dance'; d.wander = 1; } }
+  /** the bartender walks behind the decks */
+  staffTo(name: string, x: number, z: number, move: Move = 'bounce') { const d = this.dancers.find(o => o.name === name); if (d) { d.x = d.tx = x; d.z = d.tz = z; d.move = MV[move]; } }
 
   /** the whole room reacts. share: how many of them (0..1). beats: for how long */
   react(kind: 'cheer' | 'boo' | 'hands' | 'jump', share = 1, beats = 2) {
@@ -162,6 +174,7 @@ export class Crowd {
     let i = 0;
     for (const d of this.dancers) {
       if (d.state === 'gone') continue;
+      if (d.state === 'fighter') { d.alpha = 0; }
       if (d.state === 'arrive' || d.state === 'leave') {
         const dx = d.tx - d.x, dz = d.tz - d.z, dist = Math.hypot(dx, dz);
         if (dist < 0.08) { if (d.state === 'arrive') { d.state = 'dance'; d.move = MV.chill; } else d.state = 'gone'; }
@@ -172,7 +185,7 @@ export class Crowd {
         d.energy += ((f.hype * (0.75 + d.style * 0.5)) - d.energy) * Math.min(1, dt * (0.3 + d.style * 0.4));
         // drift a little: nobody dances on one tile all night
         d.wander -= dt; if (d.wander < 0) { d.wander = rand(3, 9); const s2 = this.spot(f.hype); if ((s2.x - d.x) ** 2 + (s2.z - d.z) ** 2 < 4) { d.tx = s2.x; d.tz = s2.z; } }
-        const dx = d.tx - d.x, dz = d.tz - d.z, dist = Math.hypot(dx, dz); if (dist > 0.02) { const st = Math.min(dist, 0.35 * dt); d.x += dx / dist * st; d.z += dz / dist * st; }
+        const dx = d.tx - d.x, dz = d.tz - d.z, dist = Math.hypot(dx, dz); if (dist > 0.02) { const st = Math.min(dist, (0.35 + Math.min(1.9, dist * 0.8)) * dt); d.x += dx / dist * st; d.z += dz / dist * st; }
         if (d.react > 0) d.react -= dt * (f.bpm || 124) / 60;
         if (newBar) d.move = this.chooseMove(d, f);
       }

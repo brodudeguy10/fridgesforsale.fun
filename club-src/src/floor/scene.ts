@@ -12,8 +12,11 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Crowd } from './crowd';
+import { Crowd, type Dancer } from './crowd';
+import type { FightStage } from './fight';
 
 export interface FloorState {
   dt: number; t: number; beat: number; bpm: number; playing: boolean;
@@ -22,8 +25,19 @@ export interface FloorState {
   low: number; mid: number; high: number;                  // the master's energy by band, 0..1
   wA: number; wB: number;                                  // how much of each deck is on the floor
   strobe: boolean;
+  meltdown: boolean; double: number; roll: number; trails: number;     // the meltdown, and what the drinks do to your eyes
 }
 const ICE = new THREE.Color('#8ae6ff'), A = new THREE.Color('#4fd1ff'), B = new THREE.Color('#ff5c8a'), WHITE = new THREE.Color('#eaf7ff');
+const RED = new THREE.Color('#ff3b1f'), ORANGE = new THREE.Color('#ffa21f'), EMBER = new THREE.Color('#ff6a2b');
+const DRUNK = {
+  uniforms: { tDiffuse: { value: null }, uAmt: { value: 0 }, uT: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uAmt; uniform float uT; varying vec2 vUv;
+    void main() { vec4 a = texture2D(tDiffuse, vUv); if (uAmt < 0.002) { gl_FragColor = a; return; }
+      vec2 o = vec2(cos(uT * 0.7), sin(uT * 0.9)) * uAmt * 0.02; vec4 b = texture2D(tDiffuse, vUv + o);
+      vec4 bl = (texture2D(tDiffuse, vUv + vec2(0.003, 0.0) * uAmt) + texture2D(tDiffuse, vUv - vec2(0.003, 0.0) * uAmt) + texture2D(tDiffuse, vUv + vec2(0.0, 0.005) * uAmt) + texture2D(tDiffuse, vUv - vec2(0.0, 0.005) * uAmt)) * 0.25;
+      gl_FragColor = mix(mix(a, bl, uAmt * 0.6), b, 0.42 * uAmt); }`,
+};
 const ROOM = { x: 11, y: 6.6, z0: -3, z1: 17.2 };
 const TILE = { nx: 13, nz: 9, x0: -6.5, z0: 2.5, size: 1 };
 
@@ -33,7 +47,7 @@ function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => voi
 function tex(c: HTMLCanvasElement, srgb = true) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
 const glow = (c: THREE.Color, k: number) => new THREE.Color(c.r * k, c.g * k, c.b * k);
 
-export class Club {
+export class Club implements FightStage {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera: THREE.PerspectiveCamera;
   readonly crowd: Crowd; private composer: EffectComposer; private bloom: UnrealBloomPass;
   private tiles!: THREE.InstancedMesh; private tileCol = new THREE.Color();
@@ -44,7 +58,9 @@ export class Club {
   private lights: THREE.PointLight[] = []; private flash = 0; private shake = 0; private punch = 0; private dolly = 0;
   private lastBeat = -1; private w = 1; private h = 1; private fog: THREE.FogExp2;
   private crowdLights = Array.from({ length: 6 }, () => ({ pos: new THREE.Vector3(), col: new THREE.Color() }));
-  private beamPhase = 0; private frozenAt = { t: 0 };
+  private beamPhase = 0; private drunkPass: ShaderPass; private after: AfterimagePass;
+  private gear: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; home: THREE.Vector3; flying: boolean }[] = [];
+  private fighter: THREE.Mesh | null = null; private fightK = 0; private fightOnNow = false; private leanX = 0; private duck = 0; private fighterTex: THREE.CanvasTexture | null = null;
 
   constructor(readonly canvasEl: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: false, powerPreference: 'high-performance' });
@@ -57,6 +73,8 @@ export class Club {
     this.crowd = new Crowd(this.scene);
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.drunkPass = new ShaderPass(DRUNK); this.composer.addPass(this.drunkPass);
+    this.after = new AfterimagePass(0.7); this.after.enabled = false; this.composer.addPass(this.after);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 128), 0.6, 0.42, 0.62); this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }
@@ -128,6 +146,13 @@ export class Club {
     }
     // the booth you're standing behind
     const booth = new THREE.Mesh(new THREE.BoxGeometry(7.5, 1.25, 1.2), new THREE.MeshStandardMaterial({ color: 0x07090e, roughness: 0.5, metalness: 0.5 })); booth.position.set(0, 0.62, 0.1); S.add(booth);
+    // the gear on the booth: two players and a mixer. for now
+    const gm = new THREE.MeshStandardMaterial({ color: 0x1b1f28, roughness: 0.35, metalness: 0.6 }), gl = new THREE.MeshBasicMaterial({ color: glow(A, 1.3), toneMapped: false });
+    for (const [x, w] of [[-1.25, 0.95], [0, 0.7], [1.25, 0.95]] as [number, number][]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 0.75), gm); m.position.set(x, 1.31, 0); this.scene.add(m);
+      const led = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.32, w * 0.32, 0.02, 24), gl); led.position.set(0, 0.07, 0); m.add(led);
+      this.gear.push({ m, v: new THREE.Vector3(), w: new THREE.Vector3(), home: m.position.clone(), flying: false });
+    }
     this.boothStrip = new THREE.MeshBasicMaterial({ color: glow(A, 3), toneMapped: false });
     const strip = new THREE.Mesh(new THREE.BoxGeometry(7.52, 0.045, 0.04), this.boothStrip); strip.position.set(0, 1.2, 0.72); S.add(strip);
     // moving light rigs for the room: they follow the beams' hits
@@ -238,6 +263,34 @@ export class Club {
     else if (kind === 'bad') this.shake = 0.02;
   }
 
+  /* ------------------------------------------------------------ the meltdown and the fights */
+  /** the gear goes flying off the booth */
+  flipGear() { for (const g of this.gear) { g.flying = true; g.v.set((Math.random() - 0.5) * 7, 4.5 + Math.random() * 3, 5.5 + Math.random() * 4); g.w.set(Math.random() * 9 - 4.5, Math.random() * 9 - 4.5, Math.random() * 9 - 4.5); } this.shake = 0.12; this.flash = 0.5; this.sign('CLUB MELTDOWN', 1e9); }
+  fightOn(canvas: HTMLCanvasElement, d: Dancer) {
+    if (!this.fighter) {
+      this.fighterTex = new THREE.CanvasTexture(canvas); this.fighterTex.colorSpace = THREE.SRGBColorSpace;
+      const geo = new THREE.PlaneGeometry(1.12, 2.24); geo.translate(0, 1.12, 0);
+      this.fighter = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.fighterTex, transparent: true, alphaTest: 0.4, toneMapped: true }));
+      this.fighter.rotation.y = Math.PI; this.scene.add(this.fighter);
+    }
+    this.fighter.position.set(0, 0.02, 4.4); this.fighter.visible = true; this.fightOnNow = true;
+    this.crowd.hold(d); this.crowd.ring(0, 4.4, 2.6);
+  }
+  fightOff(d: Dancer, ko: boolean) { if (this.fighter) this.fighter.visible = false; this.fightOnNow = false; this.crowd.unring(); this.crowd.giveBack(d, ko); }
+  fighterDirty() { if (this.fighterTex) this.fighterTex.needsUpdate = true; }
+  lean(dir: number, duck: boolean) { this.leanX = dir; this.duck = duck ? 1 : 0; }
+  hitShake(k: number) { this.shake = Math.max(this.shake, k); this.flash = Math.max(this.flash, 0.15); }
+  /** who's under the pointer: the nearest dancer on screen */
+  pick(cx: number, cy: number, rect: DOMRect): Dancer | null {
+    const x = ((cx - rect.left) / rect.width) * 2 - 1, y = -((cy - rect.top) / rect.height) * 2 + 1, v = new THREE.Vector3();
+    let best: Dancer | null = null, bd = 0.09;
+    for (const d of this.crowd.dancers) {
+      if (d.state !== 'dance') continue; v.set(d.x, 1.0 * d.scale, d.z).project(this.camera);
+      const dd = Math.hypot((v.x - x) * this.camera.aspect * 0.5, v.y - y); if (dd < bd && v.z < 1) { bd = dd; best = d; }
+    }
+    return best;
+  }
+
   /* ------------------------------------------------------------ every frame */
   frame(s: FloorState) {
     const dt = Math.min(0.05, s.dt), t = s.t, fz = s.frozen;
@@ -250,26 +303,41 @@ export class Club {
     }
     this.flash = Math.max(0, this.flash - dt * 5); this.shake = Math.max(0, this.shake - dt * 0.12); this.punch = Math.max(0, this.punch - dt * 2.2);
     // the deck colors on the floor right now
-    const wSum = s.wA + s.wB + 1e-6, mixCol = new THREE.Color().copy(A).multiplyScalar(s.wA / wSum).add(new THREE.Color().copy(B).multiplyScalar(s.wB / wSum));
-    if (s.wA + s.wB < 0.05) mixCol.copy(ICE);
+    const cA = s.meltdown ? RED : A, cB = s.meltdown ? ORANGE : B, cI = s.meltdown ? EMBER : ICE;
+    const wSum = s.wA + s.wB + 1e-6, mixCol = new THREE.Color().copy(cA).multiplyScalar(s.wA / wSum).add(new THREE.Color().copy(cB).multiplyScalar(s.wB / wSum));
+    if (s.wA + s.wB < 0.05) mixCol.copy(cI);
     const energy = live ? 0.35 + 0.65 * s.hype : 0.15;
     // ---- the camera: behind the booth, swaying a little, dropping on the kick
     if (fz) this.dolly = Math.min(1, this.dolly + dt * 0.35); else this.dolly = Math.max(0, this.dolly - dt * 2.5);
     const cam = this.camera, sh = this.shake;
     cam.position.set(Math.sin(t * 0.21) * 0.25 + (Math.random() - 0.5) * sh, 4.5 - kick * 0.03 * energy + (Math.random() - 0.5) * sh, -3.4 + this.dolly * 1.3);
     cam.fov = 31 - this.dolly * 2.5 + this.punch * 2.2; cam.updateProjectionMatrix();
-    cam.lookAt(Math.sin(t * 0.13) * 0.4, 0.75, 8.2);
+    this.fightK += ((this.fightOnNow ? 1 : 0) - this.fightK) * Math.min(1, dt * 2.2);
+    if (this.fightK > 0.001) {
+      const k = this.fightK, fx = this.leanX * 0.45, fy = 1.6 - this.duck * 0.45;
+      cam.position.lerp(new THREE.Vector3(fx + (Math.random() - 0.5) * sh, fy + (Math.random() - 0.5) * sh, 1.0), k);
+      cam.fov = cam.fov * (1 - k) + 46 * k; cam.updateProjectionMatrix();
+      const look = new THREE.Vector3(Math.sin(t * 0.13) * 0.4, 0.75, 8.2).lerp(new THREE.Vector3(fx * 0.3, 1.22 - this.duck * 0.2, 4.4), k);
+      cam.lookAt(look);
+    } else cam.lookAt(Math.sin(t * 0.13) * 0.4, 0.75, 8.2);
+    if (s.roll) cam.rotateZ(s.roll);
+    // the gear, flying
+    for (const g of this.gear) if (g.flying) {
+      g.v.y -= 9.8 * dt; g.m.position.addScaledVector(g.v, dt); g.m.rotation.x += g.w.x * dt; g.m.rotation.y += g.w.y * dt; g.m.rotation.z += g.w.z * dt;
+      if (g.m.position.y < 0.06) { g.m.position.y = 0.06; if (Math.abs(g.v.y) > 1.5) { g.v.y *= -0.35; g.v.x *= 0.6; g.v.z *= 0.6; g.w.multiplyScalar(0.5); } else { g.v.set(0, 0, 0); g.w.set(0, 0, 0); g.flying = false; } }
+    }
     // ---- LED floor
     const col = this.tileCol, sec = s.section, hot = sec === 'drop', br = sec === 'break';
     for (let iz = 0; iz < TILE.nz; iz++) for (let ix = 0; ix < TILE.nx; ix++) {
       const i = iz * TILE.nx + ix, cx = ix - (TILE.nx - 1) / 2, d = Math.hypot(cx, iz + 1);
       let v: number; let c: THREE.Color = mixCol;
       if (fz) { const n = Math.sin(ix * 12.9898 + iz * 78.233) * 43758.5453; v = 0.16 + 0.42 * (n - Math.floor(n)) * (0.5 + 0.5 * Math.min(1, s.held)); c = WHITE; }
-      else if (!live) { v = 0.06 + 0.04 * Math.sin(t * 0.8 + ix * 0.5 + iz * 0.7); c = ICE; }
-      else if (hot) { const ring = Math.exp(-Math.pow((d - bph * 9), 2) * 0.35); const chk = ((ix + iz + bi) & 1) ? 1 : 0.25; v = 0.25 * chk + 1.6 * ring * energy + kick * 0.3; c = ((ix + iz + Math.floor(beat / 2)) & 1) ? A : B; if (s.wA + s.wB > 0.05 && Math.abs(s.wA - s.wB) > 0.6) c = mixCol; }
-      else if (br) { v = 0.12 + 0.18 * (0.5 + 0.5 * Math.sin(t * 0.9 - d * 0.5)); c = ICE; }
+      else if (!live) { v = 0.06 + 0.04 * Math.sin(t * 0.8 + ix * 0.5 + iz * 0.7); c = cI; }
+      else if (hot) { const ring = Math.exp(-Math.pow((d - bph * 9), 2) * 0.35); const chk = ((ix + iz + bi) & 1) ? 1 : 0.25; v = 0.25 * chk + 1.6 * ring * energy + kick * 0.3; c = ((ix + iz + Math.floor(beat / 2)) & 1) ? cA : cB; if (s.wA + s.wB > 0.05 && Math.abs(s.wA - s.wB) > 0.6) c = mixCol; }
+      else if (br) { v = 0.12 + 0.18 * (0.5 + 0.5 * Math.sin(t * 0.9 - d * 0.5)); c = cI; }
       else if (sec === 'build') { const sweep = Math.exp(-Math.pow(((iz + bph * 2) % TILE.nz) - TILE.nz / 2, 2) * 0.3); v = 0.12 + s.build * (0.5 * sweep + 0.6 * kick * (iz < 3 ? 1 : 0.4)); }
       else { const ring = Math.exp(-Math.pow((d - bph * 7), 2) * 0.5); v = 0.1 + 0.75 * ring * energy + 0.1 * kick; }
+      if (this.fightOnNow) { const rx = (TILE.x0 + (ix + 0.5)) - 0, rz = (TILE.z0 + (iz + 0.5)) - 4.4, rr = Math.hypot(rx * 0.8, rz); v = rr < 2.2 ? 0.08 + (rr > 1.6 ? 0.9 + kick * 0.6 : 0) : v * 0.35; c = rr < 2.2 ? cI : c; }
       col.copy(c).multiplyScalar(v * 1.05); this.tiles.setColorAt(i, col);
     }
     this.tiles.instanceColor!.needsUpdate = true;
@@ -285,7 +353,7 @@ export class Club {
       else { pan = Math.sin(ph * 0.8) * 0.7; tilt = 0.3 + 0.2 * Math.sin(ph * 0.5 + k); inten = 0.4 + 0.25 * kick; }
       if (!fz) { b.pan += (pan - b.pan) * Math.min(1, dt * 5); b.tilt += (tilt - b.tilt) * Math.min(1, dt * 5); }
       b.g.rotation.set(b.tilt, b.pan, 0, 'YXZ');
-      const bc = fz ? WHITE : hot ? (((Math.floor(beat / 2) + k) & 1) ? A : B) : mixCol;
+      const bc = fz ? WHITE : hot ? (((Math.floor(beat / 2) + k) & 1) ? cA : cB) : mixCol;
       b.col.copy(bc); (b.m.uniforms.uCol.value as THREE.Color).copy(bc).multiplyScalar(1.4);
       b.m.uniforms.uI.value = (fz ? 0.5 : inten) * (0.6 + 0.4 * s.hype);
       // where it lands on the floor: for the crowd's light
@@ -306,7 +374,7 @@ export class Club {
     dp.needsUpdate = true; (this.dots.material as THREE.PointsMaterial).color.copy(fz ? WHITE : mixCol).multiplyScalar(br || fz ? 1.6 : 0.7 + 0.6 * s.high);
     // ---- the rest of the room
     for (const w of this.woofers) w.scale.setScalar(1 + s.low * 0.09 * (fz ? 0 : 1));
-    this.signMat.color.setScalar((2 + (barPos === 0 ? kick * 0.8 : 0)) * (fz ? 1.4 : 1));
+    this.signMat.color.setScalar((2 + (barPos === 0 ? kick * 0.8 : 0)) * (fz ? 1.4 : 1) * (1 - 0.55 * this.fightK));
     if (this.signT > 0) { this.signT -= dt; if (this.signT <= 0) this.sign('CLUB FREEZE', 0); }
     this.boothStrip.color.copy(fz ? WHITE : mixCol).multiplyScalar(2.2 + kick * 2);
     for (const [k, h] of this.haze.entries()) { const m = h.material as THREE.MeshBasicMaterial; m.map!.offset.x = t * (0.004 + k * 0.002) * (fz ? 0 : 1); m.color.copy(mixCol).lerp(new THREE.Color(0x6d8fb3), 0.6).multiplyScalar(0.35 + 0.4 * s.hype + (fz ? 0.15 : 0)); }
@@ -327,7 +395,10 @@ export class Club {
     // ---- the crowd, lit by the beams
     const amb = new THREE.Color(0.16, 0.18, 0.26).lerp(mixCol, 0.15).multiplyScalar(fz ? 1.5 : 1 + kick * 0.15);
     this.crowd.update({ bpm: s.bpm, beat: live ? s.beat : t * 0.9, frozen: fz, frozenBeat: s.frozenBeat, hype: s.hype, section: s.section, dt, cam: cam.position, lights: this.crowdLights, amb, flash: this.flash * 0.8, fog: this.fog.color, fogDensity: this.fog.density });
-    this.bloom.strength = 0.5 + 0.3 * s.hype + this.flash * 0.6 + (fz ? 0.12 : 0);
+    this.drunkPass.uniforms.uAmt.value = s.double; this.drunkPass.uniforms.uT.value = t;
+    this.after.enabled = s.trails > 0.01; if (this.after.enabled) this.after.uniforms.damp.value = s.trails;
+    if (s.meltdown && !fz && Math.random() < 0.25) this.emitSnow(1, new THREE.Vector3(this.fridge.position.x + (Math.random() - 0.5) * 0.6, this.fridge.position.y - 0.7, this.fridge.position.z), new THREE.Vector3(0, -1.5, 0), 0.1, 3);
+    this.bloom.strength = (0.5 + 0.3 * s.hype + this.flash * 0.6 + (fz ? 0.12 : 0)) * (1 - 0.45 * this.fightK);
     this.renderer.toneMappingExposure = 0.95 + this.flash * 0.35;
     this.composer.render();
   }

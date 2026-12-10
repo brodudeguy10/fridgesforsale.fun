@@ -103,6 +103,19 @@ export class BeatFx {
     this.apply();
   }
   setKind(k: FxKind) { if (k === this.kind) return; this.kind = k; this.route(); }
+  /** follow the master tempo: the delay time and the lfo rates move with it, the gains stay put */
+  follow(bpm: number) {
+    if (!(bpm > 0) || Math.abs(bpm - this.bpm) < 0.05) return;
+    this.bpm = bpm; const t = this.ctx.currentTime, beat = 60 / Math.max(40, bpm);
+    this.delay.delayTime.setTargetAtTime(Math.min(3.9, beat * this.beats), t, 0.04);
+    this.flLfo.frequency.setValueAtTime(1 / Math.max(0.05, beat * this.beats * 4), t);
+    this.afLfo.frequency.setValueAtTime(1 / Math.max(0.05, beat * this.beats * 2), t);
+  }
+  /** switch the send off at an exact moment on the audio clock (echo and reverb tails keep ringing) */
+  offAt(t: number) {
+    this.on = false; const g = this.send.gain, now = this.ctx.currentTime;
+    g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.setTargetAtTime(0, Math.max(now, t), 0.004);
+  }
   apply() {
     const t = this.ctx.currentTime, beat = 60 / Math.max(40, this.bpm), set = (p: AudioParam, v: number, tc = 0.02) => { p.cancelScheduledValues(t); p.setTargetAtTime(v, t, tc); };
     const a = this.amount, k = this.kind;

@@ -26,6 +26,8 @@ export class Booth {
   onLoaded?: (i: number, t: Track) => void;
   private meters: HTMLElement[] = []; private fxBtns: HTMLButtonElement[] = []; private beatBtns: HTMLButtonElement[] = []; private fxOn!: HTMLButtonElement;
   private freezeBtn!: HTMLButtonElement; private recBtn!: HTMLButtonElement; private recT!: HTMLElement; private leadChip!: HTMLElement; private clock!: HTMLElement;
+  /** the mixer's controls, so the autopilot's hands show up on screen */
+  ctl: { eq: { hi: Knob; mid: Knob; lo: Knob; filter: Knob }[]; fader: Slider[] } = { eq: [], fader: [] };
   private frame = 0; private mbuf: Float32Array | null = null; private trims: Knob[] = []; private knobs: { k: Knob; ch: Channel; band: 'lo' | 'mid' | 'hi'; lbl: HTMLElement }[] = [];
   xf!: Slider; freezeHeld = false; beforeRelease?: (ts?: number) => void; onFreeze?: (down: boolean, heldFor: number, ts?: number) => void;
 
@@ -48,7 +50,7 @@ export class Booth {
 
   /* ---------------------------------------------------- the header */
   private buildTop(top: HTMLElement) {
-    h('div', '', 'CLUB <b>FREEZE</b><small>STAGE 2</small>', top).id = 'logo';
+    h('div', '', 'CLUB <b>FREEZE</b><small>STAGE 3</small>', top).id = 'logo';
     this.leadChip = h('div', 'chip', 'MASTER <b>—</b>', top);
     this.recBtn = h('button', 'tbtn', '● REC', top); this.recBtn.id = 'rec'; this.recBtn.title = 'record the master. it downloads when you stop';
     this.recT = h('div', 'chip', '<b>0:00</b>', top); this.recT.style.display = 'none';
@@ -144,7 +146,7 @@ export class Booth {
     }
     return ui;
   }
-  private syncTempo(i: number) { const d = this.E.decks[i], u = this.ui[i]; u.tempo.set(0.5 - d.pitch / (2 * d.range), true); }
+  syncTempo(i: number) { const d = this.E.decks[i], u = this.ui[i]; u.tempo.set(0.5 - d.pitch / (2 * d.range), true); }
 
   /* ---------------------------------------------------- the mixer */
   private buildMixer(m: HTMLElement) {
@@ -160,12 +162,13 @@ export class Booth {
         return k;
       };
       this.trims.push(knob('TRIM', 0.5, 0.5, true, v => { ch.trimDb = (v - 0.5) * 24; ch.apply(E.ctx.currentTime); }, undefined, 'input gain. loading a record sets it so every record hits the same loudness'));
-      knob('HI', 0.5, 0.5, true, v => { ch.eq.hi = v; ch.apply(E.ctx.currentTime); }, 'hi');
-      knob('MID', 0.5, 0.5, true, v => { ch.eq.mid = v; ch.apply(E.ctx.currentTime); }, 'mid');
-      knob('LOW', 0.5, 0.5, true, v => { ch.eq.lo = v; ch.apply(E.ctx.currentTime); }, 'lo');
-      knob('FILTER', 0.5, 0.5, true, v => { ch.filter = v; ch.apply(E.ctx.currentTime); }, undefined, 'left: low-pass. right: high-pass');
+      const kh = knob('HI', 0.5, 0.5, true, v => { ch.eq.hi = v; ch.apply(E.ctx.currentTime); }, 'hi');
+      const km = knob('MID', 0.5, 0.5, true, v => { ch.eq.mid = v; ch.apply(E.ctx.currentTime); }, 'mid');
+      const kl = knob('LOW', 0.5, 0.5, true, v => { ch.eq.lo = v; ch.apply(E.ctx.currentTime); }, 'lo');
+      const kf = knob('FILTER', 0.5, 0.5, true, v => { ch.filter = v; ch.apply(E.ctx.currentTime); }, undefined, 'left: low-pass. right: high-pass');
+      this.ctl.eq.push({ hi: kh, mid: km, lo: kl, filter: kf });
       const fad = h('div', 'fad', '', s); h('div', 'chname ' + id, id, fad);
-      const f = new Slider(fad, true, 120, ch.level, 0.8, { ticks: [0, 0.25, 0.5, 0.75, 1] }); f.onChange = v => { ch.level = v; ch.apply(E.ctx.currentTime); };
+      const f = new Slider(fad, true, 120, ch.level, 0.8, { ticks: [0, 0.25, 0.5, 0.75, 1] }); f.onChange = v => { ch.level = v; ch.apply(E.ctx.currentTime); }; this.ctl.fader.push(f);
       const met = h('div', 'meter met', '<i></i>', s); this.meters.push(met.firstChild as HTMLElement);
     }
     m.appendChild(strips[0]);

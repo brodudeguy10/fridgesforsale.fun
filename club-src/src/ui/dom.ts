@@ -12,6 +12,10 @@ export function btn(label: string, cls: string, parent: HTMLElement, down?: (e: 
   return b;
 }
 
+/** hand tremor: the drinks set this. every drag wobbles by up to this much */
+export const hands = { tremor: 0 };
+const shake = () => (hands.tremor ? (Math.random() - 0.5) * 2 * hands.tremor : 0);
+
 /* a knob: drag up and down, double-click for its home, the wheel for a nudge. bipolar ones draw from the middle */
 export class Knob {
   readonly el: HTMLDivElement; value: number; readonly def: number; onChange?: (v: number) => void;
@@ -27,7 +31,7 @@ export class Knob {
     svg.append(bg, cap, this.arc, this.dot); this.el.appendChild(svg);
     let y0 = 0, v0 = 0;
     this.el.addEventListener('pointerdown', e => { e.preventDefault(); this.el.setPointerCapture(e.pointerId); y0 = e.clientY; v0 = this.value; });
-    this.el.addEventListener('pointermove', e => { if (!this.el.hasPointerCapture(e.pointerId)) return; this.set(v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150)); });
+    this.el.addEventListener('pointermove', e => { if (!this.el.hasPointerCapture(e.pointerId)) return; this.set(v0 + (y0 - e.clientY) / (e.shiftKey ? 600 : 150) + shake()); });
     this.el.addEventListener('dblclick', () => this.set(this.def));
     this.el.addEventListener('wheel', e => { e.preventDefault(); this.set(this.value - Math.sign(e.deltaY) * 0.03); }, { passive: false });
     this.draw();
@@ -72,7 +76,7 @@ export class Slider {
       e.preventDefault(); this.el.setPointerCapture(e.pointerId);
       const v = pick(e); grabOff = Math.abs(v - this.value) < 0.08 ? this.value - v : 0; this.set(v + grabOff);
     });
-    this.el.addEventListener('pointermove', e => { if (this.el.hasPointerCapture(e.pointerId)) this.set(pick(e) + grabOff); });
+    this.el.addEventListener('pointermove', e => { if (this.el.hasPointerCapture(e.pointerId)) this.set(pick(e) + grabOff + shake()); });
     this.el.addEventListener('dblclick', () => this.set(this.def));
     this.el.addEventListener('wheel', e => { e.preventDefault(); this.set(this.value - Math.sign(e.deltaY) * (vertical ? 0.01 : 0.02)); }, { passive: false });
     this.draw();

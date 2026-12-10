@@ -276,3 +276,68 @@ tr.trk.sel td { background: rgba(138, 230, 255, 0.13); }
 #club .padstrip .db:active { background: var(--pc, var(--ice)); color: #021018; }
 .roomchip b { color: var(--ice); } .roomchip.cold b { color: #fff; text-shadow: 0 0 10px #8ae6ff; }
 #top { gap: 8px; }
+
+/* ================================================= STAGE 3: views, drinks, the meltdown, the fights */
+#top { grid-area: top; } #waves { grid-area: waves; } #club { grid-area: club; } #mid { grid-area: mid; } #bag { grid-area: bag; }
+#booth { grid-template-areas: "top" "waves" "mid" "bag"; }
+#booth.v-bag #club { display: none; }
+#booth.v-floor { grid-template-rows: 40px 100px 1fr 302px; grid-template-areas: "top" "waves" "club" "mid"; }
+#booth.v-floor #club, #booth.v-split #club, #booth.melted #club { display: block; }
+#booth.v-floor #bag { display: none; }
+#booth.v-split { grid-template-columns: minmax(0, 1fr) 450px; grid-template-rows: 40px 96px 1fr 302px; grid-template-areas: "top top" "waves waves" "club bag" "mid mid"; }
+#booth.v-floor #waves, #booth.v-split #waves { grid-template-rows: 1fr 1fr 12px; }
+#booth.v-floor .wave .tag, #booth.v-split .wave .tag { font-size: 12px; top: 2px; }
+#booth.v-split #bag { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+#booth.v-split #crates { display: flex; flex-wrap: nowrap; gap: 4px; padding: 5px 6px; overflow: hidden; }
+#booth.v-split .crate { padding: 4px 8px; white-space: nowrap; flex: 0 0 auto; font-size: 10px; }
+#booth.v-split .crate small { display: none; }
+#booth.v-split #addfiles { margin: 0 0 0 auto; padding: 4px 8px; flex: 0 0 auto; font-size: 9px; }
+#booth.v-split #list th:nth-child(4), #booth.v-split #list td:nth-child(4), #booth.v-split #list th:nth-child(7), #booth.v-split #list td:nth-child(7) { display: none; }
+#booth.v-split #pads.show { grid-template-columns: 1fr; padding: 6px; } #booth.v-split #padside { display: none; }
+#booth.v-split #club .padstrip { grid-template-columns: 70px repeat(16, 1fr); }
+#booth.v-split #club .temp .deg { font-size: 28px; } #booth.v-split #club .score b { font-size: 24px; }
+#booth.melted { grid-template-columns: 1fr; grid-template-rows: 40px 1fr; grid-template-areas: "top" "club"; }
+#booth.melted #waves, #booth.melted #mid, #booth.melted #bag { display: none; }
+#booth.flipping #mid *, #booth.flipping #waves * { transition: none !important; }
+#booth.flipping #mid, #booth.flipping #waves { overflow: visible; }
+
+/* the counter: three cups */
+#club .drinks { position: absolute; right: 10px; bottom: 32px; display: grid; gap: 3px; justify-items: end; pointer-events: auto; }
+#club .drinks .bac { font-family: var(--mono); font-size: 10px; letter-spacing: 1px; color: var(--dim); background: rgba(2, 4, 8, 0.6); padding: 2px 6px; border-radius: 4px; }
+#club .drinks .bac b { color: var(--frost); }
+#club .drinks .bac.tipsy b, #club .drinks .bac.buzzed b { color: var(--ice); } #club .drinks .bac.drunk b { color: var(--hot); } #club .drinks .bac.wasted b, #club .drinks .bac.blackout b { color: var(--kill); } #club .drinks .bac.hungover { color: #b6a3d9; }
+#club .cups { display: flex; gap: 6px; }
+#club .cup { display: grid; justify-items: center; gap: 2px; cursor: pointer; user-select: none; }
+#club .cup small { font-family: var(--mono); font-size: 7px; letter-spacing: 0.5px; color: var(--dim); }
+#club .cup .glass { position: relative; width: 26px; height: 36px; border: 1.5px solid rgba(233, 247, 255, 0.7); border-top: none; border-radius: 0 0 7px 7px; clip-path: polygon(0 0, 100% 0, 88% 100%, 12% 100%); background: rgba(233, 247, 255, 0.06); overflow: hidden; }
+#club .cup .glass i { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: var(--c); box-shadow: 0 0 12px var(--c) inset; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.22) 0 2px, transparent 2px 5px); transition: height 0.15s; }
+#club .cup .straw { position: absolute; left: 60%; top: -8px; width: 3px; height: 30px; background: repeating-linear-gradient(0deg, #ff5c8a 0 4px, #fff 4px 8px); transform: rotate(12deg); border-radius: 2px; }
+#club .cup:active .glass { transform: translateY(-3px) rotate(-6deg); }
+#club .cup.empty { opacity: 0.35; cursor: default; }
+#club .flip { position: absolute; right: 120px; bottom: 34px; display: none; pointer-events: auto; font-family: var(--disp); font-size: 15px; letter-spacing: 2px; color: #fff; padding: 6px 12px; border-radius: 8px; border: 1px solid #ff6a2b; background: linear-gradient(90deg, #ff3b1f calc(var(--p, 0) * 100%), rgba(40, 8, 4, 0.8) calc(var(--p, 0) * 100%)); text-shadow: 0 1px 4px #000; cursor: pointer; animation: flipGlow 0.9s ease-in-out infinite alternate; }
+#club .flip small { display: block; font-family: var(--mono); font-size: 8px; letter-spacing: 1px; color: #ffd2c4; }
+#club .flip.show { display: block; }
+@keyframes flipGlow { from { box-shadow: 0 0 6px rgba(255, 90, 40, 0.4); } to { box-shadow: 0 0 22px rgba(255, 90, 40, 0.9); } }
+#club .autoline { position: absolute; left: 12px; bottom: 54px; font-size: 10px; letter-spacing: 1.2px; color: #ffd27a; text-shadow: 0 1px 4px #000; max-width: 60%; }
+#club .autoline:empty { display: none; }
+#club .callout { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); font-size: 12px; letter-spacing: 2px; color: #ffd2c4; text-shadow: 0 1px 6px #000; animation: flipGlow 1s infinite alternate; }
+#club .callout b { color: #fff; }
+#club canvas.fightover { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+#club.fighting .temp, #club.fighting .score, #club.fighting .cue, #club.fighting .padstrip, #club.fighting .autoline { display: none; }
+#club.melted .padstrip { bottom: 5px; }
+.roomchip.hot b { color: #ff6a2b; text-shadow: 0 0 10px #ff3b1f; }
+
+/* what the drinks do */
+#drunkfx { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
+#drunkfx > div { position: absolute; inset: 0; opacity: 0; }
+#drunkfx .tunnel { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 38%, rgba(0,0,0,0.92) 78%); }
+#drunkfx .throb { background: radial-gradient(ellipse at center, rgba(255,255,255,0) 30%, rgba(255,240,240,0.55) 100%); }
+#drunkfx .brain { background: radial-gradient(ellipse at 50% 20%, rgba(220,245,255,0.95), rgba(138,230,255,0.4) 60%, rgba(138,230,255,0)); }
+#drunkfx .brain.on { animation: brainFreeze 1.5s ease-out; }
+@keyframes brainFreeze { 0% { opacity: 0; } 8% { opacity: 1; } 30% { opacity: 0.85; } 100% { opacity: 0; } }
+#drunkfx .black { background: #000; transition: opacity 0.25s; }
+#drunkfx .black.on { opacity: 1; pointer-events: auto; }
+.thrownout { position: fixed; inset: 0; z-index: 60; background: #000; display: grid; place-content: center; text-align: center; opacity: 0; transition: opacity 0.6s; }
+.thrownout.on { opacity: 1; }
+.thrownout b { font-family: var(--disp); font-size: 64px; letter-spacing: 4px; color: #fff; }
+.thrownout small { display: block; font-family: var(--mono); font-size: 13px; letter-spacing: 2px; color: var(--dim); margin-top: 8px; }

@@ -54,8 +54,8 @@ export class Deck {
 
   /* ------------------------------------------------ where the needle is */
   rateAt(t: number) { const s = this.seg; const dt = Math.min(Math.max(0, t - s.t0), s.tEnd - s.t0); return s.r0 + s.acc * dt; }
-  posAt(t: number) {
-    const s = this.seg; let dt = Math.max(0, t - s.t0); const dr = Math.min(dt, s.tEnd - s.t0);
+  private evalSeg(s: Seg, t: number) {
+    const dt = Math.max(0, t - s.t0), dr = Math.min(dt, s.tEnd - s.t0);
     let p = s.p0 + s.r0 * dr + 0.5 * s.acc * dr * dr;
     if (dt > dr) p += (s.r0 + s.acc * dr) * (dt - dr);
     if (this.loop.on && this.loop.end > this.loop.start && p >= this.loop.end && s.p0 < this.loop.end + 1e-6) {
@@ -63,18 +63,35 @@ export class Deck {
     }
     return Math.max(0, Math.min(this.duration, p));
   }
+  /** where the needle is (or will be) on the newest piece of the model. before that piece starts it holds still at the
+      piece's start, which is what scheduling wants: a jump queued a few ms ahead stays queued */
+  posAt(t: number) { return this.evalSeg(this.seg, t); }
+  /** where the needle WAS at time t. every speed change starts a new piece (a tempo ride or the glide home makes one every
+      frame), so looking back (what the room heard, when a key went down) walks the pieces before this one */
+  posWas(t: number) {
+    if (t >= this.seg.t0) return this.posAt(t);
+    for (let i = this.hist.length - 1; i >= 0; i--) if (t >= this.hist[i].t0) return this.evalSeg(this.hist[i], t);
+    const s = this.hist[0] || this.seg; return Math.max(0, Math.min(this.duration, s.p0 + s.r0 * (t - s.t0)));
+  }
   /** what the room hears right now (the output is a little behind the clock) */
   get now() { return this.ctx.currentTime; }
   /** how far ahead to schedule so the audio thread hasn't already rendered past it (it runs a buffer ahead of the clock) */
   get lead() { return Math.max(0.008, (this.ctx.baseLatency || 0) + 0.006); }
-  get heard() { const c = this.ctx as AudioContext & { outputLatency?: number }; return this.posAt(this.now - (c.outputLatency || 0) - (c.baseLatency || 0)); }
-  private setSeg(t: number, p: number, r: number, acc = 0, tEnd = Infinity) { this.seg = { t0: t, p0: p, r0: r, acc, tEnd }; }
+  get heard() { const c = this.ctx as AudioContext & { outputLatency?: number }; return this.posWas(this.now - (c.outputLatency || 0) - (c.baseLatency || 0)); }
+  /** the pieces before this one, oldest first (about a second's worth at any frame rate) */
+  private hist: Seg[] = [];
+  private setSeg(t: number, p: number, r: number, acc = 0, tEnd = Infinity) {
+    // a piece that never got to run (queued after t) is forgotten; one that ran goes in the history
+    while (this.hist.length && this.hist[this.hist.length - 1].t0 >= t) this.hist.pop();
+    if (this.seg.t0 < t) { this.hist.push(this.seg); if (this.hist.length > 96) this.hist.splice(0, this.hist.length - 96); }
+    this.seg = { t0: t, p0: p, r0: r, acc, tEnd };
+  }
 
   /* ------------------------------------------------ loading */
   load(track: Track, buf: AudioBuffer, a: Analysis | null) {
     this.stop(true);
     this.track = track; this.buf = buf; this.a = a; this.rev = null;
-    this.loop.on = false; this.hot.fill(null); this.slip = null; this.pitch = 0; this.bend = 0; this.sync = false;
+    this.loop.on = false; this.hot.fill(null); this.slip = null; this.pitch = 0; this.bend = 0; this.sync = false; this.hist = [];
     // auto cue: bar 1 when the grid is good, else the first sound
     let c = 0;
     if (a && a.bpm && a.confidence > 0.3) c = a.firstBeat;
@@ -210,7 +227,7 @@ export class Deck {
   /* ------------------------------------------------ rolls and slip: the record keeps moving underneath */
   private slipPos(t: number) { const s = this.slip!; return s.p + s.r * (t - s.t); }
   /** where the record really is at time t: under a roll or a FREEZE, that's the slip position, not what you hear */
-  truePos(t: number) { return this.slip ? this.slipPos(t) : this.posAt(t); }
+  truePos(t: number) { return this.slip ? this.slipPos(t) : this.posWas(t); }
   rollOn(beats: number) {
     if (!this.buf || !this.playing || !this.bpm) return;
     const t = this.now + this.lead;

@@ -67,19 +67,33 @@ function deckBtn(i: number, which: 'play' | 'cue' | 'sync' | 'loop', down: boole
   b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 0 }));
   b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse', button: 0 }));
 }
+// drunk hands hit the other deck's key sometimes
+const MISFIRE: Record<string, string> = { KeyQ: 'KeyP', KeyP: 'KeyQ', KeyW: 'KeyO', KeyO: 'KeyW', KeyE: 'KeyI', KeyI: 'KeyE', KeyR: 'KeyU', KeyU: 'KeyR', Digit1: 'Digit7', Digit2: 'Digit8', Digit3: 'Digit9', Digit4: 'Digit0', Digit7: 'Digit1', Digit8: 'Digit2', Digit9: 'Digit3', Digit0: 'Digit4', KeyA: 'KeyK', KeyK: 'KeyA', KeyS: 'KeyL', KeyL: 'KeyS', ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' };
+const swapped = new Map<string, string>(), keyLag = new Map<string, number>();
 window.addEventListener('keydown', e => {
   if (typing(e) || !inside) return;
   const help = document.getElementById('help')!;
   if (e.key === 'Escape') { help.classList.remove('show'); return; }
   if (e.key === '?') { help.classList.toggle('show'); e.preventDefault(); return; }
-  if (e.key === 'Tab') { floor.setView(!floor.on); e.preventDefault(); return; }
+  if (e.key === 'Tab') { floor.cycleView(); e.preventDefault(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const c = e.code; void E.resume();
+  e.preventDefault();
+  if (floor.drunk.blacked) return;                                   // you're not really there right now
+  if (e.repeat && !['ArrowUp', 'ArrowDown'].includes(e.code)) return;
+  let code = e.code;
+  if (!e.repeat && MISFIRE[code] && floor.drunk.misfire()) { code = MISFIRE[code]; swapped.set(e.code, code); } else swapped.delete(e.code);
+  const lag = e.repeat ? 0 : floor.drunk.delay(); keyLag.set(e.code, lag);
+  const ts = e.timeStamp, shift = e.shiftKey, run = () => keyDown(code, shift, ts);
+  if (lag > 1) setTimeout(run, lag); else run();
+});
+function keyDown(c: string, shift: boolean, ts: number) {
+  void E.resume();
+  if (floor.key(c, true, ts)) return;
   // pads: shift + 1..8, then the bottom row on Z..comma
-  if (e.shiftKey && /^Digit[1-8]$/.test(c)) { if (!e.repeat) bag.fire(+c.slice(5) - 1); e.preventDefault(); return; }
-  if (c in PAD_CODES) { if (!e.repeat) bag.fire(PAD_CODES[c]); e.preventDefault(); return; }
-  if (c in HOT) { if (!e.repeat) { const [i, k] = HOT[c]; E.decks[i].hotCue(k); booth.sync(i); } return; }
-  if (e.repeat && !['ArrowUp', 'ArrowDown'].includes(c)) { e.preventDefault(); return; }
+  if (shift && /^Digit[1-8]$/.test(c)) { bag.fire(+c.slice(5) - 1); return; }
+  if (c in PAD_CODES) { bag.fire(PAD_CODES[c]); return; }
+  if (floor.melted) { if (c === 'Space') { held.add(c); booth.freeze(true, ts); } return; }     // the booth is in pieces: FREEZE and the pads still work
+  if (c in HOT) { const [i, k] = HOT[c]; E.decks[i].hotCue(k); booth.sync(i); return; }
   held.add(c);
   switch (c) {
     case 'KeyQ': deckBtn(0, 'play', true); break;
@@ -94,29 +108,34 @@ window.addEventListener('keydown', e => {
     case 'KeyS': E.decks[0].setBend(0.04); break;
     case 'KeyK': E.decks[1].setBend(-0.04); break;
     case 'KeyL': E.decks[1].setBend(0.04); break;
-    case 'Space': booth.freeze(true, e.timeStamp); break;
+    case 'Space': booth.freeze(true, ts); break;
     case 'KeyF': E.master.fx.on = !E.master.fx.on; E.master.fx.apply(); booth.syncFx(); toast('beat fx ' + (E.master.fx.on ? '<b>on</b>: ' + E.master.fx.kind : 'off'), 1200); break;
     case 'KeyG': { const k = FX_KINDS[(FX_KINDS.indexOf(E.master.fx.kind) + 1) % FX_KINDS.length]; E.master.fx.setKind(k); E.master.fx.apply(); booth.syncFx(); toast('fx: <b>' + k + '</b>', 1000); break; }
     case 'Backslash': booth.xf.set(0.5); break;
     case 'ArrowUp': bag.move(-1); break;
     case 'ArrowDown': bag.move(1); break;
-    case 'Enter': bag.loadSel(undefined, e.shiftKey); break;
-    case 'BracketLeft': bag.loadSel(0, e.shiftKey); break;
-    case 'BracketRight': bag.loadSel(1, e.shiftKey); break;
-    default: return;
+    case 'Enter': bag.loadSel(undefined, shift); break;
+    case 'BracketLeft': bag.loadSel(0, shift); break;
+    case 'BracketRight': bag.loadSel(1, shift); break;
   }
-  e.preventDefault();
-});
+}
 window.addEventListener('keyup', e => {
-  const c = e.code; held.delete(c);
+  if (!inside) return;
+  const code = swapped.get(e.code) || e.code; swapped.delete(e.code);
+  const lag = keyLag.get(e.code) || 0, ts = e.timeStamp, run = () => keyUp(code, ts);
+  if (lag > 1) setTimeout(run, lag); else run();
+});
+function keyUp(c: string, ts: number) {
+  held.delete(c);
+  if (floor.key(c, false, ts)) return;
   switch (c) {
     case 'KeyW': deckBtn(0, 'cue', false); break;
     case 'KeyO': deckBtn(1, 'cue', false); break;
     case 'KeyA': case 'KeyS': if (!held.has('KeyA') && !held.has('KeyS')) E.decks[0].setBend(0); break;
     case 'KeyK': case 'KeyL': if (!held.has('KeyK') && !held.has('KeyL')) E.decks[1].setBend(0); break;
-    case 'Space': booth.freeze(false, e.timeStamp); break;
+    case 'Space': booth.freeze(false, ts); break;
   }
-});
+}
 window.addEventListener('blur', () => { held.clear(); booth.freeze(false); for (const d of E.decks) d.setBend(0); });
 
 /* ---------------------------------------------- things to find */
@@ -131,10 +150,12 @@ E.decks.forEach((d, i) => {
 });
 // hold FREEZE for 32 beats and the whole club ices over
 let frozeFor = 0;
-booth.beforeRelease = ts => floor.vibe.release(ts);
-bag.onPad = (p, at) => floor.vibe.padFired(p, at);
+booth.beforeRelease = ts => floor.freezeUp(ts);
+bag.onPad = (p, at) => floor.padFired(p, at);
+// thrown out: back to the fridge page
+floor.onOut = () => { if (window.parent !== window) window.parent.postMessage({ club: 'exit' }, '*'); else location.href = '../'; };
 booth.onFreeze = (down, heldFor, ts) => {
-  bd.freeze(down); if (down) floor.vibe.freezeDown(ts);
+  bd.freeze(down); if (down) floor.freezeDown(ts);
   if (!down) { const beats = heldFor / (60 / E.bpm()); if (beats >= 32) { frozeFor++; toast(frozeFor > 1 ? `froze the club again. that's ${frozeFor} times. maintenance has your name.` : 'you froze the <b>whole club</b> solid. somebody call maintenance.', 3600); } }
 };
 // the logo, five times fast: the club reminds you where you are
@@ -163,8 +184,10 @@ function frame() {
   const nowT = performance.now(), dt = Math.min(0.1, (nowT - lastT) / 1000); lastT = nowT;
   // the crossfader rides while an arrow is held
   const dx = (held.has('ArrowRight') ? 1 : 0) - (held.has('ArrowLeft') ? 1 : 0);
-  if (dx) booth.xf.set(booth.xf.value + dx * 0.028);
+  if (dx && !floor.melted) booth.xf.set(booth.xf.value + dx * 0.028);
   booth.tick(); bd.frame(); bag.tick(); if (inside) floor.frame(dt);
+  // the beat fx ride the master tempo: the same leading deck the pads quantize to
+  { const m = E.leader(); if (m && m.bpm) E.master.fx.follow(m.effBpm); }
   // two playing decks, synced, beats landing together: the logo locks green after 16 bars
   const [A, B] = E.decks;
   if (A.playing && B.playing && A.bpm && B.bpm && (A.sync || B.sync)) {
