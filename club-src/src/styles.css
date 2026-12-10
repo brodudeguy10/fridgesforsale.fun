@@ -228,3 +228,51 @@ tr.trk.sel td { background: rgba(138, 230, 255, 0.13); }
 #list th:nth-child(1) { width: 34px; } #list th:nth-child(2) { width: 36px; } #list th:nth-child(5) { width: 70px; }
 #list th:nth-child(6) { width: 56px; } #list th:nth-child(7) { width: 58px; } #list th:nth-child(8) { width: 96px; }
 #list td:nth-child(2) { padding: 0 6px; text-overflow: clip; }
+
+/* ================================================= STAGE 2: THE FLOOR */
+#booth.floor { grid-template-rows: 40px 100px 1fr 302px; }
+#booth.floor #bag { display: none; }
+#booth.floor #waves { grid-template-rows: 1fr 1fr 12px; }
+#booth.floor .wave .tag { font-size: 12px; top: 2px; }
+#club { display: none; position: relative; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: #05070c; min-height: 0; }
+#booth.floor #club { display: block; }
+#club > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#club .hud { position: absolute; inset: 0; pointer-events: none; font-family: var(--mono); color: var(--frost); }
+#club .hud .loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; letter-spacing: 1px; color: var(--ice); text-align: center; padding: 0 60px; }
+#club .temp { position: absolute; left: 12px; top: 10px; display: flex; gap: 9px; align-items: stretch; text-shadow: 0 1px 6px #000; }
+#club .therm { width: 9px; height: 64px; border-radius: 5px; border: 1px solid rgba(233, 247, 255, 0.45); background: rgba(255, 92, 92, 0.35); position: relative; overflow: hidden; }
+#club .therm i { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: linear-gradient(0deg, #e9f7ff, #8ae6ff 60%, #4fd1ff); box-shadow: 0 0 12px #8ae6ff; transition: height 0.6s; }
+#club .temp .deg { display: block; font-family: var(--disp); font-size: 34px; line-height: 1; letter-spacing: 1px; color: #fff; }
+#club .temp .lbl { display: block; font-size: 10px; letter-spacing: 1.5px; color: var(--ice); margin-top: 2px; }
+#club .temp .crowd { display: block; font-size: 10px; letter-spacing: 1px; color: var(--dim); margin-top: 3px; }
+#club .score { position: absolute; right: 14px; top: 10px; text-align: right; text-shadow: 0 1px 6px #000; }
+#club .score small { display: block; font-size: 9px; letter-spacing: 2px; color: var(--dim); }
+#club .score b { display: block; font-family: var(--disp); font-size: 30px; line-height: 1; letter-spacing: 1px; color: #fff; }
+#club .score .combo { display: block; font-size: 10px; color: var(--go); letter-spacing: 1px; margin-top: 2px; }
+#club .cue { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); text-align: center; text-shadow: 0 2px 10px #000; }
+#club .cue b { display: block; font-family: var(--disp); letter-spacing: 3px; color: var(--ice); font-size: 20px; line-height: 1.05; }
+#club .cue small { display: block; font-size: 10px; letter-spacing: 2px; color: var(--frost); opacity: 0.85; }
+#club .cue.hold b { font-size: 30px; color: #fff; animation: cfPulse 0.45s ease-in-out infinite alternate; }
+#club .cue.hold small { font-family: var(--disp); font-size: 26px; color: var(--ice); letter-spacing: 2px; }
+#club .cue.holding b { font-size: 54px; color: #fff; text-shadow: 0 0 24px #8ae6ff, 0 2px 10px #000; }
+@keyframes cfPulse { from { text-shadow: 0 0 6px #8ae6ff, 0 2px 10px #000; } to { text-shadow: 0 0 26px #8ae6ff, 0 2px 10px #000; transform: scale(1.04); } }
+#club .mix { position: absolute; left: 12px; bottom: 34px; font-size: 10px; letter-spacing: 1.5px; padding: 3px 7px; border-radius: 5px; background: rgba(2, 4, 8, 0.6); border: 1px solid var(--line); }
+#club .mix:empty { display: none; }
+#club .mix.go { color: var(--go); border-color: rgba(93, 255, 157, 0.4); } #club .mix.hot { color: var(--hot); } #club .mix.bad { color: var(--kill); border-color: rgba(255, 80, 80, 0.5); } #club .mix.dim { color: var(--dim); }
+#club .pops { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); display: grid; gap: 4px; justify-items: center; }
+#club .pop { text-align: center; animation: popUp 1.7s ease-out forwards; text-shadow: 0 2px 12px #000; }
+#club .pop.big { animation-duration: 2.2s; }
+#club .pop b { display: block; font-family: var(--disp); font-size: 24px; letter-spacing: 2px; line-height: 1.05; }
+#club .pop.big b { font-size: 40px; letter-spacing: 3px; }
+#club .pop small { display: block; font-size: 10px; letter-spacing: 1.5px; color: var(--frost); }
+#club .pop em { display: block; font-style: normal; font-family: var(--disp); font-size: 16px; color: #fff; letter-spacing: 1px; }
+#club .pop.ice b { color: #e9f7ff; text-shadow: 0 0 22px #8ae6ff, 0 2px 10px #000; } #club .pop.go b { color: var(--go); }
+#club .pop.hot b { color: var(--hot); } #club .pop.bad b { color: var(--kill); } #club .pop.dim b { color: var(--dim); }
+@keyframes popUp { 0% { opacity: 0; transform: translateY(14px) scale(0.85); } 10% { opacity: 1; transform: translateY(0) scale(1.06); } 18% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-18px); } }
+#club .padstrip { position: absolute; left: 6px; right: 6px; bottom: 5px; display: grid; grid-template-columns: 96px repeat(16, 1fr); gap: 3px; }
+#club .padstrip .db { position: relative; font-size: 8px; letter-spacing: 0.3px; padding: 4px 2px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(4, 7, 12, 0.72); border-color: rgba(255, 255, 255, 0.08); border-bottom: 2px solid var(--pc, var(--line2)); color: var(--frost); }
+#club .padstrip .db i { display: none; }
+#club .padstrip .db.page { color: var(--ice); font-weight: 700; letter-spacing: 1px; }
+#club .padstrip .db:active { background: var(--pc, var(--ice)); color: #021018; }
+.roomchip b { color: var(--ice); } .roomchip.cold b { color: #fff; text-shadow: 0 0 10px #8ae6ff; }
+#top { gap: 8px; }

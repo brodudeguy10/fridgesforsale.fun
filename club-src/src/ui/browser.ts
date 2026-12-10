@@ -189,10 +189,12 @@ export class Bag {
     void E.pads.fire(p, div => E.nextGrid(div), 60 / E.bpm()).then(at => {
       const el = this.padEls[k]; if (!el) return; const ms = Math.max(0, (at - E.ctx.currentTime) * 1000);
       setTimeout(() => { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 180); }, ms);
+      this.onPad?.(p, at);
     }).catch(() => toast('that drop didn\'t load'));
-    this.onPad?.(p);
   }
-  onPad?: (p: Pad) => void;
+  onPad?: (p: Pad, at: number) => void;
+  /** switch the pad page (the floor's pad strip uses this too) */
+  setPage(k: number) { if (!this.pages[k]) return; this.page = k; this.drawPads(); }
 }
 
 export function camOk(a: string, b: string) {

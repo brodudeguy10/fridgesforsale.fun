@@ -11,6 +11,7 @@ The DJ booth at fridgesforsale.fun/club/. This folder is the source; `../club/` 
   - `engine.ts` two decks, two channels, the crossfader, the drop pads (quantized to the leading deck), the recorder, FREEZE.
 - `src/library/` the crates: HOUSE (made for the club, exact grids), COLD START RADIO (the racing game's station), MY FILES (IndexedDB, never uploaded), plus the analysis cache.
 - `src/ui/` the booth, the bag (crates, table, pads), the waveforms, the platters, the room behind it all.
+- `src/floor/` stage 2, THE FLOOR: `scene.ts` (the 3D club, three.js), `crowd.ts` (the dancers: one instanced draw, the beat picks their frames), `sprites.ts` (their outfits and moves, drawn at load), `vibe.ts` (the judging: room temperature, FREEZE into drops, blends, cuts, bass swaps, trainwrecks, dead air), `floor.ts` (the view, the HUD, the pad strip).
 - `public/boot.js` the button on the fridge page (becomes `club/boot.js`).
 - `tools/` how the media got made: `build_pads.py` (the drop pads from brody's voice kit, Lil Jon, the Trap-A-Holics tags, synthesized FX) and `synth.py` / `tracks.py` / `render.py` / `covers.py` (the four house records and their covers).
 - `test/` Node checks for the analyzer (`npx tsx test/run_analyze.ts file.wav ...`).
@@ -28,7 +29,7 @@ npm run deploy
 
 ## Stage roadmap
 
-1. THE BOOTH (this): two decks, mixer, FX, FREEZE, the bag, drop pads, recording.
-2. THE FLOOR: the 2.5D club, the crowd, the rhythm layer, FREEZE judging.
+1. THE BOOTH: two decks, mixer, FX, FREEZE, the bag, drop pads, recording.
+2. THE FLOOR (this): the 2.5D club, the crowd, the room temperature, FREEZE judging, mix judging.
 3. THE NIGHT: regulars, requests, heat, Nicky, Ren, scoring, bookings, the custom night.
 4. AFTERHOURS: MIDI controllers, headphone cue, key lock (both need https), CLUB FREEZE FM, secrets.

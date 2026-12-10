@@ -27,7 +27,7 @@ export class Booth {
   private meters: HTMLElement[] = []; private fxBtns: HTMLButtonElement[] = []; private beatBtns: HTMLButtonElement[] = []; private fxOn!: HTMLButtonElement;
   private freezeBtn!: HTMLButtonElement; private recBtn!: HTMLButtonElement; private recT!: HTMLElement; private leadChip!: HTMLElement; private clock!: HTMLElement;
   private frame = 0; private mbuf: Float32Array | null = null; private trims: Knob[] = []; private knobs: { k: Knob; ch: Channel; band: 'lo' | 'mid' | 'hi'; lbl: HTMLElement }[] = [];
-  xf!: Slider; freezeHeld = false; onFreeze?: (down: boolean, heldFor: number) => void;
+  xf!: Slider; freezeHeld = false; beforeRelease?: (ts?: number) => void; onFreeze?: (down: boolean, heldFor: number, ts?: number) => void;
 
   constructor(E: Engine, root: HTMLElement) {
     this.E = E; this.root = root;
@@ -48,17 +48,17 @@ export class Booth {
 
   /* ---------------------------------------------------- the header */
   private buildTop(top: HTMLElement) {
-    h('div', '', 'CLUB <b>FREEZE</b><small>THE BOOTH · STAGE 1</small>', top).id = 'logo';
+    h('div', '', 'CLUB <b>FREEZE</b><small>STAGE 2</small>', top).id = 'logo';
     this.leadChip = h('div', 'chip', 'MASTER <b>—</b>', top);
     this.recBtn = h('button', 'tbtn', '● REC', top); this.recBtn.id = 'rec'; this.recBtn.title = 'record the master. it downloads when you stop';
     this.recT = h('div', 'chip', '<b>0:00</b>', top); this.recT.style.display = 'none';
     this.recBtn.onclick = () => this.toggleRec();
-    const q = h('button', 'tbtn on', 'QUANTIZE', top); q.title = 'cues, loops, jumps and pads land on the beat';
+    const q = h('button', 'tbtn on', 'QUANT', top); q.title = 'cues, loops, jumps and pads land on the beat';
     q.onclick = () => { const on = !q.classList.contains('on'); q.classList.toggle('on', on); for (const d of this.E.decks) d.quantize = on; };
     const xc = h('button', 'tbtn', 'XF: SMOOTH', top); xc.title = 'crossfader curve: smooth for blends, cut for scratching';
     xc.onclick = () => { this.E.xcurve = this.E.xcurve === 'smooth' ? 'cut' : 'smooth'; xc.textContent = 'XF: ' + this.E.xcurve.toUpperCase(); this.E.applyX(); };
-    const mv = h('div', 'chip', 'MASTER VOL', top); mv.style.display = 'flex'; mv.style.alignItems = 'center'; mv.style.gap = '6px';
-    const ms = new Slider(mv, false, 90, 0.9, 0.9); ms.el.style.height = '18px'; ms.onChange = v => { this.E.master.volume.gain.setTargetAtTime(v * v * 1.1, this.E.ctx.currentTime, 0.02); };
+    const mv = h('div', 'chip', 'VOL', top); mv.style.display = 'flex'; mv.style.alignItems = 'center'; mv.style.gap = '6px';
+    const ms = new Slider(mv, false, 70, 0.9, 0.9); ms.el.style.height = '18px'; ms.onChange = v => { this.E.master.volume.gain.setTargetAtTime(v * v * 1.1, this.E.ctx.currentTime, 0.02); };
     this.clock = h('div', 'chip', '', top); this.clock.id = 'clock';
     const help = h('button', 'tbtn', '?', top); help.title = 'every key'; help.onclick = () => document.getElementById('help')!.classList.toggle('show');
     const leave = h('button', 'tbtn', 'LEAVE', top); leave.title = 'back to the fridge page';
@@ -186,7 +186,7 @@ export class Booth {
     this.fxOn = btn('ON', '', br, () => { E.resume(); E.master.fx.on = !E.master.fx.on; E.master.fx.apply(); this.syncFx(); }, undefined, 'beat fx on the master. echo and reverb tails keep ringing when you switch off');
     this.freezeBtn = h('button', '', 'FREEZE<small>HOLD · SPACE</small>', fr); this.freezeBtn.id = 'freeze';
     this.freezeBtn.title = 'hold: everything locks on its last sliver and goes cold. let go on the 1';
-    press(this.freezeBtn, () => this.freeze(true), () => this.freeze(false));
+    press(this.freezeBtn, e => this.freeze(true, e?.timeStamp), e => this.freeze(false, e?.timeStamp));
   }
   syncFx() {
     const fx = this.E.master.fx;
@@ -194,11 +194,12 @@ export class Booth {
     this.beatBtns.forEach((b, i) => b.classList.toggle('on', [0.25, 0.5, 0.75, 1, 2, 4][i] === fx.beats));
     this.fxOn.classList.toggle('on', fx.on);
   }
-  freeze(down: boolean) {
+  /** ts: the event's timeStamp, so judging can see past a slow frame */
+  freeze(down: boolean, ts?: number) {
     if (down === this.freezeHeld) return;
     this.freezeHeld = down; this.E.resume();
-    if (down) { this.E.freezeDown(); this.freezeBtn.classList.add('on'); this.onFreeze?.(true, 0); }
-    else { const held = this.E.freezeUp(); this.freezeBtn.classList.remove('on'); this.onFreeze?.(false, held); }
+    if (down) { this.E.freezeDown(); this.freezeBtn.classList.add('on'); this.onFreeze?.(true, 0, ts); }
+    else { this.beforeRelease?.(ts); const held = this.E.freezeUp(); this.freezeBtn.classList.remove('on'); this.onFreeze?.(false, held, ts); }
   }
 
   /* ---------------------------------------------------- loading a record */

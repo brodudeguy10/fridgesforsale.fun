@@ -8,6 +8,8 @@ const PHRASE: Record<string, string> = { drop: '#ff5c8a', break: '#7f6bff', buil
 
 export class WaveView {
   readonly c: HTMLCanvasElement; private g: CanvasRenderingContext2D; zoom = 8; private dpr = 1;
+  /** set by the floor: where the next FREEZE lands (pos, the hold zone before it, a label) */
+  mark: { pos: number; hold: number; label: string } | null = null;
   constructor(c: HTMLCanvasElement, private deck: Deck, private color: string) { this.c = c; this.g = c.getContext('2d', { alpha: false })!; this.resize(); }
   /** the record position under a point on the screen */
   posAtX(clientX: number) { const r = this.c.getBoundingClientRect(); const fx = (clientX - r.left) / Math.max(1, r.width); return this.deck.heard + (fx - 0.5) * this.zoom; }
@@ -63,6 +65,17 @@ export class WaveView {
     tri(deck.cue, '#ffb340');
     deck.hot.forEach((p, i) => { if (p != null) tri(p, HOTC[i], String(i + 1)); });
     if (deck.slipping) { const s = deck as unknown as { slip: { t: number; p: number; r: number } }; const sp = s.slip.p + s.slip.r * (deck.ctx.currentTime - s.slip.t); const x = W / 2 + (sp - pos) / spp; g.fillStyle = 'rgba(138,230,255,0.6)'; g.fillRect(x, 0, 2, H); }
+    // the next FREEZE: an icy band over the bar before it, a hard line on its 1
+    const mk = this.mark;
+    if (mk) {
+      const x1 = W / 2 + (mk.pos - pos) / spp, x0 = W / 2 + (mk.pos - mk.hold - pos) / spp;
+      if (x1 > -40 && x0 < W + 40) {
+        const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, 'rgba(138,230,255,0)'); gr.addColorStop(1, 'rgba(138,230,255,0.3)');
+        g.fillStyle = gr; g.fillRect(x0, 0, x1 - x0, H);
+        g.fillStyle = '#e9f7ff'; g.fillRect(x1 - this.dpr, 0, 3 * this.dpr, H);
+        g.font = `${Math.round(10 * this.dpr)}px Anon, monospace`; g.fillStyle = '#8ae6ff'; g.fillText(mk.label, x1 + 4 * this.dpr, H - 5 * this.dpr);
+      }
+    }
     this.centre();
   }
   private centre() { const { g, c } = this; g.fillStyle = this.color; g.fillRect(c.width / 2 - 1, 0, 2 * this.dpr, c.height); }

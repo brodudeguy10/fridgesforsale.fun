@@ -9,13 +9,15 @@ import { Bag } from './ui/browser';
 import { Backdrop } from './ui/backdrop';
 import { toast } from './ui/dom';
 import { FX_KINDS } from './audio/mixer';
+import { Floor } from './floor/floor';
 
 const E = new Engine();
 const boothEl = document.getElementById('booth')!;
 const booth = new Booth(E, boothEl);
 const bag = new Bag(booth, boothEl);
 const bd = new Backdrop(document.getElementById('backdrop') as HTMLCanvasElement, document.querySelector('#frost canvas') as HTMLCanvasElement, E);
-(window as unknown as { CLUB: unknown }).CLUB = { E, booth, bag };       // for poking at it from the console
+const floor = new Floor(E, booth, bag, boothEl);
+(window as unknown as { CLUB: unknown }).CLUB = { E, booth, bag, floor };       // for poking at it from the console
 
 /* ---------------------------------------------- fit the booth to the window */
 Object.assign(boothEl.style, { position: 'absolute', left: '50%', top: '50%' });
@@ -23,6 +25,7 @@ function fit() {
   const s = Math.min(innerWidth / 1280, innerHeight / 760);
   boothEl.style.transform = `translate(-50%, -50%) scale(${s})`;
   for (const u of booth.ui) { u.wave.resize(); u.ov.resize(); u.jog.resize(); }
+  floor.resize();
 }
 fit(); window.addEventListener('resize', fit);
 void bag.init().then(() => bag.tick(true));
@@ -41,7 +44,7 @@ const BOUNCER = [
 document.getElementById('bouncer')!.textContent = BOUNCER[Math.floor(Math.random() * BOUNCER.length)];
 let inside = false;
 document.getElementById('enter')!.addEventListener('click', async () => {
-  await E.resume(); inside = true;
+  await E.resume(); inside = true; void floor.start();
   const door = document.getElementById('door')!; door.style.transition = 'opacity 0.5s'; door.style.opacity = '0';
   setTimeout(() => door.remove(), 520);
   // the house greets you
@@ -69,6 +72,7 @@ window.addEventListener('keydown', e => {
   const help = document.getElementById('help')!;
   if (e.key === 'Escape') { help.classList.remove('show'); return; }
   if (e.key === '?') { help.classList.toggle('show'); e.preventDefault(); return; }
+  if (e.key === 'Tab') { floor.setView(!floor.on); e.preventDefault(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const c = e.code; void E.resume();
   // pads: shift + 1..8, then the bottom row on Z..comma
@@ -90,7 +94,7 @@ window.addEventListener('keydown', e => {
     case 'KeyS': E.decks[0].setBend(0.04); break;
     case 'KeyK': E.decks[1].setBend(-0.04); break;
     case 'KeyL': E.decks[1].setBend(0.04); break;
-    case 'Space': booth.freeze(true); break;
+    case 'Space': booth.freeze(true, e.timeStamp); break;
     case 'KeyF': E.master.fx.on = !E.master.fx.on; E.master.fx.apply(); booth.syncFx(); toast('beat fx ' + (E.master.fx.on ? '<b>on</b>: ' + E.master.fx.kind : 'off'), 1200); break;
     case 'KeyG': { const k = FX_KINDS[(FX_KINDS.indexOf(E.master.fx.kind) + 1) % FX_KINDS.length]; E.master.fx.setKind(k); E.master.fx.apply(); booth.syncFx(); toast('fx: <b>' + k + '</b>', 1000); break; }
     case 'Backslash': booth.xf.set(0.5); break;
@@ -110,7 +114,7 @@ window.addEventListener('keyup', e => {
     case 'KeyO': deckBtn(1, 'cue', false); break;
     case 'KeyA': case 'KeyS': if (!held.has('KeyA') && !held.has('KeyS')) E.decks[0].setBend(0); break;
     case 'KeyK': case 'KeyL': if (!held.has('KeyK') && !held.has('KeyL')) E.decks[1].setBend(0); break;
-    case 'Space': booth.freeze(false); break;
+    case 'Space': booth.freeze(false, e.timeStamp); break;
   }
 });
 window.addEventListener('blur', () => { held.clear(); booth.freeze(false); for (const d of E.decks) d.setBend(0); });
@@ -127,8 +131,10 @@ E.decks.forEach((d, i) => {
 });
 // hold FREEZE for 32 beats and the whole club ices over
 let frozeFor = 0;
-booth.onFreeze = (down, heldFor) => {
-  bd.freeze(down);
+booth.beforeRelease = ts => floor.vibe.release(ts);
+bag.onPad = (p, at) => floor.vibe.padFired(p, at);
+booth.onFreeze = (down, heldFor, ts) => {
+  bd.freeze(down); if (down) floor.vibe.freezeDown(ts);
   if (!down) { const beats = heldFor / (60 / E.bpm()); if (beats >= 32) { frozeFor++; toast(frozeFor > 1 ? `froze the club again. that's ${frozeFor} times. maintenance has your name.` : 'you froze the <b>whole club</b> solid. somebody call maintenance.', 3600); } }
 };
 // the logo, five times fast: the club reminds you where you are
@@ -152,11 +158,13 @@ setInterval(() => {
 }, 1000);
 
 /* ---------------------------------------------- every frame */
+let lastT = performance.now();
 function frame() {
+  const nowT = performance.now(), dt = Math.min(0.1, (nowT - lastT) / 1000); lastT = nowT;
   // the crossfader rides while an arrow is held
   const dx = (held.has('ArrowRight') ? 1 : 0) - (held.has('ArrowLeft') ? 1 : 0);
   if (dx) booth.xf.set(booth.xf.value + dx * 0.028);
-  booth.tick(); bd.frame(); bag.tick();
+  booth.tick(); bd.frame(); bag.tick(); if (inside) floor.frame(dt);
   // two playing decks, synced, beats landing together: the logo locks green after 16 bars
   const [A, B] = E.decks;
   if (A.playing && B.playing && A.bpm && B.bpm && (A.sync || B.sync)) {

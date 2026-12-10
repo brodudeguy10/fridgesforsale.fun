@@ -209,6 +209,8 @@ export class Deck {
 
   /* ------------------------------------------------ rolls and slip: the record keeps moving underneath */
   private slipPos(t: number) { const s = this.slip!; return s.p + s.r * (t - s.t); }
+  /** where the record really is at time t: under a roll or a FREEZE, that's the slip position, not what you hear */
+  truePos(t: number) { return this.slip ? this.slipPos(t) : this.posAt(t); }
   rollOn(beats: number) {
     if (!this.buf || !this.playing || !this.bpm) return;
     const t = this.now + this.lead;
