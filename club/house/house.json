@@ -1,0 +1,205 @@
+{
+ "note": "made for the club. exact grids.",
+ "tracks": [
+  {
+   "id": "precinct-9-interrogation-dub",
+   "title": "Precinct 9 (Interrogation Dub)",
+   "artist": "Precinct 9 Soundsystem",
+   "file": "precinct-9-interrogation-dub.m4a",
+   "art": "house/precinct-9-interrogation-dub.png",
+   "duration": 237.666,
+   "meta": {
+    "bpm": 122,
+    "firstBeat": 0.1,
+    "key": "Dm",
+    "camelot": "7A",
+    "confidence": 1,
+    "variable": false,
+    "phrases": [
+     {
+      "bar": 0,
+      "kind": "intro"
+     },
+     {
+      "bar": 16,
+      "kind": "phrase"
+     },
+     {
+      "bar": 24,
+      "kind": "build"
+     },
+     {
+      "bar": 32,
+      "kind": "drop"
+     },
+     {
+      "bar": 64,
+      "kind": "break"
+     },
+     {
+      "bar": 76,
+      "kind": "build"
+     },
+     {
+      "bar": 80,
+      "kind": "drop"
+     },
+     {
+      "bar": 104,
+      "kind": "outro"
+     }
+    ]
+   }
+  },
+  {
+   "id": "club-freeze-main-room",
+   "title": "CLUB FREEZE (Main Room)",
+   "artist": "the house feat. brody",
+   "file": "club-freeze-main-room.m4a",
+   "art": "house/club-freeze-main-room.png",
+   "duration": 260.648,
+   "meta": {
+    "bpm": 126,
+    "firstBeat": 0.1,
+    "key": "Am",
+    "camelot": "8A",
+    "confidence": 1,
+    "variable": false,
+    "phrases": [
+     {
+      "bar": 0,
+      "kind": "intro"
+     },
+     {
+      "bar": 16,
+      "kind": "phrase"
+     },
+     {
+      "bar": 32,
+      "kind": "build"
+     },
+     {
+      "bar": 48,
+      "kind": "drop"
+     },
+     {
+      "bar": 80,
+      "kind": "break"
+     },
+     {
+      "bar": 92,
+      "kind": "build"
+     },
+     {
+      "bar": 96,
+      "kind": "drop"
+     },
+     {
+      "bar": 120,
+      "kind": "outro"
+     }
+    ]
+   }
+  },
+  {
+   "id": "three-cup-shuffle",
+   "title": "Three Cup Shuffle",
+   "artist": "The Shell Game",
+   "file": "three-cup-shuffle.m4a",
+   "art": "house/three-cup-shuffle.png",
+   "duration": 248.873,
+   "meta": {
+    "bpm": 132,
+    "firstBeat": 0.1,
+    "key": "Em",
+    "camelot": "9A",
+    "confidence": 1,
+    "variable": false,
+    "phrases": [
+     {
+      "bar": 0,
+      "kind": "intro"
+     },
+     {
+      "bar": 16,
+      "kind": "phrase"
+     },
+     {
+      "bar": 40,
+      "kind": "build"
+     },
+     {
+      "bar": 48,
+      "kind": "drop"
+     },
+     {
+      "bar": 80,
+      "kind": "break"
+     },
+     {
+      "bar": 92,
+      "kind": "build"
+     },
+     {
+      "bar": 96,
+      "kind": "drop"
+     },
+     {
+      "bar": 120,
+      "kind": "outro"
+     }
+    ]
+   }
+  },
+  {
+   "id": "hall-of-the-mountain-fridge",
+   "title": "Hall of the Mountain Fridge",
+   "artist": "Grieg vs. The Fridge",
+   "file": "hall-of-the-mountain-fridge.m4a",
+   "art": "house/hall-of-the-mountain-fridge.png",
+   "duration": 221.029,
+   "meta": {
+    "bpm": 140,
+    "firstBeat": 0.1,
+    "key": "Bm",
+    "camelot": "10A",
+    "confidence": 1,
+    "variable": false,
+    "phrases": [
+     {
+      "bar": 0,
+      "kind": "intro"
+     },
+     {
+      "bar": 16,
+      "kind": "phrase"
+     },
+     {
+      "bar": 32,
+      "kind": "build"
+     },
+     {
+      "bar": 48,
+      "kind": "drop"
+     },
+     {
+      "bar": 64,
+      "kind": "break"
+     },
+     {
+      "bar": 80,
+      "kind": "build"
+     },
+     {
+      "bar": 88,
+      "kind": "drop"
+     },
+     {
+      "bar": 112,
+      "kind": "outro"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLUB FREEZE</title>
+<meta name="description" content="the booth. two decks, a mixer, a bag of records and a button that freezes the room.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2304060b'/%3E%3Cpath d='M32 8v48M11 20l42 24M53 20L11 44' stroke='%238ae6ff' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<div id="stage"><div id="booth"></div></div>
+<div id="frost"><canvas></canvas></div>
+
+<div id="drop">DROP IT IN THE BAG</div>
+<div id="toast"></div>
+
+<div id="help"><div class="card">
+  <h2>THE BOOTH · EVERY KEY</h2>
+  <div class="cols">
+    <div>
+      <h3>DECK A</h3>
+      <p><kbd>Q</kbd> <b>play / pause</b></p>
+      <p><kbd>W</kbd> <b>cue</b> (hold to hear it)</p>
+      <p><kbd>E</kbd> <b>sync</b> to deck B</p>
+      <p><kbd>R</kbd> <b>loop</b> on / off</p>
+      <p><kbd>1</kbd>–<kbd>4</kbd> <b>hot cues</b></p>
+      <p><kbd>A</kbd> <kbd>S</kbd> <b>nudge</b> slower / faster</p>
+      <h3 style="margin-top:12px">DECK B</h3>
+      <p><kbd>P</kbd> <b>play / pause</b></p>
+      <p><kbd>O</kbd> <b>cue</b></p>
+      <p><kbd>I</kbd> <b>sync</b> to deck A</p>
+      <p><kbd>U</kbd> <b>loop</b> on / off</p>
+      <p><kbd>7</kbd>–<kbd>0</kbd> <b>hot cues</b></p>
+      <p><kbd>K</kbd> <kbd>L</kbd> <b>nudge</b> slower / faster</p>
+    </div>
+    <div>
+      <h3>MIXER</h3>
+      <p><kbd>←</kbd> <kbd>→</kbd> <b>crossfader</b> (hold)</p>
+      <p><kbd>\</kbd> <b>crossfader</b> to the middle</p>
+      <p><kbd>SPACE</kbd> <b>FREEZE</b> (hold, let go on the 1)</p>
+      <p><kbd>F</kbd> <b>beat fx</b> on / off</p>
+      <p><kbd>G</kbd> <b>next fx</b></p>
+      <h3 style="margin-top:12px">THE BAG</h3>
+      <p><kbd>↑</kbd> <kbd>↓</kbd> <b>pick a record</b></p>
+      <p><kbd>ENTER</kbd> <b>load it</b> on the free deck</p>
+      <p><kbd>[</kbd> <kbd>]</kbd> <b>load it</b> on A / B</p>
+      <p><b>shift</b> + any load: even onto a live deck</p>
+      <p><b>drag</b> rows onto a deck, or MP3s onto the page</p>
+    </div>
+    <div>
+      <h3>DROPS</h3>
+      <p><kbd>⇧1</kbd>–<kbd>⇧8</kbd> <b>top row</b></p>
+      <p><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> <kbd>,</kbd> <b>bottom row</b></p>
+      <p>pads land on the leading deck's grid. <b>C-C-C-CHOP</b> stutters them in</p>
+      <h3 style="margin-top:12px">THE PLATTER</h3>
+      <p><b>grab the record</b> to scratch (VINYL on)</p>
+      <p><b>the outer ring</b> nudges</p>
+      <p><b>scroll</b> on it: nudge, or beat-jump when stopped</p>
+      <p><b>scroll</b> on a waveform: zoom</p>
+      <h3 style="margin-top:12px">EVERYWHERE</h3>
+      <p><b>double-click</b> any knob or fader: back home</p>
+      <p><b>click</b> an EQ name: kill that band</p>
+      <p><kbd>?</kbd> this card · <kbd>ESC</kbd> close it</p>
+    </div>
+  </div>
+</div></div>
+
+<div id="door"><div class="in">
+  <h1>CLUB FREEZE</h1>
+  <div class="sub">DOORS AT 12 · DRESS COLD</div>
+  <button id="enter" type="button">STEP INSIDE</button>
+  <div class="fine" id="bouncer">&nbsp;</div>
+  <div class="fine">it gets loud in there. headphones or real speakers.<br>at the booth, press <b>?</b> for every key</div>
+</div></div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

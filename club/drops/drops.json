@@ -1,0 +1,357 @@
+{
+ "v": 1,
+ "note": "voice: brody. lil jon + trap-a-holics tags: theirs. fx: made for the club",
+ "pages": [
+  {
+   "name": "BRODY",
+   "pads": [
+    {
+     "id": "club_freeze",
+     "label": "CLUB FREEZE",
+     "file": "club_freeze.m4a",
+     "color": "#8ae6ff",
+     "len": 1.26
+    },
+    {
+     "id": "club_freeze_cocky",
+     "label": "CLUB FREEZE (COCKY)",
+     "file": "club_freeze_cocky.m4a",
+     "color": "#8ae6ff",
+     "len": 2.9
+    },
+    {
+     "id": "freeze",
+     "label": "FREEZE",
+     "file": "freeze.m4a",
+     "color": "#8ae6ff",
+     "len": 0.87
+    },
+    {
+     "id": "freeze_whisper",
+     "label": "freeze\u2026 (whisper)",
+     "file": "freeze_whisper.m4a",
+     "color": "#8ae6ff",
+     "len": 1.46
+    },
+    {
+     "id": "stay_cold",
+     "label": "STAY COLD",
+     "file": "stay_cold.m4a",
+     "color": "#8ae6ff",
+     "len": 2.14
+    },
+    {
+     "id": "let_it_drop",
+     "label": "LET IT DROP",
+     "file": "let_it_drop.m4a",
+     "color": "#ffb340",
+     "len": 2.55
+    },
+    {
+     "id": "air_horn",
+     "label": "AIR HORN (MOUTH)",
+     "file": "air_horn.m4a",
+     "color": "#ffb340",
+     "len": 2.83
+    },
+    {
+     "id": "pig_squeal",
+     "label": "PIG SQUEAL",
+     "file": "pig_squeal.m4a",
+     "color": "#ff5c8a",
+     "len": 2.21
+    },
+    {
+     "id": "three",
+     "label": "3",
+     "file": "three.m4a",
+     "color": "#5dff9d",
+     "len": 0.86
+    },
+    {
+     "id": "two",
+     "label": "2",
+     "file": "two.m4a",
+     "color": "#5dff9d",
+     "len": 1.4
+    },
+    {
+     "id": "one",
+     "label": "1",
+     "file": "one.m4a",
+     "color": "#5dff9d",
+     "len": 1.24
+    },
+    {
+     "id": "doors_at_twelve",
+     "label": "DOORS AT 12",
+     "file": "doors_at_twelve.m4a",
+     "color": "#e9f7ff",
+     "len": 1.67
+    },
+    {
+     "id": "this_is_a_website",
+     "label": "THIS IS A WEBSITE",
+     "file": "this_is_a_website.m4a",
+     "color": "#e9f7ff",
+     "len": 2.51
+    },
+    {
+     "id": "ren_is_in_the_building",
+     "label": "REN IS IN THE BUILDING",
+     "file": "ren_is_in_the_building.m4a",
+     "color": "#ff5c8a",
+     "len": 2.46
+    },
+    {
+     "id": "make_some_noise_for_precinct_9",
+     "label": "NOISE FOR PRECINCT 9",
+     "file": "make_some_noise_for_precinct_9.m4a",
+     "color": "#ff5c8a",
+     "len": 3.78
+    },
+    {
+     "id": "last_call",
+     "label": "LAST CALL",
+     "file": "last_call.m4a",
+     "color": "#ffb340",
+     "len": 2.09
+    }
+   ]
+  },
+  {
+   "name": "LIL JON + TAGS",
+   "pads": [
+    {
+     "id": "lj_yeah",
+     "label": "YEAH!",
+     "file": "lj_yeah.m4a",
+     "color": "#ffb340",
+     "len": 1.42
+    },
+    {
+     "id": "lj_what",
+     "label": "WHAT!",
+     "file": "lj_what.m4a",
+     "color": "#ffb340",
+     "len": 1.48
+    },
+    {
+     "id": "lj_okay",
+     "label": "OKAY!",
+     "file": "lj_okay.m4a",
+     "color": "#ffb340",
+     "len": 2.33
+    },
+    {
+     "id": "tah_01",
+     "label": "TAH \u00b7 LONG TAG",
+     "file": "tah_01.m4a",
+     "color": "#a78bff",
+     "len": 4.66
+    },
+    {
+     "id": "tah_02",
+     "label": "TAH \u00b7 NOISE FX",
+     "file": "tah_02.m4a",
+     "color": "#a78bff",
+     "len": 7.55
+    },
+    {
+     "id": "tah_03",
+     "label": "TRAP-A-HOLICS",
+     "file": "tah_03.m4a",
+     "color": "#a78bff",
+     "len": 1.09
+    },
+    {
+     "id": "tah_04",
+     "label": "TAH TAG 4",
+     "file": "tah_04.m4a",
+     "color": "#a78bff",
+     "len": 2.32
+    },
+    {
+     "id": "tah_05",
+     "label": "TAH TAG 5",
+     "file": "tah_05.m4a",
+     "color": "#a78bff",
+     "len": 2.43
+    },
+    {
+     "id": "tah_06",
+     "label": "TAH TAG 6",
+     "file": "tah_06.m4a",
+     "color": "#a78bff",
+     "len": 1.67
+    },
+    {
+     "id": "tah_07",
+     "label": "TAH TAG 7",
+     "file": "tah_07.m4a",
+     "color": "#a78bff",
+     "len": 1.46
+    },
+    {
+     "id": "tah_08",
+     "label": "TAH TAG 8",
+     "file": "tah_08.m4a",
+     "color": "#a78bff",
+     "len": 1.24
+    },
+    {
+     "id": "tah_09",
+     "label": "TAH \u00b7 NOISE FX 2",
+     "file": "tah_09.m4a",
+     "color": "#a78bff",
+     "len": 1.48
+    },
+    {
+     "id": "tah_10",
+     "label": "TAH TAG 10",
+     "file": "tah_10.m4a",
+     "color": "#a78bff",
+     "len": 0.67
+    },
+    {
+     "id": "tah_11",
+     "label": "TAH TAG 11",
+     "file": "tah_11.m4a",
+     "color": "#a78bff",
+     "len": 1.7
+    },
+    {
+     "id": "tah_12",
+     "label": "TAH TAG 12",
+     "file": "tah_12.m4a",
+     "color": "#a78bff",
+     "len": 1.52
+    },
+    {
+     "id": "tah_13",
+     "label": "TAH TAG 13",
+     "file": "tah_13.m4a",
+     "color": "#a78bff",
+     "len": 1.58
+    }
+   ]
+  },
+  {
+   "name": "FX",
+   "pads": [
+    {
+     "id": "ice_crack",
+     "label": "ICE CRACK",
+     "file": "ice_crack.m4a",
+     "color": "#8ae6ff",
+     "len": 0.9
+    },
+    {
+     "id": "subdrop",
+     "label": "SUBDROP",
+     "file": "subdrop.m4a",
+     "color": "#4fd1ff",
+     "len": 1.8
+    },
+    {
+     "id": "boom",
+     "label": "808 BOOM",
+     "file": "boom.m4a",
+     "color": "#4fd1ff",
+     "len": 2.2
+    },
+    {
+     "id": "crash",
+     "label": "CRASH",
+     "file": "crash.m4a",
+     "color": "#e9f7ff",
+     "len": 2.96
+    },
+    {
+     "id": "riser",
+     "label": "RISER",
+     "file": "riser.m4a",
+     "color": "#5dff9d",
+     "len": 4.59
+    },
+    {
+     "id": "downsweep",
+     "label": "DOWNSWEEP",
+     "file": "downsweep.m4a",
+     "color": "#5dff9d",
+     "len": 1.92
+    },
+    {
+     "id": "woosh",
+     "label": "WOOSH",
+     "file": "woosh.m4a",
+     "color": "#e9f7ff",
+     "len": 0.85
+    },
+    {
+     "id": "horn_synth",
+     "label": "HORN",
+     "file": "horn_synth.m4a",
+     "color": "#ffb340",
+     "len": 2.51
+    },
+    {
+     "id": "siren",
+     "label": "PRECINCT SIREN",
+     "file": "siren.m4a",
+     "color": "#ff5c8a",
+     "len": 3.05
+    },
+    {
+     "id": "laser",
+     "label": "LASER",
+     "file": "laser.m4a",
+     "color": "#a78bff",
+     "len": 0.97
+    },
+    {
+     "id": "rewind",
+     "label": "REWIND",
+     "file": "rewind.m4a",
+     "color": "#a78bff",
+     "len": 1.6
+    },
+    {
+     "id": "blam",
+     "label": "BLAM",
+     "file": "blam.m4a",
+     "color": "#ffb340",
+     "len": 1.56
+    },
+    {
+     "id": "clap_roll",
+     "label": "CLAP ROLL",
+     "file": "clap_roll.m4a",
+     "color": "#ffb340",
+     "len": 2.54
+    },
+    {
+     "id": "vinyl_stop",
+     "label": "VINYL STOP",
+     "file": "vinyl_stop.m4a",
+     "color": "#e9f7ff",
+     "len": 1.4
+    },
+    {
+     "id": "fridge_door",
+     "label": "FRIDGE DOOR",
+     "file": "fridge_door.m4a",
+     "color": "#8ae6ff",
+     "len": 2.6
+    },
+    {
+     "id": "glass",
+     "label": "GLASS",
+     "file": "glass.m4a",
+     "color": "#8ae6ff",
+     "len": 1.27
+    }
+   ]
+  }
+ ]
+}

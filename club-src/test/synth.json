@@ -1,0 +1,38 @@
+[
+ {
+  "name": "house124",
+  "bpm": 124.0,
+  "firstBeat": 0.437,
+  "drift": 0.0
+ },
+ {
+  "name": "hiphop92",
+  "bpm": 92.0,
+  "firstBeat": 1.211,
+  "drift": 0.0
+ },
+ {
+  "name": "trap140",
+  "bpm": 140.0,
+  "firstBeat": 0.733,
+  "drift": 0.0
+ },
+ {
+  "name": "dnb174",
+  "bpm": 174.0,
+  "firstBeat": 0.25,
+  "drift": 0.0
+ },
+ {
+  "name": "house1265",
+  "bpm": 126.5,
+  "firstBeat": 2.002,
+  "drift": 0.0
+ },
+ {
+  "name": "live_drift",
+  "bpm": 118.0,
+  "firstBeat": 0.9,
+  "drift": 0.03
+ }
+]
