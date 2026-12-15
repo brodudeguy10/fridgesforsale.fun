@@ -640,6 +640,7 @@
   function fmt(n) { return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(n); }
   function open(reel, o) {
     close();
+    try { top.ACH.hit('viewer_discretion'); } catch (e) {}
     var sc = reel.script, seed = 0; for (var i = 0; i < reel.id.length; i++) seed = (seed * 31 + reel.id.charCodeAt(i)) >>> 0;
     var views = 180000 + seed % 2400000, likes = Math.floor(views * 0.043), subs = 410000 + seed % 3100000, watching = 1200 + seed % 9000;
     var el = document.createElement('div'); el.id = 'rl-page'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'the tape');

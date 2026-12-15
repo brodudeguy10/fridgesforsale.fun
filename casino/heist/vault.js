@@ -135,7 +135,7 @@ export class Vault {
     C.audio.heist && C.audio.heist.drill(true, rig.position);
     C.world.interact.push({ heist:true, pos:new THREE.Vector3(28.8, 1.3, K.VZ), r:2.4, enabled:()=>this.jammed, text:()=>'kick the drill', use:()=>this.unjam() });
   }
-  unjam(){ if(!this.jammed) return; this.jammed = false; this.drill.lamp.material.color.setHex(0x20ff40); this.C.audio.heist && this.C.audio.heist.drillResume(); this.C.audio.heist && this.C.audio.heist.hit('metal', this.drill.rig.position); this.C.player.addShake(0.2); this.C.bus.emit('drill', { k:'unjam' }); }
+  unjam(){ if(!this.jammed) return; this.jammed = false; try{ ACH.hit('kick_it'); }catch(e){} this.drill.lamp.material.color.setHex(0x20ff40); this.C.audio.heist && this.C.audio.heist.drillResume(); this.C.audio.heist && this.C.audio.heist.hit('metal', this.drill.rig.position); this.C.player.addShake(0.2); this.C.bus.emit('drill', { k:'unjam' }); }
   drawDrill(){ const D = this.drill, g = D.sg; g.fillStyle = '#031'; g.fillRect(0, 0, 128, 48); g.fillStyle = this.jammed ? '#f33' : '#3f6'; g.font = 'bold 22px monospace'; g.fillText(this.jammed ? 'JAMMED' : Math.floor(this.progress*100) + '%', 8, 30); g.fillStyle = '#3f6'; g.fillRect(8, 38, 112*this.progress, 5); D.st.needsUpdate = true; }
   updateDrill(dt){
     const D = this.drill, C = this.C; if(!D || this.state !== 'drilling') return;
@@ -195,6 +195,7 @@ export class Vault {
     C.collide.dirty = true;
   }
   openCrate(){
+    try{ ACH.flag('gus_crate'); }catch(e){}
     const C = this.C; if(this.crate.opened) return;
     this.crate.opened = true;
     C.tweens.add({ dur:0.6, update:k=>{ this.crate.lid.position.set(0, 0.625 + k*0.3, -k*0.35); this.crate.lid.rotation.x = -k*1.3; } });

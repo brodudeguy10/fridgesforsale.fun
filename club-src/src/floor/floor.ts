@@ -6,6 +6,7 @@
    call people out and fight them on the beat.
    the 3D room loads after the door so the booth itself opens fast.
 ============================================================ */
+import { ach } from '../ach';
 import type { Engine, Pad } from '../audio/engine';
 import type { Booth } from '../ui/booth';
 import type { Bag } from '../ui/browser';
@@ -76,8 +77,8 @@ export class Floor {
     this.fight.sfx = k => this.sfx(k);
     this.fight.onEnd = (r) => {
       this.el.classList.remove('fighting');
-      if (r === 'won') { this.vibe.hype = Math.min(1, this.vibe.hype + 0.08); this.vibe.combo++; this.club?.crowd.react('cheer', 0.8, 3); }
-      else this.out('knocked out');
+      if (r === 'won') { this.vibe.hype = Math.min(1, this.vibe.hype + 0.08); this.vibe.combo++; this.club?.crowd.react('cheer', 0.8, 3); if (this.drunk.state === 'BLACKOUT DRUNK') ach('slushie_muscles'); }
+      else { ach('lights_out'); this.out('knocked out'); }
     };
     this.cv.addEventListener('pointerdown', e => { if (!this.melted || this.fight.active || !this.club) return; const d = this.club.pick(e.clientX, e.clientY, this.cv.getBoundingClientRect()); if (d) this.callOut(d); });
     this.setView('split');
@@ -214,7 +215,7 @@ export class Floor {
       if (this.on && !document.hidden) this.club.frame(st);
     } else V.crowdN = Math.round(10 + 110 * Math.pow(V.hype, 1.15));
     // 0°F: everybody loses it, the sign changes its name
-    if (V.temp === 0 && !this.solid && !this.melted) { this.solid = true; this.popup({ text: 'FROZEN SOLID', sub: 'the whole room. you did that', tone: 'ice', big: true }); this.club?.burst('perfect', this.strobe); this.club?.crowd.react('cheer', 1, 4); this.club?.sign('CLUB FROZEN', 9); }
+    if (V.temp === 0 && !this.solid && !this.melted) { this.solid = true; ach('frozen_solid'); this.popup({ text: 'FROZEN SOLID', sub: 'the whole room. you did that', tone: 'ice', big: true }); this.club?.burst('perfect', this.strobe); this.club?.crowd.react('cheer', 1, 4); this.club?.sign('CLUB FROZEN', 9); }
     if (V.temp > 12) this.solid = false;
     // the freeze target on the waveforms
     for (let i = 0; i < 2; i++) {

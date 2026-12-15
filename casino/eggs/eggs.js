@@ -99,7 +99,7 @@ export function init(C){
   for(let i=0;i<7;i++){ const z = -21.2 + i*0.62; B.add(G.box, i === 3 ? new THREE.MeshStandardMaterial({ color:0x6a6a2a, roughness:0.5, metalness:0.5 }) : M.steel, -29.65, 1.0, z, 0.5, 2.0, 0.58); B.add(G.box, M.black, -29.39, 1.6, z, 0.02, 0.2, 0.3); }
   const hl = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.08), new THREE.MeshStandardMaterial({ map:plate('HANK', { w:256, h:64, size:36, bg:'#efe4c8', fg:'#222', rim:'#666' }), roughness:0.7 })); hl.position.set(-29.38, 1.85, -21.2 + 3*0.62); hl.rotation.y = Math.PI/2; scene.add(hl);
   C.collide.box(-30, -21.6, -29.3, -16.8, 'lockers');
-  C.world.interact.push({ pos:new THREE.Vector3(-29.3, 1.4, -21.2 + 3*0.62), r:1.8, text:()=>'open hank\'s locker', use:()=>{
+  C.world.interact.push({ pos:new THREE.Vector3(-29.3, 1.4, -21.2 + 3*0.62), r:1.8, text:()=>'open hank\'s locker', use:()=>{ try{ ACH.flag('hank_locker'); }catch(e){}
     C.input.quietUnlock();
     const knows = saw(['wall:hank', 'tag:26']);
     C.hud.modal({ title:"HANK'S LOCKER", html: knows

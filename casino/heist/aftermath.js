@@ -21,7 +21,7 @@ export function stageFor(d){
   const since = d.visits - H.robbedVisit;
   if(since <= 0) return { n:0, name:'normal', tonight:true };
   if(H.robbedKind === 'heat'){ return since === 1 ? { n:3, name:'reopened', heat:true } : { n:5, name:'remembered' }; }
-  if(since === 1) return { n:1, name:'crime scene' };
+  if(since === 1){ try{ ACH.hit('return_scene'); }catch(e){} return { n:1, name:'crime scene' }; }
   if(since === 2) return { n:2, name:'pardon our dust' };
   if(since === 3) return { n:3, name:'reopened' };
   if(since >= 4 && !H.partyDone) return { n:4, name:'grand reopening' };

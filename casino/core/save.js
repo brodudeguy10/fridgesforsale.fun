@@ -68,7 +68,7 @@ export class Save {
     this.d.chips -= n; this.bank().give(n); this.write(); this.emit();
     return { ok:true, msg:n.toLocaleString() + ' fridges sent upstairs' };
   }
-  egg(k){ if(this.d.eggs[k]) return false; this.d.eggs[k] = Date.now(); this.write(); return true; }
+  egg(k){ /* the fridge door hears about every secret */ try{ if(window.ACH) ACH.egg(k); }catch(e){} if(this.d.eggs[k]) return false; this.d.eggs[k] = Date.now(); this.write(); return true; }
   logLine(t){ this.d.log.unshift({ t:Date.now(), s:t }); if(this.d.log.length > 40) this.d.log.length = 40; }
   reset(){ this.d = clone(DEF); this.d.firstVisit = Date.now(); this.write(); this.emit(); }
 }

@@ -35,6 +35,13 @@
   function trim(r, keep) { var n = r.arrests.length; r.arrests.forEach(function (a, i) { if (i < n - keep && a.interview && a.interview.transcript) { a.interview.transcript = null; a.interview.lost = true; } }); }
   REC.save = function (r) {
     trim(r, 12);
+    /* the fridge door: what the file says about you */
+    var A = null; try { A = top.ACH; } catch (e) {}
+    if (A && r && r.arrests) {
+      try { if (r.arrests.length >= 5) A.hit('frequent_flyer'); } catch (e) {}
+      try { if (r.arrests.some(function (a) { return a.sentence && (a.sentence.totalMonths || 0) >= 12000; })) A.hit('consecutive'); } catch (e) {}
+      try { if (r.arrests.length && REC.aka(r).length) A.hit('aka'); } catch (e) {}
+    }
     try { localStorage.setItem(RKEY, JSON.stringify(r)); return true; }
     catch (e) { trim(r, 3); try { localStorage.setItem(RKEY, JSON.stringify(r)); return true; } catch (e2) { return false; } }
   };

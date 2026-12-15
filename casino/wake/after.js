@@ -47,7 +47,7 @@ export function applyAfter(C, W){
   /* ---------- the man in tape walked home ---------- */
   { const fm = new THREE.MeshBasicMaterial({ color:0xb89a62, transparent:true, opacity:0.85, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 });
     const steps = []; let x = -20.35, z = -13.4, k = 0;
-    const goal = [-29.6, 9];
+    const goal = [-29.6, 9]; out.paintedDoor = goal;
     while(Math.hypot(goal[0] - x, goal[1] - z) > 0.6 && k < 80){ const a = Math.atan2(goal[1] - z, goal[0] - x); x += Math.cos(a)*0.55; z += Math.sin(a)*0.55; const side = k % 2 ? 1 : -1; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.22), fm); m.rotation.x = -Math.PI/2; m.rotation.z = -a + Math.PI/2; m.position.set(x + Math.cos(a + Math.PI/2)*0.1*side, 0.01, z + Math.sin(a + Math.PI/2)*0.1*side); scene.add(m); steps.push(m); k++; }
   }
   /* ---------- the carpet's been cleaned. mostly. ---------- */
@@ -64,6 +64,6 @@ export function applyAfter(C, W){
     if(!back && cups.closeFor) cups.closeFor(S.ending === 'stopped' ? 'EVIDENCE · DO NOT TOUCH' : 'OUT OF BUSINESS');
     if(back && cups.backLine) cups.backLine(S.ending === 'stopped' ? 'out on bail. no hard feelings. okay. some feelings.' : 'hey. hey you. long time. ...what? i\'ve been here the whole time.');
   }
-  out.update = (dt, t)=>{ if(out.knock) out.knock(dt); if(out.flames) out.flames.forEach((f, i)=>{ f.scale.y = 1.6 + Math.sin(t*13 + i*2)*0.4; f.position.x += Math.sin(t*9 + i)*0.0003; }); };
+  out.update = (dt, t)=>{ if(out.knock) out.knock(dt); if(out.paintedDoor){ const cp = C.camera.position; if(Math.hypot(cp.x - out.paintedDoor[0], cp.z - out.paintedDoor[1]) < 1.9){ out.paintedDoor = null; try{ ACH.hit('painted_door'); }catch(e){} } } if(out.flames) out.flames.forEach((f, i)=>{ f.scale.y = 1.6 + Math.sin(t*13 + i*2)*0.4; f.position.x += Math.sin(t*9 + i)*0.0003; }); };
   return out;
 }

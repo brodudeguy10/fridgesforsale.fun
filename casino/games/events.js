@@ -133,7 +133,7 @@ export function init(C){
         else if(st.t > 6 && st.phase === 1){ st.phase = 2; set(1); neon(true); C.audio.tone({ f:60, f2:240, d:1.2, g:0.08, type:'sawtooth', filt:'lowpass', ff:900 }); }
       }, end:()=>{ set(1); neon(true); C.lightsBusy = false; pa('sorry about that, folks. somebody in the kitchen left the big fridge open and the whole building felt it.', 5); } };
     } },
-    wedding:{ w:1.2, can:()=>!ev.actors.some(a=>a.tag === 'wedding'), run:()=>{
+    wedding:{ w:1.2, can:()=>!ev.actors.some(a=>a.tag === 'wedding'), run:()=>{ try{ ACH.hit('just_married'); }catch(e){}
       const bride = actor({ style:'french', color:'#fbfbf8', acc:['crown'], eye:'#ff7ad0' }, 'THE BRIDE', 0, 20.6, { speed:0.85, yaw:Math.PI, tag:'wedding' });
       /* a veil */
       const veil = new THREE.Mesh(new THREE.ConeGeometry(bride.F.w*0.55, bride.F.h*0.8, 16, 1, true), new THREE.MeshStandardMaterial({ color:0xffffff, transparent:true, opacity:0.45, roughness:0.6, side:THREE.DoubleSide, depthWrite:false }));
@@ -192,7 +192,7 @@ export function init(C){
             st.amt = Math.min(600, Math.max(50, Math.floor(C.save.chips*0.06)));
             C.save.take(st.amt);
             C.audio.chip(gp, 2); C.audio.whoosh && C.audio.whoosh();
-            C.hud.toast('hey! somebody just lifted ' + C.fmt(st.amt) + ' chips. the one in the beanie, running for the doors', 'lose');
+            try{ ACH.hit('lifted'); }catch(e){} C.hud.toast('hey! somebody just lifted ' + C.fmt(st.amt) + ' chips. the one in the beanie, running for the doors', 'lose');
             C.hud.big('-' + C.fmt(st.amt), '#ff4a4a', 1400);
             st.mode = 'flee'; th.speed = 3.3; th.F.face.set('laugh', 60); arrow.visible = true;
             goTo(th, 0, 20.8); th.onArrive = ()=>{ st.mode = 'escaped'; };

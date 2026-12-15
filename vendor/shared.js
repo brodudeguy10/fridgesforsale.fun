@@ -198,6 +198,7 @@ window.startHorrorGame = function(){
 (function(){
   let q = '';
   try{ q = new URLSearchParams(location.search).get('vendor') || ''; }catch(e){}
+  if(q){ try{ ACH.hit('staff_basement'); }catch(e){} }
   if(!q) return;
   q.split(',').forEach(raw=>{
     const f = raw.trim().toLowerCase();

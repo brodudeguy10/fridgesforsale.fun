@@ -294,6 +294,7 @@ function reelStep(dt){
 }
 function caught(){
   const f = G.fish, perfect = G.reel.perfect; G._perfect = perfect;
+  /* the fridge door */ try{ const A = window.ACH; if(A){ if(f.id === 'ren38') A.hit('ren_fish'); if(f.id === 'leviathan') A.hit('leviathan'); if(f.beh === 'glitch') A.hit('missingno'); if(S.loc === 'abyss') A.hit('abyss'); if(f.id === 'hank') A.flag('fish_hank'); if(f.id === 'coldfeet') A.flag('fish_coldfeet'); } }catch(e){}
   const size = +(f.size[0] + (f.size[1] - f.size[0])*Math.pow(Math.random(), 1.6)*(perfect ? 1.15 : 1)).toFixed(1);
   const sz = Math.min(f.size[1]*1.08, size);
   const avg = (f.size[0] + f.size[1])/2 || 1;

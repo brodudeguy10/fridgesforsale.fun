@@ -78,6 +78,7 @@ export function init(C){
     const save = window.FISHING && FISHING.save ? FISHING.save() : JSON.parse(localStorage.getItem('fridgefish_v1') || 'null');
     const F = window.FISHDATA ? FISHDATA.FISH : [];
     const caught = save && save.dex ? Object.keys(save.dex).map(id=>F.find(f=>f.id === id)).filter(Boolean) : [];
+    C.tankMine = caught.length;
     caught.sort((a,b)=>b.rar - a.rar).slice(0, 24).forEach((f, i)=>{
       const cv = T.canvas(160, 100), g = cv.getContext('2d');
       if(window.FISHING && FISHING.paint) FISHING.paint(g, f, 160, 100, false);
@@ -155,7 +156,7 @@ export function init(C){
     C.hud.fade(0, 2500);
     C.hud.say('DOORMAN', lost ? "morning. you slept on the bench. your wallet looks " + lost + " chips lighter. that's not on me." : "morning. you slept on the bench. you didn't have anything to lose. respect.", 7);
   };
-  C.world.interact.push({ pos:new THREE.Vector3(cx, 1.3, cz), r:A.rOut + 1.4, text:()=>'order a drink or talk to GUS', use:order, enabled:()=>{ const d = Math.hypot(C.player.pos.x - cx, C.player.pos.z - cz); return d < A.rOut + 1.2; } });
+  C.world.interact.push({ pos:new THREE.Vector3(cx, 1.3, cz), r:A.rOut + 1.4, text:()=>{ if(C.tankMine){ try{ ACH.hit('tank'); }catch(e){} } return 'order a drink or talk to GUS'; }, use:order, enabled:()=>{ const d = Math.hypot(C.player.pos.x - cx, C.player.pos.z - cz); return d < A.rOut + 1.2; } });
   C.world.aquarium = { water, glassC, fish, cx, cz, tankR, tankLight, bubbles, broken:false };
   return {
     name:'bar', bt,

@@ -258,6 +258,7 @@
     var wanted = rap().wanted, cold = !!(wanted && wanted.copsKilled);
     if (cold) tier = Math.max(tier, 3);
     if (TR.forceTier) tier = TR.forceTier;
+    /* the fridge door */ try { top.ACH.flag('raid'); if (tier >= 4) top.ACH.hit('wall_in'); } catch (e) {}
     R0.on = true; R0.resisted = false; R0.hot = false; R0.tier = tier; R0.startTier = tier; R0.wave = 0; R0.t0 = G.t; R0.from = o.from || 'heat'; R0.sev = sv; R0.killedThisRaid = 0; R0.arresting = false; R0.said = {}; R0.cold = cold;
     R0.roe = cold ? 2 : tier >= 3 ? 1 : 0;
     newYou(); HT.hold = true; HT.v = 100; HT.quietOutside();

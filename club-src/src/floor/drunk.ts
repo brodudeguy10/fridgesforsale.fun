@@ -13,6 +13,7 @@
    hangover is waiting when you come back: every kick hurts.
    water helps the hangover. another slushie hides it.
 ============================================================ */
+import { ach } from '../ach';
 import type { Engine } from '../audio/engine';
 import { h, hands } from '../ui/dom';
 
@@ -87,13 +88,15 @@ export class Drunk {
   /* ------------------------------------------------ every frame. kick: 1 on the beat, falling to 0 */
   update(dt: number, kick: number) {
     this.t += dt; if (this.gone) return;
+    /* the fridge door: a quarter hour in the club on water and nothing else */
+    if (!this.ddDone && !this.slushed && this.water > 0 && this.t >= 900) { this.ddDone = true; ach('designated_driver'); }
     // the cup in your hand
     if (this.sipping >= 0) {
       const c = this.cups[this.sipping], sip = Math.min(c.fill, dt / 6.5);
       c.fill -= sip; this.sipT += dt;
-      if (c.kind === 'slush') this.stomach += c.dose * sip;
+      if (c.kind === 'slush') { this.stomach += c.dose * sip; this.slushed = true; }
       else { this.water += sip; this.hang = Math.max(0, this.hang - sip * 0.18); }
-      if (c.kind === 'slush' && this.hang > 0.1 && !this.hairSaid) { this.hairSaid = true; this.pop?.('HAIR OF THE DOG', 'the headache backs off. for now', 'dim'); }
+      if (c.kind === 'slush' && this.hang > 0.1 && !this.hairSaid) { this.hairSaid = true; this.pop?.('HAIR OF THE DOG', 'the headache backs off. for now', 'dim'); ach('hair_of_dog'); }
       if (c.kind === 'slush' && this.sipT > 2.3) this.brainFreeze();
       if (c.fill <= 0.005) { c.fill = 0; c.refill = 22; this.sipStop(); }
     }
@@ -123,7 +126,7 @@ export class Drunk {
     else if (b > 0.22) { this.blackCool -= dt * b * 4; if (this.blackCool <= 0) { this.blackCool = 25 + Math.random() * 25; this.blacked = true; this.blackT = 1.5 + Math.random() * 2.5; this.fx.black.classList.add('on'); this.sipStop(); } }
     // the floor. you sleep some of it off on the curb (stomach empties, BAC comes down to drunk-not-dying) so coming
     // straight back gets you STILL DRUNK and then the hangover, instead of hitting the floor again on the first frame
-    if (b >= 0.32 && !this.gone) { this.gone = true; this.sipStop(); this.fx.black.classList.add('on'); this.pop?.('YOU HIT THE FLOOR', 'the bouncer carries you out', 'bad'); this.stomach = 0; this.bac = Math.min(this.bac, 0.12); this.peak = Math.max(this.peak, 0.32); this.hang = 1; this.save(); setTimeout(() => this.onOut?.('passed out'), 2600); }
+    if (b >= 0.32 && !this.gone) { this.gone = true; this.sipStop(); this.fx.black.classList.add('on'); this.pop?.('YOU HIT THE FLOOR', 'the bouncer carries you out', 'bad'); ach('floor_model'); this.stomach = 0; this.bac = Math.min(this.bac, 0.12); this.peak = Math.max(this.peak, 0.32); this.hang = 1; this.save(); setTimeout(() => this.onOut?.('passed out'), 2600); }
     // the readout on the counter
     const lbl = `BAC <b>${b.toFixed(3)}</b> · ${this.state}`; if (lbl !== this.label) { this.label = lbl; this.fx.bac.innerHTML = lbl; this.fx.bac.className = 'bac ' + this.state.split(' ')[0].toLowerCase(); }
     this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 5; this.save(); }
@@ -136,11 +139,12 @@ export class Drunk {
   private brainFreeze() {
     this.sipStop(); this.lock = 3.5; this.stomach += 0.004;
     this.fx.brain.classList.remove('on'); void this.fx.brain.offsetWidth; this.fx.brain.classList.add('on');
-    this.beep(2800, 2200, 0.5, 0.09); this.pop?.('BRAIN FREEZE', 'slow down', 'ice');
+    this.beep(2800, 2200, 0.5, 0.09); this.pop?.('BRAIN FREEZE', 'slow down', 'ice'); ach('brain_freeze');
   }
 
   /* ------------------------------------------------ it remembers you */
   private greet: [string, string] | null = null;
+  private slushed = false; private ddDone = false;
   /** what last night left you with, said once you're inside and the room is up */
   hello() { const g = this.greet; this.greet = null; if (g) setTimeout(() => this.pop?.(g[0], g[1], 'dim'), 1600); }
   save() {

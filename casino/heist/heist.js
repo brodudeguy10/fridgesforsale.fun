@@ -411,7 +411,7 @@ class Heist {
         for(let i=0;i<2;i++){ cl.F.armR.rotation.x = -2.8; cl.fireAt('player-up'); const up = m.clone().add(new THREE.Vector3(R(-1, 1), 0, R(-1, 1))); up.y = 6.45; C.gore.tracer(m, up); C.gore.debrisBurst(up, 10, '#e8e0d0', new THREE.Vector3(0, -1, 0)); C.gore.mistPuff(up, '#e8e0d0', 4, { grav:2, size:0.2 }); C.audio.heist.gun('revolver', m, { vol:1.2 }); await C.tweens.sleep(0.32); }
         cl.say(LINES.loud, 2.5);
       }
-      C.hh.big('EVERYBODY GET DOWN', 'the fridge palace job', '', 2600);
+      C.hh.big('EVERYBODY GET DOWN', 'the fridge palace job', '', 2600); try{ ACH.hit('everybody_down'); ACH.flag('heist'); }catch(e){}
       C.audio.heist.shout(null, true);
       C.crowd.goLoud();
       this.vibe('heist');
@@ -688,7 +688,7 @@ class Heist {
       C.gore.spill(cl.pos.clone().setY(0.5), new THREE.Vector3(0, 1, 0), { n:14, sauce:18 });
       C.audio.heist.squelch(cl.pos, true);
       if(cl.F.door){ const dr = cl.F.door; C.tweens.add({ dur:0.25, update:k=>{ dr.rotation.y = -0.9 - k*1.3; } }); }
-      this.saveH.clementDead = true;
+      this.saveH.clementDead = true; try{ ACH.hit('knew_how'); }catch(e){}
     }
     if(!this.ok(tok)) return;
     /* the bag is on the floor */
@@ -718,7 +718,7 @@ class Heist {
     cl.F.group.visible = false; cl.mode = 'gone';
     this.lightsMode('emergency');
     C.hud.say('', 'when the lights come back, clement is gone. there\'s a single tally mark scratched into the marble where he was.', 6);
-    this.saveH.vendorKill = true; this.saveH.clementDead = true; C.save.egg('mine');
+    this.saveH.vendorKill = true; this.saveH.clementDead = true; try{ ACH.hit('knew_how'); }catch(e){} C.save.egg('mine');
     try{ if(window.VENDOR) VENDOR.patch(m=>{ m.heistFavor = (m.heistFavor || 0) + 1; }); }catch(e){}
     await this.wait(1, tok);
   }
@@ -773,7 +773,7 @@ class Heist {
     C.engine.finish.uniforms.uSat.value = 0.1;
     await C.tweens.sleep(1.4);
     C.audio.heist.heartbeat(false);
-    const r = await C.hh.card(`<h1>DEFROSTED</h1><p>${pick(['your coolant is on the carpet.', 'you leaked out in the middle of the casino floor.', 'somebody is going to mop you up.', 'the house always wins. today the house had help.'])}</p><p style="opacity:.6">checkpoint: ${this.cp ? this.cp.name : 'none'}</p>`, [{ t:'TRY AGAIN FROM THE CHECKPOINT', gold:true }, { t:'WALK AWAY' }]);
+    try{ ACH.hit('out_of_coolant'); }catch(e){} const r = await C.hh.card(`<h1>DEFROSTED</h1><p>${pick(['your coolant is on the carpet.', 'you leaked out in the middle of the casino floor.', 'somebody is going to mop you up.', 'the house always wins. today the house had help.'])}</p><p style="opacity:.6">checkpoint: ${this.cp ? this.cp.name : 'none'}</p>`, [{ t:'TRY AGAIN FROM THE CHECKPOINT', gold:true }, { t:'WALK AWAY' }]);
     if(r === 0) this.restore();
     else this.abandon(true);
   }

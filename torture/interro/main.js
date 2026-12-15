@@ -510,6 +510,7 @@
   /* ---------------- the end: you walk, or you don't */
   function end(verdict, r) {
     if (S.done) return;
+    /* the fridge door */ try { if (S.turns && S.turns.length >= 3 && S.turns.every(function (t) { return !t.you; })) top.ACH.hit('remain_silent'); } catch (e) {} 
     S.done = true; busy = true; U.busy(true, ''); U.lock(true); U.closeAll && U.closeAll(); stopRoom();
     if (S.lawyer && S.lawyer.here) verdict = 'jail';
     /* unfit is a walk, with an asterisk */
@@ -551,6 +552,7 @@
   /* ---------------- out the front: across the bullpen and through the exit, with a detective's keys (or not) */
   function endKeys(mode) {
     if (S.done) return;
+    /* the fridge door */ try { if (S.turns && S.turns.length >= 3 && S.turns.every(function (t) { return !t.you; })) top.ACH.hit('remain_silent'); } catch (e) {} 
     S.done = true; busy = true; U.busy(true, ''); U.lock(true); stopRoom();
     var how = S.freedBy && /keys/.test(S.freedBy) || S.ring ? 'keys' : S.freedBy && /pen/.test(S.freedBy) ? 'pen' : S.freedBy ? 'cuffkey' : 'keys';
     var own = S.ring ? D.get(S.ring.from) : null, ownName = S.ring ? S.ring.name : null;

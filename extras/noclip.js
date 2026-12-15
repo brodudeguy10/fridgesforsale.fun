@@ -164,9 +164,13 @@
     var ok = false; try { ok = handle.enter({ onExit: back }); } catch (e) { S.error = String(e && e.message || e); }
     if (!ok) { S.inside = false; disarm(); try { handle.dispose(); } catch (e) {} handle = null; return; }
     hold();
+    /* the fridge door: you're in, and if the floor gives you're further in. nothing may show down there, so these wait for the way back */
+    try { if (window.ACH) { ACH.later('wrong_floor'); var L = handle; S.achPoll = setInterval(function () { if (!S.inside) { clearInterval(S.achPoll); return; } if (L && L.l1on) { ACH.later('wrong_floor_again'); clearInterval(S.achPoll); } }, 1000); } } catch (e) {}
   }
   function back(info) {
     S.inside = false; S.info = info || null; handle = null;
+    /* the fridge door: the only way back is the door, so this is getting out */
+    try { clearInterval(S.achPoll); if (window.ACH) { if (info && info.level === 1) ACH.later('wrong_floor_again'); ACH.later('sales_floor'); setTimeout(function () { ACH.flush('you were somewhere else'); }, 1500); } } catch (e) {}
     disarm(); release();
     try { if (info && info.fridge) localStorage.setItem('level0.fridge', '1'); } catch (e) {}
     try { window.dispatchEvent(new CustomEvent('level0:exit', { detail: info || {} })); } catch (e) {}

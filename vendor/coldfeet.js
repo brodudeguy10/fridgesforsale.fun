@@ -401,6 +401,7 @@ function clampI(v,a,b){ return v<a?a:(v>b?b:v); }
 function go(id){
   clearTimeout(autoTimer);
   if(typeof id === 'function') id = id(state);
+  if(id === 'bye_late'){ try{ ACH.hit('go_to_bed'); }catch(e){} }
   if(!id){ return finish(opts.fallbackEnd || 'friends'); }
   if(id === '@hub' && opts.hub) id = opts.hub;
   const n = SCRIPT[id];
@@ -595,6 +596,8 @@ function siteDeath(fw){
   if(fw){ const f = document.getElementById('hgFarewell'); if(f){ f.textContent = fw; f.style.display = 'block'; } }
 }
 function finish(type){
+  /* the fridge door: every way it ends is a magnet */
+  try{ const M = { good:'coaster', friends:'opened_it', bad:'count_to_ten', cursed:'keep_things', unplug:'nothing_hums', plug:'compressor' }; if(M[type]) ACH.hit(M[type]); if(/^(good|friends|bad|cursed)$/.test(type)) ACH.flag('vn_done'); }catch(e){}
   if(typeof onDone === 'function'){ const f = onDone; onDone = null; return f(type); }
   close();
 }

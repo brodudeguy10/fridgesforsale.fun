@@ -993,8 +993,11 @@ function updateVendor(dt){
   if(exposure >= 1 && !god) return caught('stare');
 
   /* hiding */
+  if(!P.hidden) P.achNear = false;
   if(P.hidden){
     const hd = P.hidden;
+    /* the fridge door: he came within arm's reach and walked on */
+    { const dv = d2(ven.x, ven.y, P.x, P.y); if(dv < 2.6) P.achNear = true; else if(P.achNear && dv > 10){ P.achNear = false; try{ ACH.hit('held_breath'); }catch(e){} } }
     if(ven.hideTarget === hd && d2(ven.x, ven.y, hd.x + hd.fx*0.9, hd.y + hd.fy*0.9) < 0.5 && !god) return caught('found');
   } else if(pd < 0.6 && !god){
     return caught('touch');
@@ -1078,7 +1081,7 @@ function updatePlayer(dt){
   }
 
   /* the light */
-  P.lamp = Math.max(0.16, P.lamp - dt*0.0055);
+  P.lamp = Math.max(0.16, P.lamp - dt*0.0055); if(P.lamp <= 0.1601){ try{ ACH.hit('dead_batteries'); }catch(e){} };
   P.shakeCD -= dt;
   if(P.flickT > 0){ P.flickT -= dt; P.flick = Math.random() < 0.5 ? 0.05 : 0.6; }
   else P.flick = 1;
@@ -1554,6 +1557,7 @@ function caught(kind){
   const m = V.patch(mm=>{ mm.deaths++; if(found > mm.bestChamber) mm.bestChamber = found; });
   mem = m;
   const seventh = m.relationship !== 'together' && m.deaths >= 7;
+  /* the fridge door */ try{ ACH.hit('no_refunds'); if(kind === 'stare') ACH.hit('dont_stare'); if(seventh) ACH.hit('cold_feet'); }catch(e){}
   scareCv.classList.add('on');
   A.scare();
   const t0 = performance.now();
@@ -1710,12 +1714,12 @@ function win(){
   A.doorOpen();
   hideText();
   if(tagMode){
-    V.patch(m=>{ m.tagModeWins++; });
+    V.patch(m=>{ m.tagModeWins++; }); try{ ACH.hit('six_tags'); }catch(e){}
     root.classList.add('vbWhiteOut');
     setTimeout(()=>{ A.stop(); teardown(false); root.classList.remove('vbWhiteOut'); if(V.startCheckin) V.startCheckin({ fromTag:'won' }); else V.resumeSite(); }, 2200);
     return;
   }
-  const m = V.patch(mm=>{ mm.escaped++; mm.bestChamber = Math.max(mm.bestChamber, 6); });
+  const m = V.patch(mm=>{ mm.escaped++; mm.bestChamber = Math.max(mm.bestChamber, 6); }); try{ ACH.hit('got_out'); }catch(e){}
   root.classList.add('vbWhiteOut');
   setTimeout(()=>{
     ui.vbWin.classList.add('on');

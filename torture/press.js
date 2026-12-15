@@ -174,7 +174,7 @@
     var start = (a.date || Date.now()) + 120000, dets = (a.detectives || []).join(', ');
     var out = [], gap = null, lostN = 0, lost0 = null, lost1 = null, lostOver = false;
     var mark = function (x) { return '[' + x.toUpperCase() + ']'; };
-    var flush = function (tEnd) { if (gap) { out.push({ k: 'gap', t0: gap.t0, t1: tEnd, n: gap.n, why: gap.why }); gap = null; } };
+    var flush = function (tEnd) { if (gap) { out.push({ k: 'gap', t0: gap.t0, t1: tEnd, n: gap.n, why: gap.why }); gap = null; try { top.ACH.hit('off_record'); } catch (e) {} } };
     t.forEach(function (l) {
       /* what nobody saw never made it to paper; what the snapped tape took is one line, where it used to be */
       if (l.secret) return;
@@ -223,6 +223,7 @@
 
   /* ---------------- the card he slaps on the table */
   P.bizcard = function (calls, kind) {
+    /* the fridge door: barry's card, full */ try { if (kind !== 'celeste' && (calls | 0) >= 10) top.ACH.hit('tenth_free'); } catch (e) {}
     /* hers: heavy cream stock, no name, no slogan, a phone number. the back is blank */
     if (kind === 'celeste') return '<div class="bc-wrap"><div class="bc f cel"><div class="ph">555&middot;0142</div></div><div class="bc b cel"><small>(blank. heavy. it feels expensive in a way that makes you nervous.)</small></div></div>';
     calls = Math.max(1, calls | 0);

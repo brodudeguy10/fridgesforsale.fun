@@ -370,6 +370,7 @@ export class Wake {
     if(!this.canStart()) return;
     this.tabTonight = (this.tabTonight || 0) + amount;
     const hit = this.tabTonight >= 5000 || streak >= 5 || (S.tab >= 15000 && !S.runs);
+    if(hit){ try{ ACH.hit('nicky_perfect'); }catch(e){} }
     S.tab = (S.tab || 0) + amount; C.save.write();
     if(hit) this.arm();
   }

@@ -338,6 +338,8 @@ class Escape {
     const hole = document.createElement('i'); hole.className = 'fp-hole'; hole.style.left = x + 'px'; hole.style.top = y + 'px'; hole.style.transform = `rotate(${R(0, 360)}deg) scale(${R(0.8, 1.2)})`; this.holes.appendChild(hole);
     if(this.holes.childElementCount > 220) this.holes.firstChild.remove();
     const box = el.closest('button, #fridgeCounter, #header, #musicPlayer, #vendorBox, #rouletteContainer, #paintContainer, #economyBox, #rightUI') || el;
+    /* the fridge door: VANDAL, a hole in every button you can see */
+    try{ const bt = el.closest('button'); if(bt && window.ACH){ (this.achBtns = this.achBtns || new Set()).add(bt); const all = [...document.querySelectorAll('button')].filter(b=>{ if(b.closest('#fd-door, .fd-toasts, [id^="fp"], [class*="fp-"]')) return false; const r = b.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth && getComputedStyle(b).visibility !== 'hidden'; }); if(all.length >= 4 && all.every(b=>this.achBtns.has(b))) ACH.hit('vandal'); } }catch(e){}
     box.classList.remove('fp-shake'); void box.offsetWidth; box.classList.add('fp-shake');
     this.spark(x, y, 5); this.sfx.burst(2200, 2, 'bandpass', 0.001, 0.05, 0.3, 0, (x/W() - 0.5)*1.4);
     if(el.closest('#header')){ this.signHits++; if(this.signHits === 3){ document.getElementById('header').classList.add('fp-nail'); this.sfx.tone(600, 200, 0.4, 0.1, 'triangle'); this.floatText(x, y + 40, 'one nail left'); } }
@@ -678,7 +680,7 @@ class Escape {
       H.lastEscape = how || 'van';
       localStorage.setItem('fridgepalace_v1', JSON.stringify(s));
     }catch(e){}
-    try{ if(window.MKT && MKT.heistEvent) MKT.heistEvent('escaped', total); }catch(e){}
+    try{ if(window.MKT && MKT.heistEvent) MKT.heistEvent('escaped', total); }catch(e){} try{ ACH.hit('front_door'); }catch(e){}
     if(this.tick) this.tick.querySelector('span').textContent = 'LIVE · THE SUSPECT GOT AWAY · ' + fmt(total) + ' FRIDGES UNACCOUNTED FOR · THE FRIDGE PALACE IS CLOSED FOR REPAIRS · POLICE "LOOKING INTO IT" · ';
     const B = P.breakdown || {};
     const rows = [['the floor', B.floor], ['doug\'s bag', B.cage], ['chip trays', B.tables], ['the vault', B.vault], ['gold bars', B.gold], ['slot coins', B.slots]].filter(r=>r[1] > 0).map(r=>`<tr><td>${r[0]}</td><td>${fmt(r[1])}</td></tr>`).join('');

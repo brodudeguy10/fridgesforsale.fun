@@ -32,7 +32,7 @@ export class WakeDebug {
     hookConsole(); current = this;
   }
   dispose(){ if(current === this) current = null; }
-  toggle(){ this.on = !this.on; this.W.debugOn = this.on; this.grp.visible = this.on; this.el.style.display = this.on ? '' : 'none'; this.C.hud.toast(this.on ? 'wakedebug on · type it again to hide' : 'wakedebug off'); if(!this.on){ this.clearLines(); } }
+  toggle(){ this.on = !this.on; if(this.on){ try{ ACH.hit('staff_palace'); }catch(e){} } this.W.debugOn = this.on; this.grp.visible = this.on; this.el.style.display = this.on ? '' : 'none'; this.C.hud.toast(this.on ? 'wakedebug on · type it again to hide' : 'wakedebug off'); if(!this.on){ this.clearLines(); } }
   clearLines(){ this.lines.children.slice().forEach(l=>{ this.lines.remove(l); l.geometry.dispose(); l.material.dispose(); }); }
   line(pts, col){ if(pts.length < 2) return; const g = new THREE.BufferGeometry().setFromPoints(pts); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color:col, depthTest:false, transparent:true, opacity:0.9, toneMapped:false, fog:false, linewidth:2 })); l.renderOrder = 51; this.lines.add(l); }
   label(key, text, col){

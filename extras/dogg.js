@@ -24,6 +24,7 @@ function build(){
   tap.addEventListener('click', ()=>{ vid.muted = false; vid.play().catch(()=>{}); tap.style.display = 'none'; });
   el.appendChild(vid); el.appendChild(tap);
   document.body.appendChild(el);
+  try{ if(window.ACH) ACH.hit('t1620'); }catch(e){}
 }
 
 function start(offsetSec, key){
