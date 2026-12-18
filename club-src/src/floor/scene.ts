@@ -17,6 +17,7 @@ import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Crowd, type Dancer } from './crowd';
 import type { FightStage } from './fight';
+import { XMAS, ClubXmas } from './xmas';
 
 export interface FloorState {
   dt: number; t: number; beat: number; bpm: number; playing: boolean;
@@ -50,7 +51,7 @@ const glow = (c: THREE.Color, k: number) => new THREE.Color(c.r * k, c.g * k, c.
 export class Club implements FightStage {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera: THREE.PerspectiveCamera;
   readonly crowd: Crowd; private composer: EffectComposer; private bloom: UnrealBloomPass;
-  private tiles!: THREE.InstancedMesh; private tileCol = new THREE.Color();
+  private tiles!: THREE.InstancedMesh; private tileCol = new THREE.Color(); private xcol = new THREE.Color();
   private beams: { g: THREE.Group; m: THREE.ShaderMaterial; head: THREE.Mesh; pan: number; tilt: number; hit: THREE.Vector3; col: THREE.Color; i: number }[] = [];
   private fridge!: THREE.Group; private dots!: THREE.Points; private dotDirs: THREE.Vector3[] = []; private fridgeAng = 0;
   private haze: THREE.Mesh[] = []; private woofers: THREE.Mesh[] = []; private signMat!: THREE.MeshBasicMaterial; private boothStrip!: THREE.MeshBasicMaterial;
@@ -60,6 +61,7 @@ export class Club implements FightStage {
   private crowdLights = Array.from({ length: 6 }, () => ({ pos: new THREE.Vector3(), col: new THREE.Color() }));
   private beamPhase = 0; private drunkPass: ShaderPass; private after: AfterimagePass;
   private gear: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; home: THREE.Vector3; flying: boolean }[] = [];
+  private xmas: ClubXmas | null = null; private xsignT = 24;
   private fighter: THREE.Mesh | null = null; private fightK = 0; private fightOnNow = false; private leanX = 0; private duck = 0; private fighterTex: THREE.CanvasTexture | null = null;
 
   constructor(readonly canvasEl: HTMLCanvasElement) {
@@ -71,6 +73,7 @@ export class Club implements FightStage {
     const pm = new THREE.PMREMGenerator(this.renderer); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.12; pm.dispose();
     this.buildRoom(); this.buildFloor(); this.buildTruss(); this.buildFridge(); this.buildHaze(); this.buildSnow();
     this.crowd = new Crowd(this.scene);
+    if (XMAS) this.xmas = new ClubXmas(this.scene, this.fridge, this.woofers);
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.drunkPass = new ShaderPass(DRUNK); this.composer.addPass(this.drunkPass);
@@ -120,7 +123,7 @@ export class Club implements FightStage {
     const dress = small('DRESS COLD', '#ff5c8a', 3.2, 0.8, 84); dress.position.set(ROOM.x - 0.05, 3.6, 9); dress.rotation.y = -Math.PI / 2; S.add(dress);
     const nof = small('NO OUTSIDE FRIDGES', '#ffb340', 3.6, 0.9, 64); nof.position.set(-ROOM.x + 0.05, 3.5, 7); nof.rotation.y = Math.PI / 2; S.add(nof);
     const exit = small('EXIT', '#ff3b3b', 1.1, 0.28, 90); exit.position.set(-ROOM.x + 0.06, 2.9, 13.4); exit.rotation.y = Math.PI / 2; S.add(exit);
-    const open = small('OPEN 12 – 4', '#5dff9d', 1.8, 0.45, 80); open.position.set(-6.2, 2.6, ROOM.z1 - 0.06); open.rotation.y = Math.PI; S.add(open);
+    const open = XMAS ? small('NAUGHTY LIST ONLY', '#5dff9d', 2.4, 0.6, 62) : small('OPEN 12 – 4', '#5dff9d', 1.8, 0.45, 80); open.position.set(-6.2, 2.6, ROOM.z1 - 0.06); open.rotation.y = Math.PI; S.add(open);
     // the door
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.6, 1.6), new THREE.MeshStandardMaterial({ color: 0x1a1d26, roughness: 0.6, metalness: 0.4 })); door.position.set(-ROOM.x + 0.08, 1.3, 13.4); S.add(door);
     const doorLight = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.05), new THREE.MeshBasicMaterial({ color: glow(new THREE.Color('#ff5c5c'), 3), toneMapped: false })); doorLight.position.set(-ROOM.x + 0.17, 2.65, 13.4); doorLight.rotation.y = Math.PI / 2; S.add(doorLight);
@@ -326,6 +329,15 @@ export class Club implements FightStage {
       g.v.y -= 9.8 * dt; g.m.position.addScaledVector(g.v, dt); g.m.rotation.x += g.w.x * dt; g.m.rotation.y += g.w.y * dt; g.m.rotation.z += g.w.z * dt;
       if (g.m.position.y < 0.06) { g.m.position.y = 0.06; if (Math.abs(g.v.y) > 1.5) { g.v.y *= -0.35; g.v.x *= 0.6; g.v.z *= 0.6; g.w.multiplyScalar(0.5); } else { g.v.set(0, 0, 0); g.w.set(0, 0, 0); g.flying = false; } }
     }
+    // ---- FREEZEMAS: the lights on the beat, the floor's tree, the sign, snow from the ceiling all night
+    if (this.xmas) {
+      this.xmas.update({ t, dt, beat, live, frozen: fz, section: s.section, hype: s.hype, low: s.low, meltdown: s.meltdown });
+      if (!fz) {
+        if (Math.random() < 0.45) this.emitSnow(1, new THREE.Vector3((Math.random() - 0.5) * 20, 6.4, Math.random() * 17), new THREE.Vector3(0, -0.3, 0), 0.25, 14);
+        this.xsignT -= dt;
+        if (this.xsignT <= 0 && this.signT <= 0 && !s.meltdown) { this.xsignT = 36 + Math.random() * 24; const m = ['MERRY XMAS', 'HO HO HO', 'FREEZEMAS', 'NAUGHTY', 'SNOW DAY']; this.sign(m[Math.floor(Math.random() * m.length)], 5); }
+      }
+    }
     // ---- LED floor
     const col = this.tileCol, sec = s.section, hot = sec === 'drop', br = sec === 'break';
     for (let iz = 0; iz < TILE.nz; iz++) for (let ix = 0; ix < TILE.nx; ix++) {
@@ -338,7 +350,12 @@ export class Club implements FightStage {
       else if (sec === 'build') { const sweep = Math.exp(-Math.pow(((iz + bph * 2) % TILE.nz) - TILE.nz / 2, 2) * 0.3); v = 0.12 + s.build * (0.5 * sweep + 0.6 * kick * (iz < 3 ? 1 : 0.4)); }
       else { const ring = Math.exp(-Math.pow((d - bph * 7), 2) * 0.5); v = 0.1 + 0.75 * ring * energy + 0.1 * kick; }
       if (this.fightOnNow) { const rx = (TILE.x0 + (ix + 0.5)) - 0, rz = (TILE.z0 + (iz + 0.5)) - 4.4, rr = Math.hypot(rx * 0.8, rz); v = rr < 2.2 ? 0.08 + (rr > 1.6 ? 0.9 + kick * 0.6 : 0) : v * 0.35; c = rr < 2.2 ? cI : c; }
-      col.copy(c).multiplyScalar(v * 1.05); this.tiles.setColorAt(i, col);
+      col.copy(c).multiplyScalar(v * 1.05);
+      if (this.xmas && this.xmas.floorTree > 0.01 && !fz && !this.fightOnNow) {     // FREEZEMAS: a tree drawn in tiles
+        const pc = this.xmas.floorPix(ix, iz, t), k = this.xmas.floorTree;
+        if (pc) col.lerp(this.xcol.copy(pc).multiplyScalar(0.9 + kick * 0.5), k); else col.multiplyScalar(1 - 0.94 * k);
+      }
+      this.tiles.setColorAt(i, col);
     }
     this.tiles.instanceColor!.needsUpdate = true;
     // ---- the beams

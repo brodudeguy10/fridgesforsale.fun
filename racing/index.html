@@ -4,7 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>COLD START</title>
-  <script type="module" crossorigin src="./assets/index-CdltuG-S-fd1.js"></script>
+  <script>
+    /* christmas on the fridge site: december 1 through january 6. ?xmas=1 / ?xmas=0 on this page or the one that
+       opened it, or localStorage ffs_xmas on/off. in season it snows most nights, and SNOW joins the weather list */
+    window.__FFS_XMAS = (function () {
+      function q(s) { try { var v = new URLSearchParams(s).get('xmas'); return v === '1' ? true : v === '0' ? false : null; } catch (e) { return null; } }
+      var f = q(location.search);
+      if (f === null) { try { if (window.top && window.top !== window) f = q(window.top.location.search); } catch (e) {} }
+      if (f !== null) return f;
+      try { var o = localStorage.getItem('ffs_xmas'); if (o === 'on') return true; if (o === 'off') return false; } catch (e) {}
+      var d = new Date(), m = d.getMonth();
+      return m === 11 || (m === 0 && d.getDate() <= 6);
+    })();
+  </script>
+  <script type="module" crossorigin src="./assets/index-CdltuG-S-fd2.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-BOwPmMQg.css">
 </head>
 <body>

@@ -74,7 +74,7 @@ function drawPart(ctx, g, p) {
   }
   ctx.restore();
   if (t) for (const e of t.ends) (dummy(g) ? drawEndReal : drawEnd)(ctx, e, g, p);
-  if (p.kind === 'head') { if (dummy(g)) drawFaceReal(ctx, g, p); else drawFace(ctx, g, p); if (t && t.over) blit(ctx, t.over); if (g.hatOn && g.look.hat) drawHat(ctx, d.r * S, g.look.hatCol); }
+  if (p.kind === 'head') { if (dummy(g)) drawFaceReal(ctx, g, p); else drawFace(ctx, g, p); if (t && t.over) blit(ctx, t.over); if (g.hatOn && g.look.hat) R.hat(ctx, d.r * S, g.look.hatCol); }
   if (p.kind === 'hand') drawFingers(ctx, g, p);
   /* what an officer has on, over the part, in the part's own frame (torture/cops.js) */
   if (G.gear && (g.cop || g.det)) { try { G.gear(ctx, g, p); } catch (e) { G.err('gear', e); } }

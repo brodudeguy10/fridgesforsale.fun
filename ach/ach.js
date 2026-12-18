@@ -181,6 +181,8 @@ function unlock(id, quiet) {
   S.got[id] = now(); write();
   if (!quiet) toast(a); paintButton(); if (door) paintDoor(); if (steam) paintSteam(id);
   combos();
+  /* the last one: steam's blue ribbon */
+  if (!quiet && LIST.every(x => S.got[x.id]) && !S.flags.perfect_toast) { S.flags.perfect_toast = now(); write(); toast(null, { perfect: 1, sum: 1, kicker: 'fridgesforsale.fun', title: 'All Achievements Unlocked', text: LIST.length + ' of ' + LIST.length + '. Your fridge gets a blue ribbon.', life: 9000 }); }
   return true;
 }
 function combos() {
@@ -246,9 +248,19 @@ function hum(c, t, len) {
   f.connect(g); g.connect(VOL);
 }
 function beep(c, t) { const o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = 2900; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.005); g.gain.setValueAtTime(0.18, t + 0.09); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1); o.connect(g); g.connect(VOL); o.start(t); o.stop(t + 0.11); }
+function bell(c, t, f, len, v) {
+  /* one soft struck note: a sine with a quieter octave, quick in, long out */
+  [[1, v], [2, v * 0.22], [3.01, v * 0.06]].forEach(([m, g0]) => {
+    const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f * m;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(g0, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + len / m);
+    o.connect(g); g.connect(VOL); o.start(t); o.stop(t + len / m + 0.02);
+  });
+}
 function sfx(kind) {
   const c = ac(); if (!c) return; const t = c.currentTime + 0.01;
-  if (kind === 'unlock') { thup(c, t); clack(c, t + 0.16); }
+  if (kind === 'pop') { bell(c, t, 987.8, 0.55, 0.55); bell(c, t + 0.085, 1479.98, 0.75, 0.42); }
+  else if (kind === 'poprare') { bell(c, t, 987.8, 0.6, 0.5); bell(c, t + 0.085, 1479.98, 0.9, 0.42); [1975.5, 2489.0, 2960.0, 3951.1].forEach((f, i) => bell(c, t + 0.2 + i * 0.055, f, 0.5, 0.12)); }
+  else if (kind === 'unlock') { thup(c, t); clack(c, t + 0.16); }
   else if (kind === 'rare') { thup(c, t); clack(c, t + 0.16, 0.8); hum(c, t + 0.2, 1.6); }
   else if (kind === 'open') { thup(c, t); hum(c, t + 0.1, 1.2); }
   else if (kind === 'stick') clack(c, t, 1.1);
@@ -299,20 +311,31 @@ function paintMagnet(cv, a, got) {
 
 /* ------------------------------------------------------------ styles (injected into whichever document is showing) */
 const CSS = `
-.fd-toasts{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:2147483647;display:flex;flex-direction:column-reverse;gap:10px;pointer-events:none;align-items:center}
-.fd-toast{position:relative;display:flex;align-items:center;gap:12px;min-width:300px;max-width:min(460px,92vw);padding:10px 16px 10px 10px;border-radius:40px;background:linear-gradient(180deg,#26292e,#14161a);color:#f2f4f6;box-shadow:0 10px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.12);font:13px/1.25 "Trebuchet MS",Verdana,sans-serif;transform:translateY(140%) rotate(-2deg);opacity:0;transition:transform .42s cubic-bezier(.2,1.4,.4,1),opacity .25s}
+@font-face{font-family:"FD Sans";font-weight:100 1000;font-style:normal;font-display:swap;src:url("${BASE}ach/dmsans.woff2") format("woff2")}
+.fd-toasts{position:fixed;right:16px;bottom:16px;z-index:2147483647;display:flex;flex-direction:column-reverse;align-items:flex-end;gap:8px;pointer-events:none}
+.fd-toast{position:relative;display:flex;align-items:center;gap:12px;width:332px;max-width:calc(100vw - 32px);min-height:84px;padding:10px 14px 10px 10px;box-sizing:border-box;border-radius:4px;background:linear-gradient(180deg,rgba(42,47,56,.97),rgba(27,30,36,.97));box-shadow:0 0 0 1px rgba(255,255,255,.06),0 10px 28px rgba(0,0,0,.6);color:#dcdedf;font:430 13px/1.3 "Motiva Sans","FD Sans",Arial,Helvetica,sans-serif;text-align:left;-webkit-font-smoothing:antialiased;transform:translateY(calc(100% + 24px));opacity:0;transition:transform .38s cubic-bezier(.2,.9,.3,1),opacity .25s;pointer-events:auto;cursor:pointer;overflow:hidden}
 .fd-toast.in{transform:none;opacity:1}
-.fd-toast.out{transform:translateY(160%);opacity:0;transition:transform .35s ease-in,opacity .35s}
-.fd-toast canvas{width:52px;height:52px;flex:0 0 auto;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}
-.fd-toast .fd-k{font-size:10px;letter-spacing:.18em;color:#9fd8ff;text-transform:uppercase}
-.fd-toast .fd-n{font-weight:bold;font-size:15px;letter-spacing:.02em;margin:1px 0}
-.fd-toast .fd-d{font-size:12px;color:#b9c1c9}
-.fd-toast .fd-ft{margin-left:auto;padding-left:10px;text-align:center;font-weight:bold;font-size:17px;color:#fff;white-space:nowrap}
-.fd-toast .fd-ft small{display:block;font-size:9px;letter-spacing:.14em;color:#8fa3b4;font-weight:normal}
-.fd-toast.sec{background:linear-gradient(180deg,#1f3c52,#0f2131);box-shadow:0 10px 34px rgba(60,170,255,.35),inset 0 1px 0 rgba(255,255,255,.25)}
-.fd-toast.sec::after{content:"";position:absolute;inset:0;border-radius:40px;pointer-events:none;background:radial-gradient(circle at 12% 30%,rgba(255,255,255,.35) 0 1.5px,transparent 2px),radial-gradient(circle at 70% 70%,rgba(255,255,255,.25) 0 1px,transparent 1.5px),radial-gradient(circle at 88% 22%,rgba(255,255,255,.3) 0 1.2px,transparent 1.8px);background-size:38px 30px,52px 40px,46px 34px;opacity:.7;animation:fd-frost 3s linear forwards}
-@keyframes fd-frost{from{opacity:.9}to{opacity:.25}}
-.fd-toast.sum .fd-k{color:#ffd36e}
+.fd-toast.out{transform:translateX(calc(100% + 24px));opacity:0;transition:transform .34s ease-in,opacity .3s}
+.fd-toast .fd-i{position:relative;flex:0 0 64px;width:64px;height:64px}
+.fd-toast .fd-i img{display:block;width:64px;height:64px;border-radius:2px;box-shadow:0 0 5px rgba(0,0,0,.45)}
+.fd-toast .fd-tx{flex:1;min-width:0}
+.fd-toast .fd-k{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:16px;color:#b8bcbf}
+.fd-toast .fd-k svg{flex:0 0 auto;width:12px;height:13px;fill:currentColor}
+.fd-toast .fd-n{margin-top:2px;font-size:16px;line-height:20px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fd-toast .fd-d{margin-top:1px;font-size:12.5px;line-height:16px;color:#8b929a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fd-toast .fd-bar{position:absolute;left:0;bottom:0;height:2px;background:#1a9fff;opacity:.75;animation:fd-life linear forwards}
+@keyframes fd-life{from{width:100%}to{width:0}}
+.fd-toast.rare{background:linear-gradient(180deg,rgba(52,46,38,.97),rgba(29,27,25,.97));box-shadow:0 0 0 1px rgba(232,180,90,.35),0 10px 28px rgba(0,0,0,.6),0 0 22px rgba(224,160,60,.18)}
+.fd-toast.rare .fd-k{color:#e8b65a}
+.fd-toast.rare .fd-i img{box-shadow:0 0 0 1px rgba(255,219,150,.75),0 0 7px 2px rgba(232,170,74,.95),0 0 16px 5px rgba(212,150,60,.45)}
+.fd-toast.rare .fd-i::after{content:"";position:absolute;inset:0;border-radius:2px;pointer-events:none;background:linear-gradient(115deg,transparent 35%,rgba(255,240,200,.6) 48%,transparent 60%) 0 0/300% 100% no-repeat;mix-blend-mode:screen;animation:fd-glint 1.6s .35s ease-in-out 2}
+@keyframes fd-glint{from{background-position:130% 0}to{background-position:-60% 0}}
+.fd-toast.rare::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 10% 20%,rgba(255,230,170,.5) 0 1px,transparent 1.6px),radial-gradient(circle at 34% 78%,rgba(255,230,170,.45) 0 1px,transparent 1.6px),radial-gradient(circle at 70% 14%,rgba(255,230,170,.4) 0 1px,transparent 1.6px),radial-gradient(circle at 92% 64%,rgba(255,230,170,.45) 0 1px,transparent 1.6px);animation:fd-twinkle 1.4s ease-in-out infinite alternate}
+@keyframes fd-twinkle{from{opacity:.25}to{opacity:1}}
+.fd-toast.perfect{box-shadow:0 0 0 1px rgba(26,159,255,.45),0 10px 28px rgba(0,0,0,.6),0 0 24px rgba(26,159,255,.25)}
+.fd-toast.perfect .fd-k{color:#66c0f4}
+.fd-toast.sum .fd-i img{object-fit:contain;padding:6px;box-sizing:border-box;background:#16121a}
+@media (max-width:520px){.fd-toasts{right:8px;bottom:8px;left:8px;align-items:stretch}.fd-toast{width:auto;max-width:none}}
 #fdOpenBtn .fd-badge{display:inline-block;margin-left:5px;padding:0 5px;border-radius:8px;background:#e8463a;color:#fff;font-size:10px;line-height:15px;vertical-align:1px}
 #fdOpenBtn.fd-glow{animation:fd-glow 1.4s ease-in-out 4}
 @keyframes fd-glow{50%{box-shadow:0 0 0 3px #ffd36e,0 0 18px #ffd36e}}
@@ -375,27 +398,33 @@ function toastHost() {
 }
 const Q = []; let showing = 0;
 function toast(a, opts) {
-  if (!document.body) { S.pending.push(a.id); write(); return; }
+  if (!document.body) { if (a && BY[a.id]) { S.pending.push(a.id); write(); } return; }
   Q.push({ a, opts: opts || {} }); pump();
 }
+const TROPHY = '<svg viewBox="0 0 12 13" aria-hidden="true"><path d="M2.5 0h7v1.2H12v1.6c0 1.9-1.3 3.4-3 3.7-.5 1-1.3 1.7-2.3 1.9V10h2.1v1.4H2.2V10h2.1V8.4C3.3 8.2 2.5 7.5 2 6.5 1.3 6.2 0 4.7 0 2.8V1.2h2.5zM1.2 2.4v.4c0 1 .5 1.9 1.3 2.3V2.4zm9.6 0H9.5v2.7c.8-.4 1.3-1.3 1.3-2.3z"/></svg>';
 function pump() {
   while (showing < 3 && Q.length) {
     const { a, opts } = Q.shift(); showing++;
     const { doc, box } = toastHost();
-    const el = doc.createElement('div'); el.className = 'fd-toast' + (a && a.secret ? ' sec' : '') + (opts.sum ? ' sum' : '');
-    const cv = doc.createElement('canvas'); cv.width = 104; cv.height = 104; el.appendChild(cv);
-    const tx = doc.createElement('div');
-    const k = doc.createElement('div'); k.className = 'fd-k'; k.textContent = opts.kicker || (a && a.secret ? 'secret unlocked' : 'achievement unlocked');
-    const n = doc.createElement('div'); n.className = 'fd-n'; n.textContent = opts.title || a.name;
-    const d = doc.createElement('div'); d.className = 'fd-d'; d.textContent = opts.text || a.desc;
-    tx.append(k, n, d); el.appendChild(tx);
-    if (a) { const ft = doc.createElement('div'); ft.className = 'fd-ft'; ft.textContent = '+' + a.ft; const sm = doc.createElement('small'); sm.textContent = 'CU FT'; ft.appendChild(sm); el.appendChild(ft); }
-    paintMagnet(cv, a || { id: 'sum', area: 'fridge', secret: 0 }, true);
+    const real = a && BY[a.id], rare = real && gpct(a) < 10, life = opts.life || 5600;
+    const el = doc.createElement('div'); el.className = 'fd-toast' + (rare ? ' rare' : '') + (opts.sum ? ' sum' : '') + (opts.perfect ? ' perfect' : '');
+    el.setAttribute('role', 'status');
+    const ic = doc.createElement('div'); ic.className = 'fd-i'; const im = doc.createElement('img'); im.alt = '';
+    im.src = real ? icon(a, false) : BASE + 'apple-touch-icon.png'; ic.appendChild(im);
+    const tx = doc.createElement('div'); tx.className = 'fd-tx';
+    const k = doc.createElement('div'); k.className = 'fd-k';
+    k.innerHTML = TROPHY; k.appendChild(doc.createTextNode(opts.kicker ? (opts.sum ? opts.kicker : sent(opts.kicker)) : rare ? 'Rare Achievement Unlocked' : 'Achievement Unlocked'));
+    const n = doc.createElement('div'); n.className = 'fd-n'; n.textContent = opts.title || (real ? tname(a) : '');
+    const d = doc.createElement('div'); d.className = 'fd-d'; d.textContent = opts.text || (real ? sent(a.desc) : '');
+    tx.append(k, n, d);
+    const bar = doc.createElement('div'); bar.className = 'fd-bar'; bar.style.animationDuration = life + 'ms';
+    el.append(ic, tx, bar);
+    /* like steam: click one and it takes you to the list */
+    el.addEventListener('click', () => { try { el.remove(); } catch (e) {} if (doc === document && !document.fullscreenElement) openView(); });
     box.appendChild(el);
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
-    sfx(a && (a.secret || a.ft >= 50) ? 'rare' : 'unlock');
-    const life = opts.life || 4800;
-    setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); showing--; pump(); }, 420); }, life);
+    sfx(rare || opts.perfect ? 'poprare' : 'pop');
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); showing--; pump(); }, 380); }, life);
   }
 }
 
@@ -986,7 +1015,7 @@ function start() {
   if (found.length) {
     combos();
     const a = { id: 'sum', area: 'fridge', ft: found.reduce((s, id) => s + BY[id].ft, 0), secret: 0 };
-    toast(a, { sum: 1, kicker: 'the fridge door', title: (fresh ? 'you already had ' : 'caught up on ') + found.length + ' of these', text: 'from everything you did before the door was here. go look.', life: 7000 });
+    toast(a, { sum: 1, kicker: 'fridgesforsale.fun', title: found.length + (found.length === 1 ? ' Achievement Unlocked' : ' Achievements Unlocked'), text: fresh ? 'You earned these before anything was counting. Click to see them.' : 'Picked up from your game saves. Click to see them.', life: 7000 });
     if (btn) btn.classList.add('fd-glow');
   }
   if (!S.seen) { S.seen = 1; write(); }

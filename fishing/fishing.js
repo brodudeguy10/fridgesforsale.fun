@@ -358,11 +358,13 @@ function draw(dt){
   c.fillStyle = P.shore;
   if(S.loc === 'abyss'){ c.fillStyle = 'rgba(190,230,255,0.18)'; for(let i=0;i<40;i++){ const x = i*W/39, len = hz*(0.1 + hash(i*11)*0.35); c.beginPath(); c.moveTo(x - 12, 0); c.lineTo(x + 12, 0); c.lineTo(x + (hash(i)*6 - 3), len); c.fill(); } c.fillStyle = 'rgba(200,240,255,0.12)'; c.fillRect(0, hz - 26, W, 26); }
   else for(let i=0;i<26;i++){ const fw = W*(0.025 + hash(i*13)*0.03), fh = hz*(0.08 + hash(i*7)*0.22), fx = i*W/24 - 10; c.fillRect(fx, hz - fh, fw, fh); c.fillStyle = 'rgba(255,220,140,' + (dayAmt < 0.5 && hash(i*3) < 0.4 ? 0.35 : 0) + ')'; c.fillRect(fx + fw*0.75, hz - fh*0.7, 2, fh*0.2); c.fillStyle = P.shore; }
+  if(window.XMAS && XMAS.fishShore && S.loc !== 'abyss') try { XMAS.fishShore(c, W, H, hz, i=>{ const fw = W*(0.025 + hash(i*13)*0.03), fh = hz*(0.08 + hash(i*7)*0.22), fx = i*W/24 - 10; return [fx, hz - fh, fw, fh]; }, G.t, S.loc, dayAmt); } catch(e) {}
   if(S.loc === 'drain'){ c.fillStyle = '#1a1010'; c.fillRect(0, 0, W, hz); for(let y=0;y<hz;y+=28) for(let x=(y/28)%2*30;x<W;x+=60){ c.strokeStyle = 'rgba(0,0,0,0.5)'; c.strokeRect(x, y, 60, 28); } const bx = W*0.62, by = hz*0.25; c.fillStyle = '#ff3a2a'; c.beginPath(); c.arc(bx, by, 6, 0, 7); c.fill(); const g = c.createRadialGradient(bx, by, 2, bx, by, W*0.35); g.addColorStop(0, 'rgba(255,60,30,0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
   if(S.loc === 'puddle'){ const lx = W*0.1; c.fillStyle = '#111'; c.fillRect(lx, hz*0.25, 4, hz*0.75); c.fillRect(lx, hz*0.25, 30, 4); c.fillStyle = '#ffd98a'; c.fillRect(lx + 22, hz*0.25 + 4, 10, 4); if(dayAmt < 0.6){ const g = c.createRadialGradient(lx + 27, hz*0.28, 4, lx + 27, hz*0.28, H*0.5); g.addColorStop(0, 'rgba(255,210,120,0.22)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); } }
   /* water */
   const wg = c.createLinearGradient(0, hz, 0, H); wg.addColorStop(0, mix(P.water[0], P.day[0], dayAmt*0.4)); wg.addColorStop(1, P.water[1]);
   c.fillStyle = wg; c.fillRect(-10, hz, W + 20, H - hz + 10);
+  if(window.XMAS && XMAS.fishWater) try { XMAS.fishWater(c, W, H, hz, G.t, S.loc); } catch(e) {}
   c.strokeStyle = 'rgba(255,255,255,0.06)'; c.lineWidth = 1;
   for(let i=0;i<40;i++){ const y = hz + Math.pow(i/40, 1.6)*(H - hz), off = Math.sin(G.t*0.8 + i)*20, len = 30 + (i/40)*120; for(let x = (i*53)%140 - 140; x < W; x += 180 + i*3){ c.beginPath(); c.moveTo(x + off, y); c.lineTo(x + off + len, y); c.stroke(); } }
   if(S.loc !== 'drain' && S.loc !== 'abyss'){ c.fillStyle = 'rgba(255,250,220,' + (dayAmt > 0.5 ? 0.04 : 0.1) + ')'; for(let i=0;i<14;i++){ const y = hz + i*(H - hz)/14, w = mr*(1 + i*0.3)*(0.6 + 0.4*Math.sin(G.t*2 + i)); c.fillRect(mx - w, y, w*2, 2); } }
@@ -378,6 +380,7 @@ function draw(dt){
   const tipX = W*0.74 + (G.state === 'reel' ? Math.sin(G.t*30)*3 : 0), tipY = H*0.52 + (G.state === 'charge' ? G.power*30 : 0) + (G.state === 'reel' ? (G.reel && !G.reel.inside ? 12 : 4) : 0);
   c.strokeStyle = '#2b1d10'; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.moveTo(W*0.98, H*1.02); c.lineTo(tipX, tipY); c.stroke();
   c.strokeStyle = S.rod === 'compressor' ? '#7a8590' : S.rod === 'graphite' ? '#222' : S.rod === 'his' ? '#cfc8ae' : '#6b4a2a'; c.lineWidth = 4; c.beginPath(); c.moveTo(W*0.98, H*1.02); c.lineTo(tipX, tipY); c.stroke();
+  if(window.XMAS && XMAS.fishRod) try { XMAS.fishRod(c, W*0.98, H*1.02, tipX, tipY, G.t); } catch(e) {}
   c.fillStyle = '#111'; c.beginPath(); c.arc(W*0.93, H*0.94, 9, 0, 7); c.fill();
   if(G.state !== 'idle' && G.state !== 'charge'){
     let bx = G.bob.x, by = G.bob.y;
@@ -385,7 +388,7 @@ function draw(dt){
     if(G.state === 'bite') by += 10 + Math.sin(G.t*40)*2;
     if(G.state === 'reel') { bx = G.bob.x + Math.sin(G.t*3)*20; by = G.bob.y + 8; }
     c.strokeStyle = 'rgba(230,230,230,0.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(tipX, tipY); c.quadraticCurveTo((tipX + bx)/2, Math.max(tipY, by) + (G.state === 'reel' ? 0 : 40), bx, by); c.stroke();
-    if(G.state !== 'bite' && G.state !== 'reel'){ c.fillStyle = '#f2f2f2'; c.beginPath(); c.arc(bx, by, 6, 0, Math.PI); c.fill(); c.fillStyle = '#e8312a'; c.beginPath(); c.arc(bx, by, 6, Math.PI, 0); c.fill(); c.fillStyle = '#111'; c.fillRect(bx - 1, by - 11, 2, 6); }
+    if(G.state !== 'bite' && G.state !== 'reel'){ c.fillStyle = '#f2f2f2'; c.beginPath(); c.arc(bx, by, 6, 0, Math.PI); c.fill(); c.fillStyle = '#e8312a'; c.beginPath(); c.arc(bx, by, 6, Math.PI, 0); c.fill(); c.fillStyle = '#111'; c.fillRect(bx - 1, by - 11, 2, 6); if(window.XMAS && XMAS.fishBob) try { XMAS.fishBob(c, bx, by, G.t); } catch(e) {} }
     if(G.state === 'wait' || G.state === 'bite'){ c.strokeStyle = 'rgba(255,255,255,0.25)'; const rr2 = ((G.t*20) % 30); c.beginPath(); c.ellipse(bx, by + 4, 8 + rr2, (8 + rr2)*0.3, 0, 0, 7); c.stroke(); }
     if(G.state === 'bite'){ c.fillStyle = '#ffd400'; c.font = `bold ${Math.round(Math.min(W, H)*0.09)}px monospace`; c.textAlign = 'center'; c.fillText('!', bx, by - 26 + Math.sin(G.t*30)*3); }
   }

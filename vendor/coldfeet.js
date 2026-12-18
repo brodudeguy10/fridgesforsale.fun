@@ -207,6 +207,7 @@ function paintScene(name, w, h){
     x.fillStyle = dg; x.fillRect(0,0,w,h);
     x.fillStyle = '#fffaf0'; x.fillRect(w/2 - w*0.06, h*0.06, w*0.12, h*0.2);
   }
+  if(window.XMAS && XMAS.vnPaint) try { XMAS.vnPaint(x, name, w, h); } catch(e) {}
   if(name !== 'black') grainOver(x, w, h, 0.03);
   return c;
 }
@@ -245,6 +246,7 @@ function drawBg(now){
       bgx.fillRect(p.x*w, p.y*h, p.s*(w/900), p.s*(w/900));
     }
   }
+  if(window.XMAS && XMAS.vnLive) try { XMAS.vnLive(bgx, scene, w, h, t, scene === 'room' ? bulbSwing : null); } catch(e) {}
 }
 
 /* ============================================================
@@ -279,6 +281,7 @@ function drawVN(now){
   const u = H/640;
   c.save();
   c.scale(u, u);
+  if(window.XMAS && XMAS.vnHat){ const k = 0.9, ox = 198*(W/u)/396; c.translate(ox*(1-k), 640*(1-k)); c.scale(k, k); }
   const cx = 198*(W/u)/396, bob = Math.sin(t*1.7)*3 + p.slump*6;
   let jx = 0;
   if(expr === 'flustered') jx = (Math.random()-0.5)*2.4;
@@ -357,6 +360,7 @@ function drawVN(now){
     c.fillStyle = ig; rr(c, -44, my - gap/2 + 1, 88, Math.max(1, gap-2), 5); c.fill();
     if(p.door > 0.45){ c.strokeStyle = 'rgba(40,24,18,0.9)'; c.lineWidth = 2; for(let k=0;k<3;k++){ const yy = my - gap/2 + gap*(k+1)/4; c.beginPath(); c.moveTo(-44, yy); c.lineTo(44, yy); c.stroke(); } }
   }
+  if(window.XMAS && XMAS.vnHat) try { XMAS.vnHat(c, t, p); } catch(e) {}
   c.restore();
   if(p.hearts){ c.fillStyle = 'rgba(255,120,180,0.85)'; for(let i=0;i<3;i++){ const a = t*1.4 + i*2.1; heart(c, cx + Math.sin(a)*90, 30 - ((t*30 + i*40)%110), 8 + Math.sin(a)*2); } }
   c.restore();

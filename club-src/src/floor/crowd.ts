@@ -7,13 +7,15 @@
    each one does and when they cheer or put their hands on their head.
 ============================================================ */
 import * as THREE from 'three';
-import { buildAtlas, MOVES, CYCLE, OUTFITS, FRAMES, COLS, CELL_W, CELL_H, ATLAS, type Move } from './sprites';
+import { buildAtlas, buildHatAtlas, MOVES, CYCLE, OUTFITS, FRAMES, COLS, CELL_W, CELL_H, ATLAS, type Move } from './sprites';
+import { XMAS } from './xmas';
 
 export type DState = 'arrive' | 'dance' | 'leave' | 'gone' | 'staff' | 'fighter';
 export interface Dancer {
   x: number; z: number; tx: number; tz: number; state: DState; outfit: number; move: number; pending: number;
   offset: number; scale: number; mirror: number; energy: number; alpha: number; react: number; reactMove: number;
   speed: number; style: number; wander: number; c: [THREE.Color, THREE.Color, THREE.Color]; name?: string;
+  hat?: boolean;                                      // FREEZEMAS: came in a santa hat
 }
 export interface CrowdFrame { bpm: number; beat: number; frozen: boolean; frozenBeat: number; hype: number; section: string; dt: number; cam: THREE.Vector3; lights: { pos: THREE.Vector3; col: THREE.Color }[]; amb: THREE.Color; flash: number; fog: THREE.Color; fogDensity: number }
 
@@ -33,8 +35,9 @@ const VERT = /* glsl */`
 attribute vec4 iPos; attribute vec4 iAnim; attribute vec3 iC1; attribute vec3 iC2; attribute vec3 iC3;
 uniform float uBeat; uniform float uFrozen; uniform float uFrozenBeat; uniform float uCycle[10];
 uniform vec3 uCam; uniform vec3 uLPos[6]; uniform vec3 uLCol[6]; uniform vec3 uAmb; uniform float uFlash; uniform float uFogDensity;
-varying vec2 vUv; varying vec3 vC1; varying vec3 vC2; varying vec3 vC3; varying float vAlpha; varying vec3 vLight; varying float vFog;
+varying vec2 vUv; varying vec3 vC1; varying vec3 vC2; varying vec3 vC3; varying float vAlpha; varying vec3 vLight; varying float vFog; varying float vHat;
 void main() {
+  vHat = step(1.5, abs(iAnim.z));
   float om = iAnim.x; float outfit = floor(om / 10.0 + 0.001); float mv = om - outfit * 10.0;
   float beat = mix(uBeat, uFrozenBeat, uFrozen);
   float cyc = 1.0; for (int k = 0; k < 10; k++) { if (float(k) == mv) cyc = uCycle[k]; }
@@ -56,14 +59,22 @@ void main() {
   vC1 = iC1; vC2 = iC2; vC3 = iC3; vAlpha = iAnim.w;
 }`;
 const FRAG = /* glsl */`
-uniform sampler2D uAtlas; uniform vec3 uFogColor;
-varying vec2 vUv; varying vec3 vC1; varying vec3 vC2; varying vec3 vC3; varying float vAlpha; varying vec3 vLight; varying float vFog;
+uniform sampler2D uAtlas; uniform sampler2D uHats; uniform vec3 uFogColor;
+varying vec2 vUv; varying vec3 vC1; varying vec3 vC2; varying vec3 vC3; varying float vAlpha; varying vec3 vLight; varying float vFog; varying float vHat;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec4 t = texture2D(uAtlas, vUv);
+#ifdef XMAS
+  vec4 h = texture2D(uHats, vUv); bool hat = vHat > 0.5 && h.a > 0.5;    // FREEZEMAS: the hat goes over the sprite, in its own colours
+  if (t.a < 0.5 && !hat) discard;
+#else
   if (t.a < 0.5) discard;
+#endif
   if (vAlpha < 0.999 && hash(gl_FragCoord.xy) > vAlpha) discard;      // fade in and out without sorting anybody
   vec3 c = t.r * vC1 + t.g * vC2 + t.b * vC3;
+#ifdef XMAS
+  if (hat) c = h.rgb;
+#endif
   c *= vLight;
   gl_FragColor = vec4(mix(c, uFogColor, vFog), 1.0);
 }`;
@@ -87,10 +98,12 @@ export class Crowd {
     this.geo.setAttribute('iPos', this.aPos); this.geo.setAttribute('iAnim', this.aAnim);
     this.geo.setAttribute('iC1', this.aC[0]); this.geo.setAttribute('iC2', this.aC[1]); this.geo.setAttribute('iC3', this.aC[2]);
     this.geo.instanceCount = 0;
+    let hats: THREE.Texture | null = null;
+    if (XMAS) { hats = new THREE.CanvasTexture(buildHatAtlas()); hats.colorSpace = THREE.SRGBColorSpace; hats.magFilter = THREE.LinearFilter; hats.minFilter = THREE.LinearMipmapLinearFilter; hats.anisotropy = 4; }
     this.mat = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG,
+      vertexShader: VERT, fragmentShader: FRAG, defines: XMAS ? { XMAS: 1 } : {},
       uniforms: {
-        uAtlas: { value: tex }, uBeat: { value: 0 }, uFrozen: { value: 0 }, uFrozenBeat: { value: 0 }, uCycle: { value: CYCLE.slice() },
+        uAtlas: { value: tex }, uHats: { value: hats }, uBeat: { value: 0 }, uFrozen: { value: 0 }, uFrozenBeat: { value: 0 }, uCycle: { value: CYCLE.slice() },
         uCam: { value: new THREE.Vector3() }, uLPos: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uLCol: { value: Array.from({ length: 6 }, () => new THREE.Color(0, 0, 0)) },
         uAmb: { value: new THREE.Color(0.2, 0.22, 0.3) }, uFlash: { value: 0 }, uFogColor: { value: new THREE.Color() }, uFogDensity: { value: 0.03 },
       },
@@ -113,7 +126,7 @@ export class Crowd {
     if (this.dancers.length >= MAX) return null;
     const d: Dancer = { x: o.x, z: o.z, tx: o.x, tz: o.z, state: o.state, outfit: o.outfit, move: o.move, pending: -1, offset: Math.random(), scale: o.scale ?? rand(0.9, 1.08),
       mirror: Math.random() < 0.5 ? -1 : 1, energy: rand(0.2, 0.5), alpha: o.state === 'staff' ? 1 : 0, react: 0, reactMove: 0, speed: rand(1.1, 1.6), style: Math.random(), wander: rand(2, 6),
-      c: o.c.map(h => new THREE.Color(h)) as [THREE.Color, THREE.Color, THREE.Color], name: o.name };
+      c: o.c.map(h => new THREE.Color(h)) as [THREE.Color, THREE.Color, THREE.Color], name: o.name, hat: XMAS && (o.state === 'staff' || Math.random() < 0.8) };
     this.dancers.push(d); return d;
   }
   /** somebody new: through the door, onto the floor (or already there at doors-open) */
@@ -193,7 +206,7 @@ export class Crowd {
       const mv = d.state === 'arrive' || d.state === 'leave' ? MV.walk : reacting ? d.reactMove : d.move;
       const o4 = i * 4, o3 = i * 3;
       this.aPos.array[o4] = d.x; this.aPos.array[o4 + 1] = 0.03; this.aPos.array[o4 + 2] = d.z; this.aPos.array[o4 + 3] = d.scale;
-      this.aAnim.array[o4] = d.outfit * 10 + mv; this.aAnim.array[o4 + 1] = d.state === 'staff' ? d.offset : (reacting ? 0 : d.offset * 0.25); this.aAnim.array[o4 + 2] = d.mirror; this.aAnim.array[o4 + 3] = d.alpha;
+      this.aAnim.array[o4] = d.outfit * 10 + mv; this.aAnim.array[o4 + 1] = d.state === 'staff' ? d.offset : (reacting ? 0 : d.offset * 0.25); this.aAnim.array[o4 + 2] = d.mirror * (d.hat ? 2 : 1); this.aAnim.array[o4 + 3] = d.alpha;
       for (let k = 0; k < 3; k++) { const cc = d.c[k]; this.aC[k].array[o3] = cc.r; this.aC[k].array[o3 + 1] = cc.g; this.aC[k].array[o3 + 2] = cc.b; }
       this.m4.makeTranslation(d.x, 0.035, d.z - 0.05); this.shadows.setMatrixAt(i, this.m4);
       i++;

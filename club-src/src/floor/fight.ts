@@ -18,6 +18,7 @@
 import type { Engine } from '../audio/engine';
 import type { Deck } from '../audio/deck';
 import type { Dancer } from './crowd';
+import { santaHat2D } from './xmas';
 
 export type Style = 'puffer' | 'hoodie' | 'furhat' | 'earmuffs';
 type Side = 'L' | 'R' | 'D';
@@ -404,6 +405,10 @@ function drawFighter(g: CanvasRenderingContext2D, pose: string, ph: number, d: D
   else if (out === 1) { g.fillStyle = cl(0.8); g.beginPath(); g.moveTo(-12, 4); g.quadraticCurveTo(-13.5, -16, 0, -16); g.quadraticCurveTo(13.5, -16, 12, 4); g.quadraticCurveTo(9, -10, 0, -10); g.quadraticCurveTo(-9, -10, -12, 4); g.fill(); }
   else if (out === 2) { g.fillStyle = ac(0.9); g.beginPath(); g.arc(-10.5, -1, 4.3, 0, TAU); g.arc(10.5, -1, 4.3, 0, TAU); g.fill(); }
   else { g.fillStyle = ac(1); g.beginPath(); g.ellipse(0, -11, 14, 5, 0, 0, TAU); g.fill(); g.beginPath(); g.ellipse(0, -14.5, 10, 6, 0, 0, TAU); g.fill(); }
+  // FREEZEMAS: the santa hat they walked in with, until you knock it off
+  if (d.hat && pose !== 'ko') santaHat2D(g, out === 3 ? -17.5 : out === 2 ? -12 : -15.5, out === 3 ? 15.5 : out === 1 ? 14 : 12, Math.max(-1, Math.min(1, -lean * 4 - headR * 2 - headX * 0.2)), 2.2);
   if (pose === 'dizzy') { g.fillStyle = '#ffe14a'; for (let k = 0; k < 3; k++) { const a = ph * TAU + k * 2.1; g.beginPath(); g.arc(Math.cos(a) * 12, -18 + Math.sin(a) * 3, 1.6, 0, TAU); g.fill(); } }
-  g.restore(); g.restore();
+  g.restore();
+  if (d.hat && pose === 'ko') { g.save(); g.translate(30, 116); g.rotate(1.9); santaHat2D(g, 0, 11, 0.6, 2.2); g.restore(); }
+  g.restore();
 }

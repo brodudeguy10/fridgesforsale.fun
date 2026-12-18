@@ -343,7 +343,7 @@ function initAudio() {
   analyser.fftSize = 64;
   source.connect(analyser); analyser.connect(biquadFilter); biquadFilter.connect(masterGain); masterGain.connect(audioCtx.destination);
 }
-const songs = ["Intentional Manslaughter - Dying Fetus.mp3","INTERCRANIAL LACERATION - SCENE SLUTZ SAWN IN HALF - 02 IF THATS YO BITCH THEN WHY SHE ROTTING IN MY BASEMENT (FT. PSYCHOJAVA).mp3"];
+const songs = ["Intentional Manslaughter - Dying Fetus.mp3","INTERCRANIAL LACERATION - SCENE SLUTZ SAWN IN HALF - 02 IF THATS YO BITCH THEN WHY SHE ROTTING IN MY BASEMENT (FT. PSYCHOJAVA).mp3","I Got Your Fucking Kid Bitch - Fornicator.mp3","Feedbacker - Boris.mp3"];
 let current=0;
 function loadSong(i) { current = (i+songs.length)%songs.length; audio.src = songs[current]; nowPlaying.textContent = "now playing: "+songs[current]; audio.playbackRate=1; }
 function togglePlay() { initAudio(); if(audioCtx&&audioCtx.state==="suspended") audioCtx.resume(); if(audio.paused) audio.play().catch(()=>{}); else audio.pause(); }
@@ -798,6 +798,11 @@ driedBloodCanvas.width = window.innerWidth; driedBloodCanvas.height = window.inn
 <script src="rage/boot.js"></script>
 <script src="club/boot.js"></script>
 <script src="ach/page.js"></script>
+<script src="xmas/xmas.js"></script>
+<script src="xmas/main.js"></script>
+<script src="vendor/xmas-basement.js"></script>
+<script src="vendor/xmas-vn.js"></script>
+<script src="fishing/xmas-fish.js"></script>
 <script>
 /* one place that touches the fridge count for the market and the pond.
    spending removes the newest bodies, same as the autoclickers do. */

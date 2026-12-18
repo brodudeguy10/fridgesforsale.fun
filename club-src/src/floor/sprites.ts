@@ -14,6 +14,7 @@ export type Move = typeof MOVES[number];
 export const CYCLE = [1, 2, 2, 2, 1, 2, 4, 1, 2, 2];
 export const OUTFITS = 4;
 export const ATLAS = 2048;
+import { santaHat2D } from './xmas';
 
 interface Pose {
   x: number; y: number; lean: number; headTilt: number; headNod: number;
@@ -167,6 +168,28 @@ export function buildAtlas(): HTMLCanvasElement {
     const idx = o * MOVES.length * FRAMES + m * FRAMES + f, col = idx % COLS, row = Math.floor(idx / COLS);
     g.save(); g.beginPath(); g.rect(col * CELL_W, row * CELL_H, CELL_W, CELL_H); g.clip();
     drawDancer(g, col * CELL_W, row * CELL_H, o, pose(MOVES[m], f / FRAMES));
+    g.restore();
+  }
+  return cv;
+}
+
+/** FREEZEMAS: a second atlas laid out like the first, nothing in it but a santa hat on every head (in real colours;
+    the crowd's shader uses it for whoever came in one). it sits over whatever they already had on, and its tip
+    swings against the way they're moving */
+export function buildHatAtlas(): HTMLCanvasElement {
+  const cv = document.createElement('canvas'); cv.width = ATLAS; cv.height = ATLAS;
+  const g = cv.getContext('2d')!; g.clearRect(0, 0, ATLAS, ATLAS);
+  for (let o = 0; o < OUTFITS; o++) for (let m = 0; m < MOVES.length; m++) for (let f = 0; f < FRAMES; f++) {
+    const idx = o * MOVES.length * FRAMES + m * FRAMES + f, col = idx % COLS, row = Math.floor(idx / COLS);
+    const P = pose(MOVES[m], f / FRAMES), ox = col * CELL_W, oy = row * CELL_H;
+    g.save(); g.beginPath(); g.rect(ox, oy, CELL_W, CELL_H); g.clip();
+    g.translate(ox + CELL_W / 2 + P.x * 0.9, oy + 4 + P.y * 0.9); g.scale(0.9, 0.9);
+    const hipY = 76, shoulderY = 44;
+    g.translate(0, hipY); g.rotate(P.lean); g.translate(0, -hipY);
+    g.translate(0, shoulderY - 12 + P.headNod); g.rotate(P.headTilt);
+    // crown of whatever they're wearing: the beanie, the hood, bare (earmuffs), the fur bucket
+    const top = o === 0 ? -14 : o === 1 ? -14 : o === 2 ? -11 : -15.5, half = o === 3 ? 14.5 : o === 1 ? 13 : 10.5;
+    santaHat2D(g, top, half, Math.max(-1, Math.min(1, -P.x * 0.12 - P.lean * 3 - P.headTilt * 2)));
     g.restore();
   }
   return cv;

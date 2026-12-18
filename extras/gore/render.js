@@ -60,7 +60,7 @@ function drawPart(ctx, g, p) {
     }
     for (const e of t.ends) drawEnd(ctx, e, g, p);
   }
-  if (p.kind === 'head') { drawFace(ctx, g, p); if (t && t.over) ctx.drawImage(t.over, -t.cx, -t.cy); if (g.hatOn && g.look.hat) drawHat(ctx, d.r * S, g.look.hatCol); }
+  if (p.kind === 'head') { drawFace(ctx, g, p); if (t && t.over) ctx.drawImage(t.over, -t.cx, -t.cy); if (g.hatOn && g.look.hat) R.hat(ctx, d.r * S, g.look.hatCol); }
   if (p.kind === 'hand') drawFingers(ctx, g, p);
   ctx.restore();
 }
