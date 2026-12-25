@@ -34,7 +34,7 @@
   TR.stepCount = 0;
   function fastest() {
     var v = 0;
-    for (var i = 0; i < G.guys.length; i++) { var g = G.guys[i]; if (g.cleared) continue; for (var j = 0; j < g.list.length; j++) { var p = g.list[j]; if (p.removed) continue; var b = p.body.velocity, s = b.x * b.x + b.y * b.y; if (s > v) v = s; } }
+    for (var i = 0; i < G.guys.length; i++) { var g = G.guys[i]; if (g.cleared || g.rest) continue; for (var j = 0; j < g.list.length; j++) { var p = g.list[j]; if (p.removed) continue; var b = p.body.velocity, s = b.x * b.x + b.y * b.y; if (s > v) v = s; } }
     if (G.gibs) for (i = 0; i < G.gibs.loose.length; i++) { var L = G.gibs.loose[i]; if (L.p.removed) continue; var lv = L.p.body.velocity, ls = lv.x * lv.x + lv.y * lv.y; if (ls > v) v = ls; }
     v = Math.sqrt(v);
     if (TR.tools && TR.tools.fastest) v = Math.max(v, TR.tools.fastest());
@@ -42,7 +42,7 @@
   }
   function clampSpeeds() {
     var MAXV = 64;
-    for (var i = 0; i < G.guys.length; i++) { var g = G.guys[i]; if (g.cleared) continue; for (var j = 0; j < g.list.length; j++) { var b = g.list[j].body, v = b.velocity, s = Math.hypot(v.x, v.y); if (s > MAXV) M.Body.setVelocity(b, { x: v.x * MAXV / s, y: v.y * MAXV / s }); if (Math.abs(b.angularVelocity) > 1.2) M.Body.setAngularVelocity(b, Math.sign(b.angularVelocity) * 1.2); } }
+    for (var i = 0; i < G.guys.length; i++) { var g = G.guys[i]; if (g.cleared || g.rest) continue; for (var j = 0; j < g.list.length; j++) { var b = g.list[j].body, v = b.velocity, s = Math.hypot(v.x, v.y); if (s > MAXV) M.Body.setVelocity(b, { x: v.x * MAXV / s, y: v.y * MAXV / s }); if (Math.abs(b.angularVelocity) > 1.2) M.Body.setAngularVelocity(b, Math.sign(b.angularVelocity) * 1.2); } }
   }
   TR.substeps = 1;
   function step() {
@@ -162,6 +162,7 @@
     for (var i = G.guys.length - 1; i >= 0; i--) G.body.destroy(G.guys[i]);
     if (G.gibs && G.gibs.reset) G.gibs.reset();
     if (G.blood && G.blood.reset) G.blood.reset();
+    if (TR.janitor && TR.janitor.reset) TR.janitor.reset();
     room.reset();
     if (G.recap && G.recap.isOpen && G.recap.isOpen()) G.recap.hide();
     cam.shake = 0;

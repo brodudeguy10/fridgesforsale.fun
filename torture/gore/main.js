@@ -101,7 +101,7 @@ M.Events.on(G.engine, 'beforeUpdate', ev => {
   if (G.away()) return;
   const ac = window.audioCtx, now = ac ? ac.currentTime : 0;
   for (const g of G.guys) {
-    if (g.cleared) continue;
+    if (g.cleared || g.rest) continue;                       /* put to rest (torture/janitor.js): nothing to work out until something touches him */
     try { BR.update(g, h); } catch (e) { G.err('brain', e); }
     /* the mouth a scream opened shuts again once the sound is over (unless something else is working it) */
     if (g.talkEnd > G.t && !g.mouthHeld && g.alive) g.mouth = 0.08 + 0.36 * Math.abs(Math.sin(G.t * 14 + g.id)) * (0.6 + 0.4 * Math.sin(G.t * 3.7 + g.id * 2));
@@ -114,19 +114,19 @@ M.Events.on(G.engine, 'collisionStart', ev => { if (G.dmg) try { G.dmg.collision
 /* after the solver: what's touching what, how hard; then his body's own bookkeeping */
 M.Events.on(G.engine, 'afterUpdate', () => {
   const h = G.dt;
-  for (const g of G.guys) if (!g.cleared) BODY.clearContacts(g);
+  for (const g of G.guys) if (!g.cleared && !g.rest) BODY.clearContacts(g);
   const pairs = G.engine.pairs.list;
   for (let i = 0; i < pairs.length; i++) {
     const pr = pairs[i]; if (!pr.isActive) continue;
     const pa = pr.bodyA.plugin && pr.bodyA.plugin.part, pb = pr.bodyB.plugin && pr.bodyB.plugin.part;
-    if (!pa && !pb) continue;
+    if ((!pa || pa.guy.rest) && (!pb || pb.guy.rest)) continue;
     let imp = 0, tim = 0; const ac = pr.activeContacts; for (let k = 0; k < ac.length; k++) { imp -= ac[k].normalImpulse; tim += Math.abs(ac[k].tangentImpulse); }
     const n = pr.collision.normal, sp = pr.collision.supports[0] || pr.bodyA.position;
     if (pa) addContact(pa, pr.bodyB, n.x, n.y, sp, imp, tim, pr);
     if (pb) addContact(pb, pr.bodyA, -n.x, -n.y, sp, imp, tim, pr);
   }
   for (const g of G.guys) {
-    if (g.cleared) continue;
+    if (g.cleared || g.rest) continue;
     try { BR.clamp(g); } catch (e) { G.err('clamp', e); }
     BODY.updateLoose(g);
     if (G.dmg) try { G.dmg.step(g, h); } catch (e) { G.err('dmg.step', e); }

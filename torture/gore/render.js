@@ -25,10 +25,66 @@ function capColour(g, p, atTop) {
 }
 const dummy = g => g.look.style === 'dummy' && !g.dusty;
 
+/* lit from up, dark away from it, over the part's own shape */
+function gradient(ctx, d, up, ext, lk, lit) {
+  const gr = ctx.createLinearGradient(up.x * ext - up.y * ext * 0.4, up.y * ext + up.x * ext * 0.4, -up.x * ext, -up.y * ext);
+  gr.addColorStop(0, `rgba(255,245,230,${0.16 * lk})`); gr.addColorStop(0.5, 'rgba(0,0,0,0)'); gr.addColorStop(1, `rgba(0,0,0,${lit ? 0.26 + 0.2 * (1 - Math.min(1, lk)) : 0.26})`);
+  ctx.save(); A.outline(ctx, d, S); ctx.clip(); ctx.fillStyle = gr; ctx.fillRect(-ext * 1.5, -ext * 1.5, ext * 3, ext * 3); ctx.restore();
+}
+/* light from above, wherever above is for this part right now */
+function shade(ctx, g, p) {
+  const b = p.body, d = p.def;
+  /* light from above, wherever above is for this part right now (or from wherever the page says its light is) */
+  const Lt = G.lightAt ? G.lightAt(b.position.x, b.position.y) : null;
+  const up = Lt ? G.dirLocal(b, Lt.x, Lt.y) : G.dirLocal(b, 0, -1), ext = (d.r || Math.max(d.wh[0], d.wh[1]) / 2) * S, lk = Lt ? Lt.k : 1;
+  gradient(ctx, d, up, ext, lk, !!Lt);
+}
+function drawRuns(ctx, g, p) {
+  const b = p.body, t = p.tex, d = p.def;
+/* blood that runs out of what's open, downhill */
+  if (!g.dusty) {
+    const down = G.dirLocal(b, 0, 1), now = G.t, clip = dummy(g);
+    /* close up (the torture room) the runs stay on his skin: past the edge of him they'd be lines hanging in the
+       air, and what really leaves the edge is drops, which the blood code already makes */
+    if (clip) { ctx.save(); A.outline(ctx, d, S); ctx.clip(); }
+    ctx.strokeStyle = '#5a0404'; ctx.lineCap = 'round';
+    for (const o of t.openings) {
+      if (o.bleed < 0.08 && now - o.t > 25) continue;
+      const len = Math.min(16 * S, (now - o.t) * 6 * S * Math.min(1, o.bleed + 0.3)) * (o.bleed > 0.08 ? 1 : 0.7);
+      if (len < 1) continue;
+      const R2 = G.srand(o.x * 7.3 + o.y);
+      ctx.globalAlpha = 0.75; ctx.lineWidth = 1.1 * S * Math.min(1.4, 0.6 + o.bleed);
+      ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.quadraticCurveTo(o.x + down.x * len * 0.5 + (R2() - 0.5) * 3, o.y + down.y * len * 0.5, o.x + down.x * len, o.y + down.y * len); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    if (clip) ctx.restore();
+  }
+}
 /* ------------------------------------------------------------ a part */
+/* what doesn't change from one frame to the next, for an officer's sheet (torture/wardrobe.js): him, his outline, his breaks */
+function drawBase(ctx, g, p) {
+  const t = p.tex, d = p.def;
+  blit(ctx, t.comp);
+  A.outline(ctx, d, S); ctx.strokeStyle = dummy(g) ? 'rgba(14,8,6,0.62)' : '#0b0806'; ctx.lineWidth = dummy(g) ? 0.7 : 1.3; ctx.stroke();
+  drawBreaks(ctx, t, d);
+}
+function drawBreaks(ctx, t, d) {
+  /* closed fractures: a crease where it broke */
+  for (const f of t.frac) if (!f.out) { ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-d.wh[0] * S / 2, f.y); ctx.lineTo(0, f.y + 1.5); ctx.lineTo(d.wh[0] * S / 2, f.y - 1); ctx.stroke(); }
+  /* compound: the bone out through the side */
+  for (const f of t.frac) if (f.out) { ctx.fillStyle = '#efe8d8'; ctx.strokeStyle = '#7a0a0a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-1.2 * S * f.side, f.y - 1.5 * S); ctx.lineTo(d.wh[0] * S * 0.9 * f.side, f.y - 3.4 * S); ctx.lineTo(d.wh[0] * S * 0.72 * f.side, f.y - 1.6 * S); ctx.lineTo(1.2 * S * f.side, f.y + 1.3 * S); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#9a1a1a'; ctx.fillRect(d.wh[0] * S * 0.72 * f.side - 0.8, f.y - 3.3 * S, 1.6, 1.2); }
+}
+const SHEET = { base: drawBase, fingers: (x, g, p) => drawFingers(x, g, p), face: (x, g, p) => { drawFaceReal(x, g, p); if (p.tex.over) blit(x, p.tex.over); if (g.hatOn && g.look.hat) R.hat(x, p.def.r * S, g.look.hatCol); } };
 function drawPart(ctx, g, p) {
   const b = p.body, t = p.tex, d = p.def, pc = d.piece;
   ctx.save(); ctx.translate(b.position.x, b.position.y); ctx.rotate(b.angle);
+  /* off his sheet, if he has one: 0 no, 1 but his kit goes on over the blood, 2 all of it, 3 his head */
+  const W = G.jan && G.jan.wardrobe, off = W ? W.part(ctx, g, p, SHEET) : 0;
+  if (off) {
+    W.shade(ctx, g, p, gradient);
+    if (off === 1) { drawRuns(ctx, g, p); for (const e of t.ends) drawEndReal(ctx, e, g, p); try { G.gear(ctx, g, p); } catch (e) { G.err('gear', e); } }
+    ctx.restore(); return;
+  }
   /* a piece of a limb broken in two: drawn in the whole limb's frame, only its own length of it */
   if (p.fo) ctx.translate(0, p.fo);
   ctx.save();
@@ -41,36 +97,11 @@ function drawPart(ctx, g, p) {
       ctx.save(); ctx.translate(0, kink.y); ctx.rotate(kink.bend * (g.alive ? 0.8 : 1)); ctx.translate(0, -kink.y); ctx.beginPath(); ctx.rect(-t.cx, kink.y, t.w, t.h); ctx.clip(); blit(ctx, t.comp); ctx.restore();
     } else blit(ctx, t.comp);
   } else { A.outline(ctx, d, S); ctx.fillStyle = '#c8a080'; ctx.fill(); }
-  /* light from above, wherever above is for this part right now (or from wherever the page says its light is) */
-  const Lt = G.lightAt ? G.lightAt(b.position.x, b.position.y) : null;
-  const up = Lt ? G.dirLocal(b, Lt.x, Lt.y) : G.dirLocal(b, 0, -1), ext = (d.r || Math.max(d.wh[0], d.wh[1]) / 2) * S, lk = Lt ? Lt.k : 1;
-  const gr = ctx.createLinearGradient(up.x * ext - up.y * ext * 0.4, up.y * ext + up.x * ext * 0.4, -up.x * ext, -up.y * ext);
-  gr.addColorStop(0, `rgba(255,245,230,${0.16 * lk})`); gr.addColorStop(0.5, 'rgba(0,0,0,0)'); gr.addColorStop(1, `rgba(0,0,0,${Lt ? 0.26 + 0.2 * (1 - Math.min(1, lk)) : 0.26})`);
-  ctx.save(); A.outline(ctx, d, S); ctx.clip(); ctx.fillStyle = gr; ctx.fillRect(-ext * 1.5, -ext * 1.5, ext * 3, ext * 3); ctx.restore();
+  shade(ctx, g, p);
   A.outline(ctx, d, S); ctx.strokeStyle = g.dusty ? '#3a3024' : dummy(g) ? 'rgba(14,8,6,0.62)' : '#0b0806'; ctx.lineWidth = dummy(g) ? 0.7 : 1.3; ctx.stroke();
   if (t) {
-    /* closed fractures: a crease where it broke */
-    for (const f of t.frac) if (!f.out) { ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-d.wh[0] * S / 2, f.y); ctx.lineTo(0, f.y + 1.5); ctx.lineTo(d.wh[0] * S / 2, f.y - 1); ctx.stroke(); }
-    /* compound: the bone out through the side */
-    for (const f of t.frac) if (f.out) { ctx.fillStyle = '#efe8d8'; ctx.strokeStyle = '#7a0a0a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-1.2 * S * f.side, f.y - 1.5 * S); ctx.lineTo(d.wh[0] * S * 0.9 * f.side, f.y - 3.4 * S); ctx.lineTo(d.wh[0] * S * 0.72 * f.side, f.y - 1.6 * S); ctx.lineTo(1.2 * S * f.side, f.y + 1.3 * S); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#9a1a1a'; ctx.fillRect(d.wh[0] * S * 0.72 * f.side - 0.8, f.y - 3.3 * S, 1.6, 1.2); }
-    /* blood that runs out of what's open, downhill */
-    if (!g.dusty) {
-      const down = G.dirLocal(b, 0, 1), now = G.t, clip = dummy(g);
-      /* close up (the torture room) the runs stay on his skin: past the edge of him they'd be lines hanging in the
-         air, and what really leaves the edge is drops, which the blood code already makes */
-      if (clip) { ctx.save(); A.outline(ctx, d, S); ctx.clip(); }
-      ctx.strokeStyle = '#5a0404'; ctx.lineCap = 'round';
-      for (const o of t.openings) {
-        if (o.bleed < 0.08 && now - o.t > 25) continue;
-        const len = Math.min(16 * S, (now - o.t) * 6 * S * Math.min(1, o.bleed + 0.3)) * (o.bleed > 0.08 ? 1 : 0.7);
-        if (len < 1) continue;
-        const R2 = G.srand(o.x * 7.3 + o.y);
-        ctx.globalAlpha = 0.75; ctx.lineWidth = 1.1 * S * Math.min(1.4, 0.6 + o.bleed);
-        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.quadraticCurveTo(o.x + down.x * len * 0.5 + (R2() - 0.5) * 3, o.y + down.y * len * 0.5, o.x + down.x * len, o.y + down.y * len); ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-      if (clip) ctx.restore();
-    }
+    drawBreaks(ctx, t, d);
+    drawRuns(ctx, g, p);
   }
   ctx.restore();
   if (t) for (const e of t.ends) (dummy(g) ? drawEndReal : drawEnd)(ctx, e, g, p);
@@ -276,6 +307,7 @@ function drawCaps(ctx, g, layer) {
     if (j.broken || j.b.gone || j.a.gone || j.id === 'neck' || j.section) continue;
     if (j.b.def.layer !== layer) continue;
     const pv = G.body.pivot(j), w = Math.min(j.b.def.wh ? j.b.def.wh[0] : 8, j.a.def.wh ? j.a.def.wh[0] : 8) * S * 0.47;
+    if (g.cop && G.jan && G.jan.wardrobe && !G.jan.raw) { G.jan.wardrobe.dot(ctx, pv.x, pv.y, w, capColour(g, j.b, true), 'rgba(14,8,6,0.4)', 0.6); continue; }
     ctx.fillStyle = capColour(g, j.b, true); ctx.beginPath(); ctx.arc(pv.x, pv.y, w, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = dummy(g) ? 'rgba(14,8,6,0.4)' : 'rgba(0,0,0,0.35)'; ctx.lineWidth = dummy(g) ? 0.6 : 0.8; ctx.stroke();
   }
@@ -345,37 +377,49 @@ function drawShadow(ctx, g) {
     if (p.gone || p.removed) continue;
     const b = p.body, d = fy - b.bounds.max.y; if (d > 90) continue;
     const k = 1 - Math.max(0, d) / 90, w = (b.bounds.max.x - b.bounds.min.x) * 0.6 + 4;
+    if (g.cop && G.jan && G.jan.wardrobe) { G.jan.wardrobe.shadow(ctx, b.position.x, fy - 1.5, w * (1.2 - k * 0.3), 3 + 2 * k, 0.22 * k); continue; }
     ctx.fillStyle = `rgba(0,0,0,${0.22 * k})`; ctx.beginPath(); ctx.ellipse(b.position.x, fy - 1.5, w * (1.2 - k * 0.3), 3 + 2 * k, 0, 0, Math.PI * 2); ctx.fill();
   }
 }
+
+/* one man, whole: what G.draw does for each of them, and what the janitor takes a picture of */
+R.drawGuy = function (ctx, g) {
+  if (!g.noShadow) drawShadow(ctx, g);
+  for (let layer = 0; layer <= 2; layer++) {
+    if (layer === 1) drawNeck(ctx, g);
+    drawCaps(ctx, g, layer);
+    for (const p of g.list) if (!p.gone && !p.removed && p.def.layer === layer) drawPart(ctx, g, p);
+    if (layer === 1 && G.gibs && G.gibs.drawOn) G.gibs.drawOn(ctx, g);
+    for (const j of g.joints) if (j.section && !j.broken && j.a.def.layer === layer) drawSection(ctx, g, j);
+    if (G.skin) { G.skin.creases(ctx, g, layer); G.skin.draw(ctx, g, layer); }
+  }
+  /* and what he's holding in front of him: the gun, the shield (torture/cops.js) */
+  if (G.gearOver && (g.cop || g.det)) { try { G.gearOver(ctx, g); } catch (er) { G.err('gearOver', er); } }
+};
 
 /* ------------------------------------------------------------ the whole frame */
 G.draw = function (ctx) {
   ctx.save();
   if (G.blood) G.blood.drawFridges(ctx);
   if (G.gibs) G.gibs.draw(ctx);
+  if (G.flesh && G.flesh.frame) G.flesh.frame();
+  if (G.jan) G.jan.frame++;
+  let run = null, nth = 0;
   for (const g of G.guys) {
     if (g.cleared) continue;
+    if (g.rest && !g.xf && !g.gone) { (run = run || []).push(g); continue; }
+    if (run) { G.jan.drawRun(ctx, run, nth++); run = null; }
     if (G.flesh) G.flesh.tick(g);
     const fade = (g.gone ? Math.max(0, 1 - (G.ms() - g.gone) / (G.TUNE.fadeTime * 1000)) : 1) * (g.alpha == null ? 1 : g.alpha);
     if (fade <= 0.002) continue;
     /* a man drawn somewhere other than where his body is (the interrogation: going out through the door) */
     if (g.xf) { ctx.save(); try { g.xf(ctx); } catch (e) {} }
     ctx.globalAlpha = fade;
-    if (!g.noShadow) drawShadow(ctx, g);
-    for (let layer = 0; layer <= 2; layer++) {
-      if (layer === 1) drawNeck(ctx, g);
-      drawCaps(ctx, g, layer);
-      for (const p of g.list) if (!p.gone && !p.removed && p.def.layer === layer) drawPart(ctx, g, p);
-      if (layer === 1 && G.gibs && G.gibs.drawOn) G.gibs.drawOn(ctx, g);
-      for (const j of g.joints) if (j.section && !j.broken && j.a.def.layer === layer) drawSection(ctx, g, j);
-      if (G.skin) { G.skin.creases(ctx, g, layer); G.skin.draw(ctx, g, layer); }
-    }
-    /* and what he's holding in front of him: the gun, the shield (torture/cops.js) */
-    if (G.gearOver && (g.cop || g.det)) { try { G.gearOver(ctx, g); } catch (er) { G.err('gearOver', er); } }
+    R.drawGuy(ctx, g);
     ctx.globalAlpha = 1;
     if (g.xf) ctx.restore();
   }
+  if (run) G.jan.drawRun(ctx, run, nth);
   if (G.gibs && G.gibs.drawFront) G.gibs.drawFront(ctx);
   if (G.blood) G.blood.draw(ctx);
   if (G.tools && G.tools.drawFx) G.tools.drawFx(ctx);

@@ -28980,7 +28980,7 @@ var Xm = class {
         e,
         t,
       ),
-        this.mapNewSoftBodies());
+        this.softBodies.len() && this.mapNewSoftBodies());
     }
     mapNewSoftBodies() {
       (this.softBodies.mapNewSoftBodies(this.bodies, this.colliders),
@@ -32486,6 +32486,10 @@ HD.slots = Array.from({ length: HDN }, () => ({ l: null, k: 0 }));
 HD.key = { l: null, k: 0 };
 HD.beam = (m, v, looks, dmg, on) => { m.hdH = { m, v, looks, dmg, on }; };
 HD.frame = function (g, gl, scene, cam) {
+  /* where everything is, worked out once for the whole frame. the shadow, the puddles, the paint's sky and the picture each used to do it again */
+  scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
+  /* get the crash damage ready before anybody needs it */
+  if (g.state !== 'boot') HD.ready(g);
   const now = performance.now(), dt = Math.min(.1, (now - (HD.lastT || now)) / 1000); HD.lastT = now; const U = HD.u, car = g.car, L0 = HD.L();
   const me = car ? car.model.root.position : cam.position, ov = car && car.lightOverride;
   U.room.value = g.inGarage ? 1 : 0;
@@ -32509,7 +32513,10 @@ HD.frame = function (g, gl, scene, cam) {
   const K = HD.key; if (same(K.l, best) && best) { K.l = best; K.k = Math.min(1, K.k + dt * 5); } else { K.k -= dt * 6; if (K.k <= 0) { K.k = 0; K.l = best; } }
   if (K.l && S) { const l = K.l, d = Math.hypot(l.x - me.x, l.y - me.y, l.z - me.z); U.sk.value = Math.max(0, K.k) * .85 * (l.ov ? 1 : Math.max(0, 1 - d / l.radius) ** .5); HD.shadow(gl, scene, l, me, d, S); } else U.sk.value = 0;
   g.trails && (g.trails.mesh.visible = false);
-  for (let i = HD.lods.length; i--;) { const l = HD.lods[i]; if (!l.lo.parent) { HD.lods.splice(i, 1); continue; } const near = l.b.distanceToPoint(cam.position) < 62; l.hi.visible = near; l.hi.layers.mask = 1; l.lo.layers.mask = near ? 2 : 3; }
+  if ((HD.sweep = (HD.sweep || 0) + 1) % 90 === 0) HD.lods = HD.lods.filter(l => { let o = l.hi; while (o.parent) o = o.parent; return o === scene; });
+  for (const l of HD.lods) { const near = l.b.distanceToPoint(cam.position) < l.d; l.hi.visible = near; if (!l.lo) continue; if (l.swap) { l.lo.visible = !near; continue; } l.hi.layers.mask = 1; l.lo.layers.mask = near ? 2 : 3; }
+  /* the insides of the other cars, and their bolts and brake discs, once they're too far off to see in */
+  if (g.race || HD.sweep % 20 === 0) for (const c of g.race ? g.race.ai.map(e => e.car) : []) { const m = c && c.model; if (!m || !m.hdIn) continue; const on = m.root.position.distanceTo(cam.position) < (HD.crt ? 13 : 40); if (m.hdInOn === on) continue; m.hdInOn = on; for (const o of m.hdIn) on ? o.layers.enable(0) : o.layers.disable(0); }
 };
 HD.shadow = function (gl, scene, l, me, d, S) {
   if (!HD.sRT || HD.sRT.width !== S) { HD.sRT?.dispose(); HD.sRT = new an(S, S, { type: HD.half, minFilter: 1003, magFilter: 1003, generateMipmaps: false }); HD.u.sm.value = HD.sRT.texture; HD.sCam ||= new Ps(60, 1, .3, 60); HD.sMat ||= new Po({ side: 2, vertexShader: 'varying float vW; void main(){ vec4 p = vec4(position, 1.0);\n#ifdef USE_INSTANCING\np = instanceMatrix*p;\n#endif\ngl_Position = projectionMatrix*modelViewMatrix*p; vW = gl_Position.w; }', fragmentShader: 'varying float vW; void main(){ gl_FragColor = vec4(vW, 0.0, 0.0, 1.0); }' }); HD.sCam.layers.set(2); }
@@ -32577,7 +32584,7 @@ HD.scene = function (r, scene, cam) {
   let src = HD.main; for (let i = 0; i < 6; i++) { const u = M.down.uniforms; u.tSrc.value = src.texture; u.uT.value.set(1 / src.width, 1 / src.height); u.uK.value = i ? 0 : 1; r.pass(M.down, HD['b' + i]); src = HD['b' + i]; }
   for (let i = 4; i >= 0; i--) { const u = M.up.uniforms; u.tSrc.value = src.texture; u.tAdd.value = HD['b' + i].texture; u.uT.value.set(1 / src.width, 1 / src.height); r.pass(M.up, HD['u' + i]); src = HD['u' + i]; }
   const f = M.fin.uniforms, v = r.grade; f.tF.value = HD.main.texture; f.tB.value = HD.u0.texture; f.tA.value = HD.aoA?.texture || null; f.uAo.value = L0.ao; f.uGlow.value = v.glow * .16; f.uLift.value.set(...v.lift).multiplyScalar(.35); f.uGain.value.set(...v.gain); f.uGamma.value = v.gamma; f.uSat.value = v.sat; f.uTint.value.set(...v.tint); f.uFlash.value = r.flash; f.uFade.value = r.fade; f.uVig.value = v.vig * .8; f.uSB.value = raw.trails ? r.speedBlur : 0; f.uT.value = r.frame % 64;
-  r.pass(M.fin, HD.ldr); return HD.ldr.texture;
+  scene.matrixWorldAutoUpdate = true; r.pass(M.fin, HD.ldr); return HD.ldr.texture;
 };
 HD.flat = { lift: [0, 0, 0], gain: [1, 1, 1], gamma: 1, sat: 1, tint: [1, 1, 1], glow: 0, vig: 0 };
 /* hd: straight to the screen */
@@ -32653,14 +32660,25 @@ HD.wheelSwap = function (looks, look, n) { /* the custom rims, in the same five 
     if (look.wheel === 'spin' && K.W.spinner) for (const p of K.W.spinner) { const x = new R(p.geo, K.get(p.mat === 'rim' ? 'chrome' : p.mat)); x.scale.set(sx, a.r * k, a.r * k); x.layers.mask = t.root.layers.mask; t.wheels[i].add(x); looks.spinners.push({ o: x, a: 0, w: 0, last: 0 }); }
     for (const c of sp.children) if (/^tyre/.test(c.userData.kind || '') && n) c.scale.set(sx, a.r, a.r); }); };
 /* the crash damage was sculpted on the old models. every vertex of a new one borrows the movement of the old vertices around it, so all of it still works. done the first time you hit something */
-HD.dents = function (car, id) {
-  if (car.hdDent) return; car.hdDent = 1; const old = My[id]; if (!old) return; const key = (car.hd.src === HD.models[id] ? 'h' : 'l') + id, C = HD.dc ||= {}; let done = C[key];
-  if (!done) { done = C[key] = new Map(); const pool = {}; for (const o of old) (pool[o.node] ||= []).push(o); const flat = l => { const P = [], own = []; for (const o of l) { const p = o.geo.attributes.position; for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); own.push(o, i); } } const names = new Set(); l.forEach(o => { for (const k of o.morphs.keys()) names.add(k); }); const D = {}; let b = 0; for (const o of l) { for (const [k, m] of o.morphs) { const d = D[k] ||= new Float32Array(P.length); for (let i = 0; i < m.idx.length; i++) for (let c = 0; c < 3; c++) d[(b + m.idx[i]) * 3 + c] = m.d[i * 3 + c]; } b += o.geo.attributes.position.count; } return { P: new Float32Array(P), D }; };
-    const all = flat(old.filter(o => o.morphs.size)), by = {}; for (const [name, part] of car.parts) { const s = pool[name] ? (by[name] ||= flat(pool[name])) : all, n = s.P.length / 3, keys = Object.keys(s.D); if (!keys.length) continue; const S = s.P;
-      part.chunks.forEach((c, ci) => { const m = new Map(), tmp = {}; keys.forEach(k => (tmp[k] = { idx: [], d: [] })); const B = c.base; for (let v = 0; v < c.n; v++) { const x = B[v * 3], y = B[v * 3 + 1], q = B[v * 3 + 2]; let a0 = 1e9, a1 = 1e9, a2 = 1e9, a3 = 1e9, i0 = 0, i1 = 0, i2 = 0, i3 = 0;
-          for (let i = 0; i < n; i++) { const dx = S[i * 3] - x, dy = S[i * 3 + 1] - y, dz = S[i * 3 + 2] - q, d = dx * dx + dy * dy + dz * dz; if (d < a3) { if (d < a0) { a3 = a2; i3 = i2; a2 = a1; i2 = i1; a1 = a0; i1 = i0; a0 = d; i0 = i; } else if (d < a1) { a3 = a2; i3 = i2; a2 = a1; i2 = i1; a1 = d; i1 = i; } else if (d < a2) { a3 = a2; i3 = i2; a2 = d; i2 = i; } else { a3 = d; i3 = i; } } }
+HD.bins = (S, n) => { const s = .09, m = new Map(); let x = 1e9, y = 1e9, z = 1e9; for (let i = 0; i < n; i++) { x = Math.min(x, S[i * 3]); y = Math.min(y, S[i * 3 + 1]); z = Math.min(z, S[i * 3 + 2]); } for (let i = 0; i < n; i++) { const k = Math.floor((S[i * 3] - x) / s) * 1e6 + Math.floor((S[i * 3 + 1] - y) / s) * 1e3 + Math.floor((S[i * 3 + 2] - z) / s); let b = m.get(k); if (!b) m.set(k, b = []); b.push(i); } return { s, m, x, y, z }; };
+HD.dents = function (car, id) { /* somebody hit something: whatever's left of the job, now */
+  if (car.hdDent === 1) return; const j = HD.job && HD.job.car === car ? HD.job.it : HD.dentJob(car, id); if (HD.job && HD.job.car === car) HD.job = null; for (; !j.next().done;); car.hdDent = 1; };
+/* the same job in three millisecond slices, starting while everybody's sat on the grid */
+HD.ready = function (g) {
+  if (!HD.job) { const l = [g.car, ...(g.race ? g.race.ai.map(e => e.car) : [])], c = l.find(c => c && c.damage && c.model.hd && c.model.hdDent !== 1); if (!c) return; HD.job = { car: c.model, it: (function* () { yield* HD.dentJob(c.model, c.damage.hdId); /* and the way every panel faced before anybody touched it */ for (const [, part] of c.model.parts) for (const k of part.chunks) { c.damage.baseCN(k); yield; } })() }; }
+  const t = performance.now(); do { if (HD.job.it.next().done) { HD.job.car.hdDent = 1; HD.job = null; return; } } while (performance.now() - t < 3); };
+HD.dentJob = function* (car, id) {
+  const old = My[id]; if (!old) return; const key = (car.hd.src === HD.models[id] ? 'h' : 'l') + id, C = HD.dc ||= {}; let done = C[key];
+  if (!done) { done = new Map(); const pool = {}; for (const o of old) (pool[o.node] ||= []).push(o); const flat = l => { const P = [], own = []; for (const o of l) { const p = o.geo.attributes.position; for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); own.push(o, i); } } const names = new Set(); l.forEach(o => { for (const k of o.morphs.keys()) names.add(k); }); const D = {}; let b = 0; for (const o of l) { for (const [k, m] of o.morphs) { const d = D[k] ||= new Float32Array(P.length); for (let i = 0; i < m.idx.length; i++) for (let c = 0; c < 3; c++) d[(b + m.idx[i]) * 3 + c] = m.d[i * 3 + c]; } b += o.geo.attributes.position.count; } return { P: new Float32Array(P), D }; };
+    const all = flat(old.filter(o => o.morphs.size)), by = {}; for (const [name, part] of car.parts) { const s = pool[name] ? (by[name] ||= flat(pool[name])) : all, n = s.P.length / 3, keys = Object.keys(s.D); if (!keys.length) continue; const S = s.P, G = s.grid ||= HD.bins(S, n);
+      for (let ci = 0; ci < part.chunks.length; ci++) { const c = part.chunks[ci], m = new Map(), tmp = {}; keys.forEach(k => (tmp[k] = { idx: [], d: [] })); const B = c.base; for (let v = 0; v < c.n; v++) { if (!(v & 63)) yield; const x = B[v * 3], y = B[v * 3 + 1], q = B[v * 3 + 2]; let a0 = 1e9, a1 = 1e9, a2 = 1e9, a3 = 1e9, i0 = 0, i1 = 0, i2 = 0, i3 = 0;
+          /* only the old corners nearby: the 27 bins round it, then 125, and all of them only if that still isn't four. asking all of them every time stopped the game for a moment the first time each car was hit */
+          const see = i => { const dx = S[i * 3] - x, dy = S[i * 3 + 1] - y, dz = S[i * 3 + 2] - q, d = dx * dx + dy * dy + dz * dz; if (d < a3) { if (d < a0) { a3 = a2; i3 = i2; a2 = a1; i2 = i1; a1 = a0; i1 = i0; a0 = d; i0 = i; } else if (d < a1) { a3 = a2; i3 = i2; a2 = a1; i2 = i1; a1 = d; i1 = i; } else if (d < a2) { a3 = a2; i3 = i2; a2 = d; i2 = i; } else { a3 = d; i3 = i; } } };
+          const cx = Math.floor((x - G.x) / G.s), cy = Math.floor((y - G.y) / G.s), cz = Math.floor((q - G.z) / G.s); let ok = 0;
+          for (const w of [1, 2]) { if (ok) break; a0 = a1 = a2 = a3 = 1e9; for (let gx = cx - w; gx <= cx + w; gx++) for (let gy = cy - w; gy <= cy + w; gy++) for (let gz = cz - w; gz <= cz + w; gz++) { const bin = G.m.get(gx * 1e6 + gy * 1e3 + gz); if (bin) for (const i of bin) see(i); } ok = a3 <= (w * G.s) ** 2; }
+          if (!ok) { a0 = a1 = a2 = a3 = 1e9; for (let i = 0; i < n; i++) see(i); }
           const w0 = 1 / (a0 + .002), w1 = 1 / (a1 + .002), w2 = 1 / (a2 + .002), w3 = 1 / (a3 + .002), w = 1 / (w0 + w1 + w2 + w3); for (const k of keys) { const D = s.D[k], X = (D[i0 * 3] * w0 + D[i1 * 3] * w1 + D[i2 * 3] * w2 + D[i3 * 3] * w3) * w, Y = (D[i0 * 3 + 1] * w0 + D[i1 * 3 + 1] * w1 + D[i2 * 3 + 1] * w2 + D[i3 * 3 + 1] * w3) * w, Z = (D[i0 * 3 + 2] * w0 + D[i1 * 3 + 2] * w1 + D[i2 * 3 + 2] * w2 + D[i3 * 3 + 2] * w3) * w; if (X * X + Y * Y + Z * Z > 1e-8) { tmp[k].idx.push(v); tmp[k].d.push(X, Y, Z); } } }
-        for (const k of keys) if (tmp[k].idx.length) m.set(k, { idx: new Uint32Array(tmp[k].idx), d: new Float32Array(tmp[k].d) }); done.set(name + '#' + ci, m); }); } }
+        for (const k of keys) if (tmp[k].idx.length) m.set(k, { idx: new Uint32Array(tmp[k].idx), d: new Float32Array(tmp[k].d) }); done.set(name + '#' + ci, m); } } C[key] = done; }
   for (const [name, part] of car.parts) part.chunks.forEach((c, i) => { if (!c.morphs.size) c.morphs = done.get(name + '#' + i) || c.morphs; });
 };
 /* where the roof is over a point, for racks and scoops */
@@ -32670,7 +32688,11 @@ HD.fit = function (looks, zone, g, a) { const m = HD.meta[looks.def.id]; if (!m 
   else { const dy = (zone === 'deck' ? m.deck : (looks.roofY ??= HD.top(looks.m, 0, (m.roofz[0] + m.roofz[1]) / 2))) - a; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + dy); } p.needsUpdate = true; g.computeVertexNormals(); };
 HD.measure = function (looks) { const m = looks.m.hd && HD.meta[looks.def.id], B = looks.B; if (!m) return; const c = (B.shell.x1 - B.shell.x0) / 2; B.lid = { z0: m.hood[0], z1: m.hood[2], x0: -c * .62, x1: c * .62 }; B.glass = { ...(B.glass || B.shell), z0: m.roofz[0], z1: m.roofz[1] }; };
 /* the lens glass rides along with the lamp when a crash moves it */
-HD.sync = function (m, car) { const all = [...m.head, ...m.tail]; for (const [b, i, home] of m.hd.lens) { const g = all[i], h = m.lampHome[i]; if (g && h) b.position.set(home.x + g.position.x - h.x, home.y + g.position.y - h.y, home.z + g.position.z - h.z); } if (!m.hdL) { m.hdL = 1; m.root.traverse(o => o.isMesh && !o.material.isMeshBasicMaterial && !o.material.transparent && o.layers.enable(2)); } };
+HD.sync = function (m, car) { const all = [...m.head, ...m.tail]; for (const [b, i, home] of m.hd.lens) { const g = all[i], h = m.lampHome[i]; if (g && h) b.position.set(home.x + g.position.x - h.x, home.y + g.position.y - h.y, home.z + g.position.z - h.z); } if (!m.hdL) { m.hdL = 1; m.hdIn = [];
+  /* what makes the shape of a car goes in its shadow and its reflection. the seats, the engine, the brakes and the badges don't */
+  const by = new Map(Object.entries(m.mats || m.hd.mats || {}).map(([k, v]) => [v, k])), shape = new Set(['paint', 'trim', 'rubber', 'chrome', 'glass']), low = new Set(['lensc', 'lensr', 'lens_h', 'lens_t', 'amber', 'badge', 'enamel', 'red']);
+  m.root.traverse(o => { if (!o.isMesh || o.material.isMeshBasicMaterial) return; const k = by.get(o.material), kind = o.userData.kind || '', wheel = /^(tyre|rim)/.test(kind); if (k === undefined && !wheel) { if (!o.material.transparent) o.layers.enable(2); return; }
+    const out = wheel ? k === 'sidewall' : kind ? true : !shape.has(k); if (!out) { if (!o.material.transparent && k !== 'chrome') o.layers.enable(2); return; } o.layers.disable(2); if (!low.has(k)) { o.layers.disable(1); if (k !== 'under') m.hdIn.push(o); } }); } };
 HD.tag = (t, k) => { if (HD.on && t && HD.tex[k]) t.userData.nr = HD.nr(k); return t; };
 /* a normal + roughness sheet to go with a painted wall: tiles of the same brick, and smooth dark glass where the windows are */
 HD.K = () => HD.on ? (HD.crt ? 2 : [2, 2, 3, 4][HD.q]) : 1;
@@ -32720,7 +32742,9 @@ HD.far = function (kind, i, w, h, moon, amb, k, rot) { const g = HD.props[kind +
 HD.scatter = function (group, net, LF, spec) { if (!HD.on || !HD.props.tuft) return; let s = 41; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, m = new cn(), q = new Lt(), up = new I(0, 1, 0), N = [.4, .7, 1, 1.2][HD.q];
   for (const it of spec) { const n = it.n * N | 0, mats = [], cols = []; for (let k = 0, t = 0; k < n && t < n * 8; t++) { let x, z, a; if (it.road && r() < it.road) { const rd = net.roads[r() * net.roads.length | 0], i = r() * rd.path.n | 0, o = (r() < .5 ? -1 : 1) * (rd.def.half + 1.3 + r() * r() * 16); if (rd.tunnel[i]) continue; x = rd.path.cx[i] + rd.path.nx(i) * o; z = rd.path.cz[i] + rd.path.nz(i) * o; } else { x = (r() - .5) * 580; z = (r() - .5) * 580; }
       const nr = net.near(x, z, 14); if (nr && nr.d < nr.half + (it.gap || 1.2)) continue; if (it.not && it.not(x, z)) continue; const y = net.groundAt(x, z); if (it.top && y > it.top) continue; const gx = net.groundAt(x + 1, z) - y, gz = net.groundAt(x, z + 1) - y; if (Math.abs(gx) + Math.abs(gz) > (it.slope || .9)) continue; const sc = it.s[0] + (it.s[1] - it.s[0]) * r() * r(); q.setFromAxisAngle(up, r() * 6.283); mats.push(new cn().compose(new I(x, y - sc * (it.sink || .03), z), q, new I(sc * (.8 + r() * .5), sc * (.75 + r() * .5), sc * (.8 + r() * .5)))); const c = LF.at(x, y + .4, z, 0, 1, 0, new L()), t2 = it.tint || [1, 1, 1], v = .8 + r() * .4; cols.push(new L(Math.min(1.5, c.r * t2[0] * v), Math.min(1.5, c.g * t2[1] * v), Math.min(1.5, c.b * t2[2] * v))); k++; }
-    const im = new ea(HD.props[it.g], it.card ? HD.card(it.card) : HD.pm(), mats.length); mats.forEach((a, i) => { im.setMatrixAt(i, a); im.setColorAt(i, cols[i]); }); im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.name = 'hdscatter'; group.add(im); } };
+    /* in blocks: the grass behind you isn't drawn, and neither is grass so far off a clump of it is a pixel */
+    const cells = new Map(); mats.forEach((a, i) => { const e = a.elements, k = Math.floor(e[12] / 72) + ',' + Math.floor(e[14] / 72); cells.has(k) || cells.set(k, []); cells.get(k).push(i); });
+    for (const ix of cells.values()) { const im = new ea(HD.props[it.g], it.card ? HD.card(it.card) : HD.pm(), ix.length); ix.forEach((q, i) => { im.setMatrixAt(i, mats[q]); im.setColorAt(i, cols[q]); }); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.computeBoundingBox(); im.name = 'hdscatter'; group.add(im); HD.lods.push({ hi: im, lo: null, b: im.boundingBox.clone(), d: HD.crt ? 80 : 170 }); } } };
 /* a w-beam guardrail: the real folded profile, instead of a strip of paper */
 HD.rail = function (st, side) { const pr = [[.0, .44], [.055, .475], [.055, .535], [.0, .585], [-.012, .62], [.0, .655], [.055, .705], [.055, .765], [.0, .80]], n = pr.length, P = [], X_ = [], U = []; st.forEach(([x, y, z, nx, nz], i) => pr.forEach(([o, h]) => { P.push(x - nx * side * o, y + h, z - nz * side * o); U.push(i * .5, h); })); for (let i = 0; i < st.length - 1; i++) for (let k = 0; k < n - 1; k++) { const a = i * n + k, b = a + n; X_.push(a, b, a + 1, a + 1, b, b + 1, a, a + 1, b, a + 1, b + 1, b); } const front = X_, g = new zr(); g.setAttribute('position', new Dr(P, 3)); g.setAttribute('uv', new Dr(U, 2));
   /* two sheets back to back, so both sides shade properly */ const A = [], B = []; for (let i = 0; i < front.length; i += 6) { A.push(front[i], front[i + 1], front[i + 2]); B.push(front[i + 3], front[i + 4], front[i + 5]); } const mk = ix => { const q = g.clone(); q.setIndex(ix); q.computeVertexNormals(); return q.toNonIndexed(); }; return Vg([mk(A.filter((_, i) => 1)), mk(B)], false); };
@@ -32741,9 +32765,40 @@ HD.flares = function (looks, u) { const P = HD.probe(looks); for (const e of loo
 HD.wide = (x0, y0, z0, x1, y1, z1) => { const n = HD.on ? 14 : 1, o = []; for (let i = 0; i < n; i++) o.push(Wb(x0 + (x1 - x0) * i / n, y0, z0, x0 + (x1 - x0) * (i + 1) / n, y1, z1)); return o; };
 
 HD.lods = [];
+/* the street furniture used to be one lump the size of the city: half a million triangles in downtown, every corner of every one
+   stored three times over, all of it sent to be drawn even with your back to it. same models, packed properly: corners shared, cut
+   into blocks so the ones you can't see are skipped, and a plainer copy of the small stuff for the blocks down the road.
+   the pieces keep their own run of corners, so knocking a lamp over still just moves its run */
+HD.pack = function (B, mesh, key) {
+  const g = mesh.geometry, at = g.attributes; if (!HD.on || g.index || at.position.count < 24000) return;
+  const names = ['position', 'normal', 'color', 'uv'], size = [3, 3, 3, 2], src = names.map(n => at[n].array), bits = src.map(a => new Uint32Array(a.buffer, a.byteOffset, a.length)), N = at.position.count, out = size.map(k => new Float32Array(N * k)), P = src[0], card = /^hd(pine|leaf|grass|sage)/.test(key), C = 64, cells = new Map(); let top = 0;
+  let cap = 1 << 12, table = new Int32Array(cap);
+  for (const it of B.list) for (const q of B.ranges.get(it.id) || []) {
+    if (q.key !== key) continue; const a = q.start, n = q.count, first = top; while (cap < n * 2) { cap *= 2; table = new Int32Array(cap); } table.fill(0); const mask = cap - 1, ix = new Uint32Array(n);
+    for (let i = 0; i < n; i++) {
+      const v = a + i; let h = 2166136261; for (let k = 0; k < 4; k++) for (let c = 0, z = size[k]; c < z; c++) h = Math.imul(h ^ bits[k][v * z + c], 16777619); h ^= h >>> 15; let t = h & mask, e;
+      for (;;) { e = table[t]; if (!e) break; const w = e - 1; let same = 1; for (let k = 0; same && k < 4; k++) for (let c = 0, z = size[k]; c < z; c++) if (out[k][w * z + c] !== src[k][v * z + c]) { same = 0; break; } if (same) break; t = (t + 1) & mask; }
+      if (!e) { for (let k = 0; k < 4; k++) for (let c = 0, z = size[k]; c < z; c++) out[k][top * z + c] = src[k][v * z + c]; e = table[t] = ++top; } ix[i] = e - 1; }
+    q.start = first; q.count = top - first;
+    /* the far copy: corners closer together than you could tell at that range become one */
+    let far = ix; if (!card) { const seen = new Map(), rep = new Uint32Array(top - first), T = out[0]; for (let v = first; v < top; v++) { const k = (Math.round(T[v * 3] / .055) * 73856093) ^ (Math.round(T[v * 3 + 1] / .13) * 19349663) ^ (Math.round(T[v * 3 + 2] / .055) * 83492791); let o = seen.get(k); if (o === undefined) seen.set(k, o = v); rep[v - first] = o; } const f = []; for (let i = 0; i < n; i += 3) { const x = rep[ix[i] - first], y = rep[ix[i + 1] - first], z = rep[ix[i + 2] - first]; if (x !== y && y !== z && x !== z) f.push(x, y, z); } far = f; }
+    const ck = Math.floor(it.x / C) + ',' + Math.floor(it.z / C); let c = cells.get(ck); if (!c) cells.set(ck, c = { hi: [], lo: [], b: new or() }); c.hi.push(ix); c.lo.push(far); HD._p ||= new I(); for (let v = first; v < top; v++) c.b.expandByPoint(HD._p.set(out[0][v * 3], out[0][v * 3 + 1], out[0][v * 3 + 2]));
+  }
+  const attr = names.map((n, k) => new Dr(out[k].slice(0, top * size[k]), size[k])), geo = () => { const q = new zr(); names.forEach((n, k) => q.setAttribute(n, attr[k])); return q; }, join = l => { let n = 0; for (const a of l) n += a.length; const o = new Uint32Array(n); n = 0; for (const a of l) { o.set(a, n); n += a.length; } return o; };
+  const base = geo(); base.setIndex(new wr(new Uint32Array(0), 1)); base.boundingSphere = g.boundingSphere; g.dispose(); mesh.geometry = base;
+  for (const c of cells.values()) { const mk = l => { const q = geo(); q.setIndex(new wr(join(l), 1)); q.boundingSphere = c.b.getBoundingSphere(g.boundingSphere.clone()); const m = new R(q, mesh.material); m.matrixAutoUpdate = false; m.layers = mesh.layers; m.name = mesh.name + '_block'; mesh.add(m); return m; }; const hi = mk(c.hi), lo = card ? null : mk(c.lo); if (lo) HD.lods.push({ hi, lo, b: c.b, d: HD.crt ? 42 : 95, swap: 1 }); }
+};
 /* containers: modelled steel up close, painted boxes further off and in reflections. split into blocks so the ones behind you aren't drawn */
-HD.crates = function (group, box, map, mats, cols) { const hiG = HD.thing('container'), cells = new Map(); mats.forEach((m, i) => { const e = m.elements, k = Math.floor(e[12] / 70) + ',' + Math.floor(e[14] / 70); cells.has(k) || cells.set(k, []); cells.get(k).push(i); }); const mh = X({ map, vc: true, rough: .5 }), ml = X({ map, vc: false, rough: .5 });
-  for (const ix of cells.values()) { const mk = (g, m) => { const n = new ea(g, m, ix.length); ix.forEach((q, i) => { n.setMatrixAt(i, mats[q]); n.setColorAt(i, cols[q]); }); n.instanceMatrix.needsUpdate = true; n.computeBoundingSphere(); group.add(n); return n; }; const hi = mk(hiG, mh), lo = mk(box, ml), b = new or(); hi.computeBoundingBox(); b.copy(hi.boundingBox); HD.lods.push({ hi, lo, b }); } };
+/* a plain box wearing the average grime of the real thing: every side gets the shade that side has up close, fitted from bottom to top */
+HD.grime = function (hi, box) { const G = box.index ? box.toNonIndexed() : box.clone(), p = hi.attributes.position, c = hi.attributes.color, uv = hi.attributes.uv, ix = hi.index, S = {}, side = (P, N) => { const m = N.map(Math.abs), k = m.indexOf(Math.max(...m)); return k * 2 + (N[k] > 0 ? 1 : 0); };
+  const tri = (a, get) => { const P = a.map(get), e = P[1].map((x, i) => x - P[0][i]), f = P[2].map((x, i) => x - P[0][i]), N = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; return { P, N, A: Math.hypot(...N) / 2 }; };
+  for (let t = 0, n = (ix ? ix.count : p.count) / 3; t < n; t++) { const v = [0, 1, 2].map(k => (ix ? ix.getX(t * 3 + k) : t * 3 + k)), T = tri(v, i => [p.getX(i), p.getY(i), p.getZ(i)]); if (!T.A) continue; const s = S[side(T.P, T.N)] ||= { w: 0, y: 0, yy: 0, c: [0, 0, 0], yc: [0, 0, 0], v0: 9, v1: -9 };
+    v.forEach((i, q) => { const w = T.A / 3, y = T.P[q][1], C = [c.getX(i), c.getY(i), c.getZ(i)]; s.w += w; s.y += w * y; s.yy += w * y * y; C.forEach((x, k) => { s.c[k] += w * x; s.yc[k] += w * x * y; }); s.v0 = Math.min(s.v0, uv.getY(i)); s.v1 = Math.max(s.v1, uv.getY(i)); }); }
+  const P = G.attributes.position, U = G.attributes.uv, C = new Float32Array(P.count * 3); for (let t = 0; t < P.count; t += 3) { const T = tri([t, t + 1, t + 2], i => [P.getX(i), P.getY(i), P.getZ(i)]), k = side(T.P, T.N), s = S[k]; if (!s) { C.fill(.4, t * 3, t * 3 + 9); continue; }
+    const D = s.w * s.yy - s.y * s.y; for (let q = 0; q < 3; q++) { for (let m = 0; m < 3; m++) { const b = D > 1e-3 && k >> 1 !== 1 ? (s.w * s.yc[m] - s.y * s.c[m]) / D : 0, a = (s.c[m] - b * s.y) / s.w; C[(t + q) * 3 + m] = Math.min(1, Math.max(0, a + b * T.P[q][1])); } if (k >> 1 === 1) U.setY(t + q, s.v0 + (s.v1 - s.v0) * U.getY(t + q)); } }
+  G.setAttribute('color', new wr(C, 3)); return G; };
+HD.crates = function (group, box, map, mats, cols) { const hiG = HD.thing('container'), loG = HD.grime(hiG, box), cells = new Map(); mats.forEach((m, i) => { const e = m.elements, k = Math.floor(e[12] / 40) + ',' + Math.floor(e[14] / 40); cells.has(k) || cells.set(k, []); cells.get(k).push(i); }); const mh = X({ map, vc: true, rough: .5 }), ml = X({ map, vc: true, rough: .5 });
+  for (const ix of cells.values()) { const mk = (g, m) => { const n = new ea(g, m, ix.length); ix.forEach((q, i) => { n.setMatrixAt(i, mats[q]); n.setColorAt(i, cols[q]); }); n.instanceMatrix.needsUpdate = true; n.computeBoundingSphere(); group.add(n); return n; }; const hi = mk(hiG, mh), lo = mk(loG, ml), b = new or(); hi.computeBoundingBox(); b.copy(hi.boundingBox); HD.lods.push({ hi, lo, b, d: HD.crt ? 24 : 62 }); } };
 
 var ag = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
   og = `
@@ -33075,7 +33130,7 @@ void main(){
               (this.hudTex.minFilter = this.hudTex.magFilter = s),
               (this.hudTex._w = this.hud.width),
               (this.hudTex._h = this.hud.height)),
-            (this.hudTex.needsUpdate = !0),
+            (HD.on && HD.crt && this.frame & 1 && this.hudTex.version > 1) || (this.hudTex.needsUpdate = !0),
             (b.tHud.value = this.hudTex),
             (b.uHudOn.value = 1))
           : (b.uHudOn.value = 0));
@@ -34104,7 +34159,7 @@ var Yg = class {
       let e = this.baker.build();
       for (let t of [...e.children]) {
         let e = t;
-        ((e.name = `brk_` + e.name), this.meshes.set(e.name.slice(4), e), this.orig.set(e.name.slice(4), e.geometry.attributes.position.array.slice()));
+        ((e.name = `brk_` + e.name), HD.on && HD.pack(this, e, e.name.slice(4)), this.meshes.set(e.name.slice(4), e), this.orig.set(e.name.slice(4), e.geometry.attributes.position.array.slice()));
       }
       return (this.group.add(e), e);
     }

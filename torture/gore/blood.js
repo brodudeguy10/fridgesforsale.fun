@@ -242,6 +242,8 @@ BL.step = function (h) {
   const W = G.W(), Hh = G.floorY(), grav = 0.26 * (h / G.STEP) * (h / G.STEP) * 0 + 0.26;
   if (G.t - gridT > 0.05) { fridgeGrid(); gridT = G.t; }
   const guysNow = G.guys.filter(g => !g.cleared);
+  /* the space each of them takes up, so a drop only looks at the men it could be on */
+  if (n) for (const g of guysNow) { if (g.rest && g.box) continue; const q = g.box = [1e9, -1e9, 1e9, -1e9]; for (const p of g.list) { if (p.gone || p.removed) continue; const b = p.body.bounds; if (b.min.x < q[0]) q[0] = b.min.x; if (b.max.x > q[1]) q[1] = b.max.x; if (b.min.y < q[2]) q[2] = b.min.y; if (b.max.y > q[3]) q[3] = b.max.y; } }
   for (let i = n - 1; i >= 0; i--) {
     const d = dust[i];
     vy[i] += d ? 0.12 : grav; vx[i] *= d ? 0.96 : 0.99; vy[i] *= d ? 0.96 : 0.995;
@@ -260,7 +262,7 @@ BL.step = function (h) {
        what falls past an arm in front of him is running down him), on anyone else it stays where it landed */
     if (G.flesh && (i & 3) === (Math.floor(G.t * 60) & 3)) {
       for (const g of guysNow) {
-        const own = g.id === owner[i];
+        const own = g.id === owner[i], bx = g.box; if (bx && (px[i] < bx[0] || px[i] > bx[1] || py[i] < bx[2] || py[i] > bx[3])) continue;
         if (own && G.t - born[i] < 0.12) continue;
         let landed = false;
         for (const p of g.list) { if (p.gone || p.removed || !p.tex) continue; if (inBody(p.body, px[i], py[i])) { if (!own || Math.random() < 0.3) G.flesh.splash(p, px[i], py[i], pr[i] * 1.1, COLS[col[i]]); landed = true; break; } }
@@ -305,7 +307,7 @@ function bleedOut(g, h) {
   if (G.bleed) G.bleed.emit(g, h, add);
   /* soaking into his clothes, now and then */
   if (G.flesh && Math.floor(G.t * 2) !== Math.floor((G.t - h) * 2)) G.flesh.bleedTick(g);
-  contactBlood(g, h);
+  if (!g.rest) contactBlood(g, h);
 }
 /* blood by contact, both ways. lying in the pool soaks a part (and shows on it); dragged through the pool, the pool
    comes along and the floor behind gets a smear; a bloody part touching a wall, the floor or a fridge leaves a mark

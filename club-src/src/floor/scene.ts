@@ -59,6 +59,9 @@ export class Club implements FightStage {
   private lights: THREE.PointLight[] = []; private flash = 0; private shake = 0; private punch = 0; private dolly = 0;
   private lastBeat = -1; private w = 1; private h = 1; private fog: THREE.FogExp2;
   private crowdLights = Array.from({ length: 6 }, () => ({ pos: new THREE.Vector3(), col: new THREE.Color() }));
+  private env!: THREE.Texture; private snowLive = 0;
+  /** how easy the room is going on the machine: 0 is everything on. it only leaves 0 when the machine can't keep up, and it comes back */
+  ease = 0; private slow = 0; private quick = 0; private hold = 0; private tick = 0;
   private beamPhase = 0; private drunkPass: ShaderPass; private after: AfterimagePass;
   private gear: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; home: THREE.Vector3; flying: boolean }[] = [];
   private xmas: ClubXmas | null = null; private xsignT = 24;
@@ -70,8 +73,14 @@ export class Club implements FightStage {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.95;
     this.camera = new THREE.PerspectiveCamera(30, 4, 0.1, 80);
     this.fog = new THREE.FogExp2(0x03050a, 0.024); this.scene.fog = this.fog; this.scene.background = new THREE.Color(0x05070c);
-    const pm = new THREE.PMREMGenerator(this.renderer); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.12; pm.dispose();
+    const pm = new THREE.PMREMGenerator(this.renderer); this.env = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
     this.buildRoom(); this.buildFloor(); this.buildTruss(); this.buildFridge(); this.buildHaze(); this.buildSnow();
+    // the reflections go on what reflects: metal, the fridge, the bar. the walls and the ceiling are matte, and working out a
+    // reflection for every pixel of them was the most expensive thing in the room. they get the same light flat
+    this.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m && m.isMeshStandardMaterial) { m.envMap = this.env; m.envMapIntensity = 0.12; } });
+    // nothing in the building moves but what's moved by hand below
+    this.scene.updateMatrixWorld(true); this.scene.traverse(o => { if (o !== this.scene && !(o as THREE.Light).isLight) o.matrixAutoUpdate = false; });
+    for (const o of [this.fridge, ...this.beams.map(b => b.g), ...this.woofers, ...this.gear.map(g => g.m)]) o.matrixAutoUpdate = true;
     this.crowd = new Crowd(this.scene);
     if (XMAS) this.xmas = new ClubXmas(this.scene, this.fridge, this.woofers);
     this.composer = new EffectComposer(this.renderer);
@@ -82,13 +91,33 @@ export class Club implements FightStage {
     this.composer.addPass(new OutputPass());
   }
 
+  private ratio() { return Math.min(window.devicePixelRatio || 1, 1.5) * [1, 1, 0.85, 0.7][this.ease]; }
+  private fit() {
+    this.renderer.setPixelRatio(this.ratio()); this.composer.setPixelRatio(this.ratio()); this.renderer.setSize(this.w, this.h, false); this.composer.setSize(this.w, this.h);
+    // the first thing to go is the fine end of the glow (nearly a fifth of the frame), then some sharpness
+    const k = this.ratio() * (this.ease ? 0.6 : 1); if (this.ease) this.bloom.setSize(this.w * k, this.h * k); this.bloom.radius = this.ease ? 0.2 : 0.42;
+  }
+  /** one step down only after two bad seconds in a row, one step up after ten good ones. a hidden tab or a hitch isn't "slow" */
+  private govern() {
+    const now = performance.now(), ms = now - this.tick; this.tick = now; if (ms > 250) { this.slow = this.quick = 0; return; }
+    this.hold -= ms; if (ms > 21) { this.slow += ms; this.quick = 0; } else { this.slow = Math.max(0, this.slow - ms * 1.5); this.quick += ms; }
+    let to = this.ease;
+    if (this.slow > 2000 && this.hold <= 0 && to < 3) to++; else if (this.quick > 10000 && this.hold <= 0 && to > 0) to--;
+    if (to === this.ease) return;
+    // it came back up and had to go down again: this machine has found its level, so ask less often
+    this.hold = to < this.ease ? 4000 : (this.hold0 = Math.min(120000, this.hold0 * 2)); this.ease = to; this.slow = this.quick = 0; this.fit();
+  }
+  private hold0 = 4000;
   resize(w: number, h: number) {
     w = Math.max(32, Math.round(w)); h = Math.max(16, Math.round(h)); if (w === this.w && h === this.h) return; this.w = w; this.h = h;
-    this.renderer.setSize(w, h, false); this.composer.setSize(w, h);
-    this.bloom.resolution.set(w / 2, h / 2);
+    this.fit();
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
+  /** matte: the room's own soft light added flat, as much as a wall facing that way used to get from the reflections */
+  private flat(m: THREE.MeshLambertMaterial, amb: number) {
+    m.emissive.copy(m.color).multiplyScalar(amb); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.0012);'); }; return m;
+  }
   /* ------------------------------------------------------------ the room */
   private buildRoom() {
     const S = this.scene;
@@ -105,10 +134,10 @@ export class Club implements FightStage {
       for (let i = 0; i < 40; i++) grow(Math.random() * 512, Math.random() * 512, Math.random() * 6.28, 14 + Math.random() * 20, 6);
     }));
     frost.wrapS = frost.wrapT = THREE.RepeatWrapping; frost.repeat.set(4, 1.2);
-    const wallMat = new THREE.MeshStandardMaterial({ map: frost, roughness: 0.85, metalness: 0.05, color: 0x9fb4d8 });
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.y), wallMat); back.position.set(0, ROOM.y / 2, ROOM.z1); back.rotation.y = Math.PI; S.add(back);
-    for (const sx of [-1, 1]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.z1 - ROOM.z0, ROOM.y), wallMat); w.position.set(sx * ROOM.x, ROOM.y / 2, (ROOM.z0 + ROOM.z1) / 2); w.rotation.y = -sx * Math.PI / 2; S.add(w); }
-    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.z1 - ROOM.z0), new THREE.MeshStandardMaterial({ color: 0x05070b, roughness: 1 })); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, ROOM.y, (ROOM.z0 + ROOM.z1) / 2); S.add(ceil);
+    const wallMat = (amb: number) => this.flat(new THREE.MeshLambertMaterial({ map: frost, emissiveMap: frost, color: 0x9fb4d8 }), amb);
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.y), wallMat(0.0791)); back.position.set(0, ROOM.y / 2, ROOM.z1); back.rotation.y = Math.PI; S.add(back);
+    for (const sx of [-1, 1]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.z1 - ROOM.z0, ROOM.y), wallMat(sx < 0 ? 0.1074 : 0.0879)); w.position.set(sx * ROOM.x, ROOM.y / 2, (ROOM.z0 + ROOM.z1) / 2); w.rotation.y = -sx * Math.PI / 2; S.add(w); }
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.x * 2, ROOM.z1 - ROOM.z0), this.flat(new THREE.MeshLambertMaterial({ color: 0x05070b }), 0.0619)); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, ROOM.y, (ROOM.z0 + ROOM.z1) / 2); S.add(ceil);
     // the sign over the bar
     const sign = canvas(1024, 256, g => this.paintSign(g, 'CLUB FREEZE'));
     this.signCv = sign;
@@ -403,22 +432,24 @@ export class Club implements FightStage {
     if (fz && often(0.6)) this.emitSnow(3, new THREE.Vector3((Math.random() - 0.5) * 18, 6.3, 2 + Math.random() * 12), new THREE.Vector3(0, -0.4, 0), 0.3, 9);
     const sp = this.snow.geometry.getAttribute('position') as THREE.BufferAttribute, arr = sp.array as Float32Array, V = this.snowV, Lf = this.snowLife;
     const sdt = fz ? dt * 0.15 : dt;
+    let flakes = 0;
     for (let i = 0; i < this.snowN; i++) {
-      if (Lf[i] <= 0) continue; Lf[i] -= dt; const j = i * 3;
+      if (Lf[i] <= 0) continue; flakes++; Lf[i] -= dt; const j = i * 3;
       V[j + 1] -= 3.2 * sdt; V[j] *= 1 - 0.9 * sdt; V[j + 1] *= 1 - 0.6 * sdt; V[j + 2] *= 1 - 0.9 * sdt;
       if (V[j + 1] < -0.7) V[j + 1] = -0.7 + (V[j + 1] + 0.7) * 0.1;          // flakes drift, they don't drop
       arr[j] += V[j] * sdt; arr[j + 1] += V[j + 1] * sdt; arr[j + 2] += V[j + 2] * sdt;
       if (arr[j + 1] < 0.02 || Lf[i] <= 0) { arr[j + 1] = -999; Lf[i] = 0; }
     }
-    sp.needsUpdate = true;
+    if (flakes || this.snowLive) sp.needsUpdate = true; this.snowLive = flakes; this.snow.visible = flakes > 0;
     // ---- the crowd, lit by the beams
     const amb = new THREE.Color(0.16, 0.18, 0.26).lerp(mixCol, 0.15).multiplyScalar(fz ? 1.5 : 1 + kick * 0.15);
     this.crowd.update({ bpm: s.bpm, beat: live ? s.beat : t * 0.9, frozen: fz, frozenBeat: s.frozenBeat, hype: s.hype, section: s.section, dt, cam: cam.position, lights: this.crowdLights, amb, flash: this.flash * 0.8, fog: this.fog.color, fogDensity: this.fog.density });
+    this.drunkPass.enabled = s.double > 0.002;           // sober, it copied the whole picture to change nothing
     this.drunkPass.uniforms.uAmt.value = s.double; this.drunkPass.uniforms.uT.value = t;
     this.after.enabled = s.trails > 0.01; if (this.after.enabled) this.after.uniforms.damp.value = Math.pow(s.trails, dt * 60);   // the same smear at any refresh rate
     if (s.meltdown && !fz && often(0.25)) this.emitSnow(1, new THREE.Vector3(this.fridge.position.x + (Math.random() - 0.5) * 0.6, this.fridge.position.y - 0.7, this.fridge.position.z), new THREE.Vector3(0, -1.5, 0), 0.1, 3);
     this.bloom.strength = (0.5 + 0.3 * s.hype + this.flash * 0.6 + (fz ? 0.12 : 0)) * (1 - 0.45 * this.fightK);
     this.renderer.toneMappingExposure = 0.95 + this.flash * 0.35;
-    this.composer.render();
+    this.composer.render(); this.govern();
   }
 }

@@ -60,7 +60,7 @@ export async function init(C){
     ['guard', 'cop', 'copShotgun', 'rusher', 'swat', 'heavy', 'bouncer'].forEach((t, i)=>{ const e = C.enemies.spawn(t, -20 + i*2, -30); e.F.group.position.y = -40; H.warm.push(e); });
     const A = C.arsenal; ['revolver', 'shotgun', 'smg', 'freon'].forEach(k=>{ const m = A.model(k); m.group.visible = true; m.flash.visible = true; });
     A.root.visible = true;
-    { const r = C.engine.renderer, prev = r.getRenderTarget(); r.setRenderTarget(C.engine.composer.renderTarget1); try{ r.compile(C.engine.vmScene, C.engine.vmCamera); } finally { r.setRenderTarget(prev); } }
+    { const r = C.engine.renderer, prev = r.getRenderTarget(); r.setRenderTarget(C.engine.composer.readBuffer); try{ r.compile(C.engine.vmScene, C.engine.vmCamera); } finally { r.setRenderTarget(prev); } }
     ['revolver', 'shotgun', 'smg', 'freon'].forEach(k=>{ const m = A.model(k); m.group.visible = false; m.flash.visible = false; });
     A.root.visible = false;
     const ice = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), C.enemies.iceM); ice.position.y = -40; C.scene.add(ice); H.warmMeshes = [ice];

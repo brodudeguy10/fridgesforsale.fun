@@ -38,6 +38,7 @@ import {
   W as H0,
   u as ls,
   airMotes as airMotes,
+  ghost as ghost,
 } from "./chunk-DzztkRuy.js";
 const w = 1.2,
   Ct = 16,
@@ -782,10 +783,11 @@ float emis(float Ly, float bulb){ if (bulb > 0.5) return 1.0; float s = sqrt(max
 vec4 nearLights(vec3 P, vec3 Ng, vec3 N, vec3 V, float rough, float f0, vec3 E){
   float dg = 0.0, dn = 0.0; vec3 sp = vec3(0.0); float nv = max(dot(N, V), 0.02);
   for (int i = 0; i < NL; i++) {
-    vec3 Lv = uL[i].xyz - P; float d2 = max(dot(Lv, Lv), 0.04); float d = sqrt(d2); vec3 L = Lv / d;
+    vec3 Lv = uL[i].xyz - P; if (uL[i].w == 0.0 || dot(Lv, Lv) >= 110.25) continue;   /* too far off: adds nothing */
+    float d2 = max(dot(Lv, Lv), 0.04); float d = sqrt(d2); vec3 L = Lv / d;
     float pw = abs(uL[i].w), bulb = uL[i].w < 0.0 ? 1.0 : 0.0;
     float w = pw * emis(L.y, bulb) / d2 * (1.0 - smoothstep(8.0, 10.5, d));
-    float a = max(dot(Ng, L), 0.0), b = max(dot(N, L), 0.0); dg += w * a; dn += w * b;
+    float a = max(dot(Ng, L), 0.0), b = max(dot(N, L), 0.0); dg += w * a; dn += w * b; if (w * b <= 0.0) continue;
     float al = clamp(rough * rough + (bulb > 0.5 ? 0.05 : 0.36) / d, 0.02, 1.0), al0 = max(rough * rough, 0.02);
     vec3 Hh = normalize(L + V); float nh = max(dot(N, Hh), 0.0);
     float dd = nh * nh * (al * al - 1.0) + 1.0; float D = al * al / (PI * dd * dd) * (al0 * al0) / (al * al) * (al / al0);
@@ -832,6 +834,7 @@ void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vN = normal
 uniform sampler2D uRefl; uniform float uReflOn; uniform vec2 uView; uniform vec4 uPud[NP]; uniform float uPudN;
 void main(){
   FLAT(vec3(0.25, 0.25, 0.24))
+  { vec3 fq = vP - cameraPosition; if (dot(fq, fq) >= uFog.w * uFog.w) { gl_FragColor = vec4(uFog.rgb, 1.0); return; } }
   vec3 V = normalize(cameraPosition - vP); vec3 E = irr(); vec2 p = vP.xz;
   vec2 nb; float rough;
   vec3 s1 = sm(p * 0.021), s2 = sm(p * 0.071 + 0.31), s3 = sm(p * 0.29 + 0.17);
@@ -862,9 +865,11 @@ void main(){
     /* ---- paint, in the blocks that were ever marked: bays straddling the pillar lines, faded, half of it worn off ---- */
     vec2 blk = floor(p / 33.6); float marked = step(0.05, vTag) * step(vTag, 0.25), ori = step(0.15, vTag);
     vec2 bl = p - floor(p / 8.4) * 8.4, q = ori > 0.5 ? bl.yx : bl, bayId = floor(p / 8.4);
+    float stall = floor(q.x / 2.8);
+    if (marked > 0.5) {
     float wear = smoothstep(0.3, 0.72, sm(p * 0.6 + 2.0).g * 0.6 + vn(p * 9.0) * 0.4) * (0.55 + 0.45 * smoothstep(0.2, 0.7, f1.g));
     vec3 paintC = hash12(blk + 5.1) < 0.6 ? vec3(0.8, 0.79, 0.72) : vec3(0.76, 0.64, 0.2);
-    float stall = floor(q.x / 2.8), lx = abs(mod(q.x + 1.4, 2.8) - 1.4);
+    float lx = abs(mod(q.x + 1.4, 2.8) - 1.4);
     float line = (1.0 - smoothstep(0.045, 0.06, lx)) * step(0.55, q.y) * step(q.y, 5.0);
     /* stall numbers at the aisle end, read from the aisle */
     vec2 nq = vec2(q.x - stall * 2.8 - 0.86, 4.62 - q.y); if (ori > 0.5) nq.x = 2.8 - (q.x - stall * 2.8) - 0.86 - 0.24;
@@ -874,6 +879,7 @@ void main(){
     /* an arrow down the aisle in some bays */
     float arw = 0.0; if (hash12(bayId + 3.3) < 0.28) { float dir = hash12(bayId + 4.4) < 0.5 ? 1.0 : -1.0; vec2 aq = vec2((q.x - 4.2) * dir + 0.75, q.y - 6.4); arw = glyph(aq / vec2(1.5, 0.75), 36.0); }
     alb = mix(alb, paintC * 0.85, clamp(line + ink + arw, 0.0, 1.0) * marked * wear * 0.85);
+    }
     /* oil, where something stood leaking for years */
     float oh = hash12(bayId * 1.7 + stall * 0.31 + 0.9);
     if (oh < 0.5) { vec2 oc = vec2((stall + 0.5) * 2.8, 2.7) + (hash22(bayId + stall) - 0.5) * vec2(0.9, 1.3); vec2 od = (q - oc) * vec2(1.0, 0.75);
@@ -919,6 +925,7 @@ void main(){
 uniform float uKind;     /* 0 wall, 1 pillar, 2 beam */
 void main(){
   FLAT(vec3(0.34, 0.335, 0.325))
+  { vec3 fq = vP - cameraPosition; if (dot(fq, fq) >= uFog.w * uFog.w) { gl_FragColor = vec4(uFog.rgb, 1.0); return; } }
   vec3 Ng = normalize(vN); vec3 V = normalize(cameraPosition - vP); vec3 E = irr();
   bool horiz = abs(Ng.y) > 0.5;
   vec3 Tn = horiz ? vec3(1.0, 0.0, 0.0) : vec3(-Ng.z, 0.0, Ng.x);
@@ -974,20 +981,22 @@ void main(){
     /* water down the face from the slab: streaks start at the top, each runs its own way down; salt dries pale at their edges */
     /* (fewer, wider-spaced streaks than a pattern would give: a run every metre or so where the slab leaks, most of them short) */
     float cl = smoothstep(0.42, 0.78, sm(vec2(along * 0.06 + seed * 0.31, 0.27)).g);
+    if (cl > 0.0) {
     float col = vn(vec2(along * 1.5 + seed * 5.0, 0.5)) * 0.62 + vn(vec2(along * 6.5 + seed, 1.5)) * 0.38;
     float ln = vn(vec2(along * 1.7 + seed * 3.0, 7.0)), len = 0.3 + 2.8 * ln * ln, wig = (vn(vec2(along * 4.0, up * 2.0)) - 0.5) * 0.45;
     float st = smoothstep(0.58, 0.74, col) * cl * (1.0 - smoothstep(len * 0.55, len, fromTop + wig));
     float rim = smoothstep(0.52, 0.58, col) * (1.0 - smoothstep(0.58, 0.64, col)) * cl * (1.0 - smoothstep(len * 0.45, len * 1.1, fromTop + wig));
     alb *= 1.0 - 0.42 * st; alb = mix(alb, vec3(0.6, 0.6, 0.58), rim * 0.32); rough = mix(rough, 0.5, st * 0.6);
+    }
     /* rust bleeding from something fixed up there, now and then */
-    float rs = step(0.93, hash12(vec2(floor(along * 1.5), seed))) * (1.0 - smoothstep(0.0, 0.9 + 0.8 * vn(vec2(along * 7.0, 1.0)), fromTop)) * smoothstep(0.35, 0.6, vn(vec2(along * 14.0, up * 1.5)));
+    float rs = step(0.93, hash12(vec2(floor(along * 1.5), seed))); if (rs > 0.0) rs *= (1.0 - smoothstep(0.0, 0.9 + 0.8 * vn(vec2(along * 7.0, 1.0)), fromTop)) * smoothstep(0.35, 0.6, vn(vec2(along * 14.0, up * 1.5)));
     alb = mix(alb, vec3(0.30, 0.17, 0.09), rs * 0.55);
     /* the bottom: splashed, scuffed, a tide line of dirt */
     float tide = 0.2 + 0.16 * vn(vec2(along * 0.9 + seed, 2.0));
     alb *= mix(0.58, 1.0, smoothstep(tide - 0.12, tide + 0.04, up)); alb *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.06, up));
     /* cracks: fine dark lines, here and there */
-    float cn = vn(uv * vec2(1.3, 0.85) + seed * 2.3) + 0.35 * vn(uv * 5.0 + seed);
-    alb *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.011, abs(cn - 0.62))) * smoothstep(0.68, 0.84, sm(uv * 0.11 + seed * 0.7).r);
+    float ck = smoothstep(0.68, 0.84, sm(uv * 0.11 + seed * 0.7).r); if (ck > 0.0) { float cn = vn(uv * vec2(1.3, 0.85) + seed * 2.3) + 0.35 * vn(uv * 5.0 + seed);
+    alb *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.011, abs(cn - 0.62))) * ck; }
   }
   /* pillars: painted bands, a grid label stencilled on every face, tyre scuffs at bumper height */
   if (uKind > 0.5 && uKind < 1.5) {
@@ -1034,6 +1043,7 @@ void main(){
     `
 void main(){
   FLAT(vec3(0.38, 0.375, 0.365))
+  { vec3 fq = vP - cameraPosition; if (dot(fq, fq) >= uFog.w * uFog.w) { gl_FragColor = vec4(uFog.rgb, 1.0); return; } }
   vec3 E = irr(); vec2 p = vP.xz; vec2 nb; float rough;
   vec3 alb = concrete(p, 17.0, nb, rough, 0.0) * 1.1;
   /* plywood form marks: 1.2 x 2.4 m sheets, the grain of the face veneer printed into the concrete */
@@ -1059,6 +1069,7 @@ void main(){
     `
 void main(){
   FLAT(vec3(0.55, 0.56, 0.50))
+  { vec3 fq = vP - cameraPosition; if (dot(fq, fq) >= uFog.w * uFog.w) { gl_FragColor = vec4(uFog.rgb, 1.0); return; } }
   vec3 Ng = normalize(vN); vec3 V = normalize(cameraPosition - vP); vec3 E = irr();
   vec3 Tn = vec3(-Ng.z, 0.0, Ng.x); float along = dot(vP, Tn), up = vP.y; vec2 uv = vec2(along, up);
   /* tag: 1 office (tired beige), 2 infirmary (institutional green below a dado), 3 gallery (off-white) */
@@ -1081,6 +1092,7 @@ void main(){
     `
 void main(){
   FLAT(vec3(0.33, 0.20, 0.15))
+  { vec3 fq = vP - cameraPosition; if (dot(fq, fq) >= uFog.w * uFog.w) { gl_FragColor = vec4(uFog.rgb, 1.0); return; } }
   vec3 Ng = normalize(vN); vec3 V = normalize(cameraPosition - vP); vec3 E = irr();
   vec3 Tn = vec3(-Ng.z, 0.0, Ng.x); float along = dot(vP, Tn), up = vP.y;
   /* running bond, 225 x 75 mm with 10 mm joints */
@@ -1101,6 +1113,7 @@ void main(){
     `
 void main(){
   FLAT(vec3(0.62, 0.61, 0.57))
+  { vec3 fq = vP - cameraPosition; if (dot(fq, fq) >= uFog.w * uFog.w) { gl_FragColor = vec4(uFog.rgb, 1.0); return; } }
   vec3 Ng = normalize(vN); vec3 V = normalize(cameraPosition - vP); vec3 E = irr();
   vec3 Tn = vec3(-Ng.z, 0.0, Ng.x); float along = dot(vP, Tn), up = vP.y;
   /* diamond tufting: buttons on a 300 mm diagonal grid, the vinyl pulled into them */
@@ -1188,9 +1201,10 @@ void main(){
   vec3 N = normalize(vN), V = normalize(cameraPosition - vP); float nv = max(dot(N, V), 0.02);
   vec3 dif = vec3(0.0), sp = vec3(0.0);
   for (int i = 0; i < NL; i++) {
-    vec3 Lv = uL[i].xyz - vP; float d2 = max(dot(Lv, Lv), 0.04); float d = sqrt(d2); vec3 L = Lv / d; float bulb = uL[i].w < 0.0 ? 1.0 : 0.0;
+    vec3 Lv = uL[i].xyz - vP; if (uL[i].w == 0.0 || dot(Lv, Lv) >= 110.25) continue;
+    float d2 = max(dot(Lv, Lv), 0.04); float d = sqrt(d2); vec3 L = Lv / d; float bulb = uL[i].w < 0.0 ? 1.0 : 0.0;
     float w = abs(uL[i].w) * emis(L.y, bulb) / d2 * 0.36 * (1.0 - smoothstep(8.0, 10.5, d));
-    float b = max(dot(N, L), 0.0); dif += uLC[i] * w * b;
+    float b = max(dot(N, L), 0.0); if (w * b <= 0.0) continue; dif += uLC[i] * w * b;
     float al = clamp(uRough * uRough + 0.3 / d, 0.02, 1.0); vec3 Hh = normalize(L + V); float nh = max(dot(N, Hh), 0.0);
     float dd = nh * nh * (al * al - 1.0) + 1.0; float D = al * al / (PI * dd * dd) * max(uRough * uRough, 0.02) / al; float k = al * 0.5;
     float G = 1.0 / ((b * (1.0 - k) + k) * (nv * (1.0 - k) + k) * 4.0); float F = uF0 + (1.0 - uF0) * pow(1.0 - max(dot(Hh, V), 0.0), 5.0);
@@ -1308,9 +1322,10 @@ void main(){
   #endif
   vec3 dif = vec3(0.0), sp = vec3(0.0);
   for (int i = 0; i < NL; i++) {
-    vec3 Lv = uL[i].xyz - vP; float d2 = max(dot(Lv, Lv), 0.04); float d = sqrt(d2); vec3 L = Lv / d; float bulb = uL[i].w < 0.0 ? 1.0 : 0.0;
+    vec3 Lv = uL[i].xyz - vP; if (uL[i].w == 0.0 || dot(Lv, Lv) >= 110.25) continue;
+    float d2 = max(dot(Lv, Lv), 0.04); float d = sqrt(d2); vec3 L = Lv / d; float bulb = uL[i].w < 0.0 ? 1.0 : 0.0;
     float w = abs(uL[i].w) * emis(L.y, bulb) / d2 * 0.36 * (1.0 - smoothstep(8.0, 10.5, d));
-    float b = max(dot(N, L), 0.0); dif += uLC[i] * w * b;
+    float b = max(dot(N, L), 0.0); if (w * b <= 0.0) continue; dif += uLC[i] * w * b;
     float al = clamp(rough * rough + 0.3 / d, 0.02, 1.0); vec3 Hh = normalize(L + V); float nh = max(dot(N, Hh), 0.0);
     float dd = nh * nh * (al * al - 1.0) + 1.0; float D = al * al / (PI * dd * dd) * max(rough * rough, 0.02) / al; float k = al * 0.5;
     float G = 1.0 / ((b * (1.0 - k) + k) * (nv * (1.0 - k) + k) * 4.0); float F = f0 + (1.0 - f0) * pow(1.0 - max(dot(Hh, V), 0.0), 5.0);
@@ -2004,6 +2019,7 @@ const Z = Ct * w,
   Ie = new Y(),
   z0 = new Y(1, 1, 1),
   T0 = new Y(0, 1, 0),
+  L1SOLID = new Set(["wall", "brick", "pillar", "beam"]),
   Gs = ["floor", "ceil", "wall", "brick", "rubber", "paint", "pillar", "beam"];
 class qs {
   constructor(e, t, s, o, a) {
@@ -2185,7 +2201,7 @@ class qs {
         (g.boundingSphere = r.clone()),
         (g.boundingSphere.radius = Z * 0.9));
       const M = new $(g, a[v]);
-      ((M.matrixAutoUpdate = !1), i.add(M), (n += m.idx.length / 3));
+      ((M.matrixAutoUpdate = !1), i.add(M), L1SOLID.has(v) && ghost(g, i), (n += m.idx.length / 3));
     }
     const c = t.fx.length / 16;
     e.fixtures = [];

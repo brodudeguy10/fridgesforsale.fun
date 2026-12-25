@@ -10,23 +10,26 @@ import { RoomEnvironment } from '../lib/addons/environments/RoomEnvironment.js';
 
 /* a last pass for the drunk wobble, the vignette and a touch of film grain */
 const FinishShader = {
-  uniforms: { tDiffuse:{ value:null }, uTime:{ value:0 }, uDrunk:{ value:0 }, uVig:{ value:0.9 }, uGrain:{ value:0.035 }, uFlash:{ value:0 }, uTint:{ value:new THREE.Vector3(1,1,1) }, uSat:{ value:1 }, uChroma:{ value:0 } },
+  uniforms: { tDiffuse:{ value:null }, uTime:{ value:0 }, uDrunk:{ value:0 }, uVig:{ value:0.9 }, uGrain:{ value:0.035 }, uFlash:{ value:0 }, uTint:{ value:new THREE.Vector3(1,1,1) }, uSat:{ value:1 }, uChroma:{ value:0 }, tBloom:{ value:null }, uBloom:{ value:0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime, uDrunk, uVig, uGrain, uFlash, uSat, uChroma; uniform vec3 uTint; varying vec2 vUv;
+    uniform sampler2D tDiffuse, tBloom; uniform float uBloom; uniform float uTime, uDrunk, uVig, uGrain, uFlash, uSat, uChroma; uniform vec3 uTint; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+    /* the glow is added here, in the one pass that touches every pixel anyway, instead of being blended into the
+       big anti-aliased buffer (which then had to be boiled down a second time) */
+    vec4 pic(vec2 p){ vec4 c = texture2D(tDiffuse, p); if(uBloom > 0.0){ vec4 b = texture2D(tBloom, p); c.rgb += b.rgb*b.a; } return c; }
     void main(){
       vec2 uv = vUv;
       float d = uDrunk;
       uv += vec2(sin(uTime*1.3 + uv.y*6.0), cos(uTime*1.1 + uv.x*5.0))*0.006*d;
-      vec4 c = texture2D(tDiffuse, uv);
+      vec4 c = pic(uv);
       if(d > 0.01){
         vec2 o = vec2(sin(uTime*0.7), cos(uTime*0.9))*0.012*d;
-        vec4 g = texture2D(tDiffuse, uv + o);
+        vec4 g = pic(uv + o);
         c = mix(c, g, 0.45*min(1.0, d));
         c.rgb *= 1.0 + 0.08*d*sin(uTime*2.0);
       }
-      if(uChroma > 0.0){ c.r = texture2D(tDiffuse, uv + vec2(uChroma, 0.0)).r; c.b = texture2D(tDiffuse, uv - vec2(uChroma, 0.0)).b; }
+      if(uChroma > 0.0){ c.r = pic(uv + vec2(uChroma, 0.0)).r; c.b = pic(uv - vec2(uChroma, 0.0)).b; }
       float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); c.rgb = mix(vec3(l), c.rgb, uSat);
       c.rgb *= uTint;
       vec2 q = vUv - 0.5;
@@ -41,6 +44,51 @@ const FinishShader = {
     }`
 };
 
+/* a lamp that can't reach a pixel, or is behind the surface, used to be worked out in full and then
+   multiplied by nothing. now it's skipped. the picture is the same (clearcoat and sheen look at other normals: left alone) */
+{
+  const k = 'lights_fragment_begin', src = THREE.ShaderChunk[k], call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+  if(src && !src.includes('FP_SKIP')) THREE.ShaderChunk[k] = `#if defined( STANDARD ) && ! defined( USE_CLEARCOAT ) && ! defined( USE_SHEEN )
+	#define FP_SKIP if ( directLight.visible && dot( geometryNormal, directLight.direction ) > 0.0 )
+#else
+	#define FP_SKIP
+#endif
+` + src.replace(call, 'FP_SKIP ' + call);
+}
+/* soft light from the room depends only on which way a surface faces, so on a flat wall it is one number.
+   it was looked up again for every pixel. now it's looked up at the corners and carried across */
+function cornerLight(env){
+  const H = env.image && env.image.height, P = THREE.ShaderLib.physical; if(!H || P.vertexShader.includes('FP_CORNER')) return;
+  const mip = Math.log2(H) - 2, tw = 1/(3*Math.max(Math.pow(2, mip), 7*16)), th = 1/H, on = '( defined( USE_ENVMAP ) && defined( ENVMAP_MODE_REFLECTION_CUBE ) )';
+  const cond = '#if defined( FP_ENV ) && ! defined( FLAT_SHADED ) && ! defined( USE_NORMALMAP ) && ! defined( USE_BUMPMAP ) && ! defined( DOUBLE_SIDED )\n\t#define FP_CORNER\n#endif\n';
+  P.vertexShader = P.vertexShader.replace('#include <common>', '#include <common>\n#ifdef USE_ENVMAP\n#define FP_ENV\n#endif\n' + cond + `#ifdef FP_CORNER
+	varying vec3 vCornerLight; uniform sampler2D envMap; uniform mat3 envMapRotation;
+	#ifndef ENVMAP_TYPE_CUBE_UV
+	#define ENVMAP_TYPE_CUBE_UV
+	#endif
+	#define CUBEUV_TEXEL_WIDTH ${tw.toFixed(12)}
+	#define CUBEUV_TEXEL_HEIGHT ${th.toFixed(12)}
+	#define CUBEUV_MAX_MIP ${mip.toFixed(1)}
+	#include <cube_uv_reflection_fragment>
+#endif`).replace('#include <normal_vertex>', '#include <normal_vertex>\n#ifdef FP_CORNER\n\tvCornerLight = textureCubeUV( envMap, envMapRotation * inverseTransformDirection( normalize( transformedNormal ), viewMatrix ), 1.0 ).rgb;\n#endif');
+  P.fragmentShader = P.fragmentShader.replace('#include <common>', '#include <common>\n#ifdef USE_ENVMAP\n#define FP_ENV\n#endif\n' + cond + '#ifdef FP_CORNER\n\tvarying vec3 vCornerLight;\n#endif');
+  const k = 'lights_fragment_maps'; THREE.ShaderChunk[k] = THREE.ShaderChunk[k].replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '#ifdef FP_CORNER\n\tiblIrradiance += PI * vCornerLight * envMapIntensity;\n#else\n\tiblIrradiance += getIBLIrradiance( geometryNormal );\n#endif');
+}
+/* the bloom pass, minus its last step: the finish pass does that */
+class Glow extends UnrealBloomPass {
+  render(r, w, rb){
+    const old = r.getClearColor(new THREE.Color()), oa = r.getClearAlpha(), ac = r.autoClear, Q = this.fsQuad; r.autoClear = false; r.setClearColor(this.clearColor, 0);
+    const go = (m, t)=>{ Q.material = m; r.setRenderTarget(t); r.clear(); Q.render(r); };
+    this.highPassUniforms.tDiffuse.value = rb.texture; this.highPassUniforms.luminosityThreshold.value = this.threshold; go(this.materialHighPassFilter, this.renderTargetBright);
+    let src = this.renderTargetBright;
+    for(let i=0;i<this.nMips;i++){ const m = this.separableBlurMaterials[i], u = m.uniforms, a = this.renderTargetsHorizontal[i], b = this.renderTargetsVertical[i];
+      u.colorTexture.value = src.texture; u.direction.value = UnrealBloomPass.BlurDirectionX; go(m, a);
+      u.colorTexture.value = a.texture; u.direction.value = UnrealBloomPass.BlurDirectionY; go(m, b); src = b; }
+    const c = this.compositeMaterial.uniforms; c.bloomStrength.value = this.strength; c.bloomRadius.value = this.radius; c.bloomTintColors.value = this.bloomTintColors; go(this.compositeMaterial, this.renderTargetsHorizontal[0]);
+    this.late.tBloom.value = this.renderTargetsHorizontal[0].texture; this.late.uBloom.value = 1;
+    r.setClearColor(old, oa); r.autoClear = ac;
+  }
+}
 export class Engine {
   constructor(C, mount){
     this.C = C;
@@ -73,7 +121,7 @@ export class Engine {
     const pm = new THREE.PMREMGenerator(r);
     const env = new RoomEnvironment(r);
     this.envMap = pm.fromScene(env, 0.035).texture;
-    this.scene.environment = this.envMap;
+    this.scene.environment = this.envMap; cornerLight(this.envMap);
     this.vmScene.environment = this.envMap;
     this.scene.environmentIntensity = 0.55;
     env.dispose(); pm.dispose();
@@ -109,13 +157,14 @@ export class Engine {
     this.vmPass = new RenderPass(this.vmScene, this.vmCamera); this.vmPass.clear = false; this.vmPass.clearDepth = true;
     this.vmPass.enabled = !!this.vmOn;
     this.composer.addPass(this.vmPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.5, 0.9);
+    this.bloom = new Glow(new THREE.Vector2(256, 256), 0.55, 0.5, 0.9);
     this.bloom.enabled = q !== 'low';
     this.composer.addPass(this.bloom);
     this.finish = new ShaderPass(FinishShader);
     this.composer.addPass(this.finish);
     if(keep){ this.finish.uniforms = keep; this.finish.material.uniforms = keep; }
     else this.finish.uniforms.uGrain.value = q === 'low' ? 0.02 : 0.035;
+    this.bloom.late = this.finish.uniforms; this.finish.uniforms.uBloom.value = 0;
   }
   setQuality(q){ this.quality = q; this.C.save.settings.quality = q; this.C.save.write(); this.setupPost(this.preset()); this.scale = 1; this.resize(); }
   resize(){
@@ -164,19 +213,27 @@ export class Engine {
   stop(){ this.running = false; cancelAnimationFrame(this.raf); }
   /* advance the world without drawing (used by tests and by the blackout skip) */
   tick(dt, n){ if(this.timeScale !== undefined) dt *= this.timeScale; for(let k=0;k<(n || 1);k++){ this.t += dt; for(let i=0;i<this.updaters.length;i++){ try{ this.updaters[i](dt, this.t); }catch(e){ console.error(e); } } } }
-  /* dynamic resolution: if frames drag, render fewer pixels */
-  adapt(dt){
-    this.fpsAcc += dt; this.fpsN++;
-    if(this.fpsAcc < 2) return;
-    this.fps = this.fpsN/this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0;
-    if(this.noAdapt || document.hidden) return;
-    const old = this.scale;
-    if(this.fps < 40 && this.scale > 0.55) this.scale = Math.max(0.55, this.scale - 0.12);
+  /* dynamic resolution: if frames drag, render fewer pixels. timed on the wall clock: dt is capped for the game's
+     sake, so a machine crawling at 3 fps used to look like 20 from in here and took a minute to get any help */
+  adapt(){
+    const now = performance.now(), gap = now - (this.adLast || now); this.adLast = now;
+    if(gap > 1500 || document.hidden || !this.adT){ this.adT = now; this.fpsN = 0; return; }   /* came back from another tab: don't count it */
+    this.fpsN++;
+    const el = (now - this.adT)/1000;
+    if(el < 2) return;
+    this.fps = this.fpsN/el; this.adT = now; this.fpsN = 0;
+    if(!this.adWarm){ this.adWarm = 1; return; }   /* the first two seconds are the doors opening, not the machine */
+    if(this.noAdapt) return;
+    const old = this.scale, auto = this.quality === 'auto';
+    /* really crawling, twice running: straight to the light version, no walking down the stairs */
+    this.crawl = this.fps < 14 ? (this.crawl || 0) + 1 : 0;
+    if(auto && this.crawl >= 2 && this.postTier !== 'low'){ this.crawl = 0; this.setupPost('low'); this.scale = 0.7; this.resize(); console.info('fridge palace: post effects stepped down to low'); return; }
+    if(this.fps < 40 && this.scale > 0.55) this.scale = Math.max(0.55, Math.min(this.scale - 0.12, this.scale*Math.max(0.6, Math.sqrt(this.fps/45))));
     else if(this.fps > 57 && this.scale < 1) this.scale = Math.min(1, this.scale + 0.06);
     /* still dragging at the lowest scale: on auto, drop the post tier one step */
-    if(this.quality === 'auto' && this.fps < 32 && old <= 0.56){
+    if(auto && this.fps < 32 && old <= 0.56){
       this.slowN = (this.slowN || 0) + 1;
-      if(this.slowN >= 2 && this.postTier !== 'low'){ this.slowN = 0; this.setupPost(this.postTier === 'high' ? 'med' : 'low'); this.scale = 0.8; this.resize(); console.info('fridge palace: post effects stepped down to', this.postTier); return; }
+      if(this.slowN >= 2 && this.postTier !== 'low'){ this.slowN = 0; this.setupPost(this.postTier === 'high' ? 'med' : 'low'); this.scale = 0.8; this.resize(); console.info('fridge palace: post effects stepped down to ' + this.postTier); }
     } else this.slowN = 0;
     if(old !== this.scale) this.resize();
   }

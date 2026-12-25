@@ -27,7 +27,7 @@ GB.gib = function (type, x, y, vx, vy, r = 3, g) {
   M.World.add(G.world, body); gibs.push(o); return o;
 };
 function unpin(o) { if (o.pins) { for (const c of o.pins) { try { M.World.remove(G.world, c); } catch (e) {} } o.pins = null; } o.attached = false; }
-function removeGib(o) { const i = gibs.indexOf(o); if (i >= 0) gibs.splice(i, 1); try { M.World.remove(G.world, o.body); } catch (e) {} if (o.tether) { try { M.World.remove(G.world, o.tether); } catch (e) {} o.tether = null; } unpin(o); }
+function removeGib(o) { if (G.jan && G.jan.bitGone) G.jan.bitGone(o); const i = gibs.indexOf(o); if (i >= 0) gibs.splice(i, 1); try { M.World.remove(G.world, o.body); } catch (e) {} if (o.tether) { try { M.World.remove(G.world, o.tether); } catch (e) {} o.tether = null; } unpin(o); }
 GB.remove = removeGib;
 GB.burst = function (x, y, n, sp, kinds, g) { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = rnd(2, sp); GB.gib(G.pick(kinds), x + rnd(-4, 4), y + rnd(-4, 4), Math.cos(a) * v, Math.sin(a) * v - 2, rnd(1.6, 3.4), g); } };
 
@@ -324,7 +324,7 @@ G.M.Events.on(G.engine, 'collisionStart', ev => {
 const gutsInFront = gt => !!(gt.g.look && gt.g.look.style === 'dummy');
 GB.draw = function (ctx) {
   for (const gt of guts) if (!gutsInFront(gt)) drawGuts(ctx, gt);
-  for (const o of gibs) if (!o.attached) drawGib(ctx, o);
+  if (G.jan && G.jan.drawBits) G.jan.drawBits(ctx, drawGib); else for (const o of gibs) if (!o.attached) drawGib(ctx, o);
   for (const L of loose) { const fade = Math.min(1, (T.looseLife - (G.t - L.t)) / 4); ctx.globalAlpha = Math.max(0, fade); if (G.rend) G.rend.drawPart(ctx, L.g, L.p); ctx.globalAlpha = 1; }
 };
 /* close up, what comes out of his belly comes out toward you: drawn over him, not behind */

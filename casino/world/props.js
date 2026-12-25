@@ -16,10 +16,13 @@ export class Batch {
     return this.addM(geo, mat, o.matrix);
   }
   addM(geo, mat, m){
-    let g = geo.index ? geo.toNonIndexed() : geo.clone();
+    /* keep the index: a corner two triangles share is worked out once, not twice */
+    let g = geo.clone();
+    if(!g.index){ const n = g.attributes.position.count, ix = new Uint32Array(n); for(let i=0;i<n;i++) ix[i] = i; g.setIndex(new THREE.BufferAttribute(ix, 1)); }
     /* merged geometries must share attribute sets */
     for(const k of Object.keys(g.attributes)) if(k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
     if(!g.attributes.uv){ g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*2), 2)); }
+    g.morphAttributes = {}; g.clearGroups();
     g.applyMatrix4(m);
     let a = this.byMat.get(mat); if(!a){ a = []; this.byMat.set(mat, a); } a.push(g);
     return g;
@@ -29,14 +32,25 @@ export class Batch {
     obj.updateMatrixWorld(true);
     obj.traverse(o=>{ if(o.isMesh) this.addM(o.geometry, Array.isArray(o.material) ? o.material[0] : o.material, o.matrixWorld); });
   }
-  build(scene){
+  /* cell: how big a patch of floor (metres) shares one mesh. it used to be the whole building in one go, so
+     looking at a wall still drew every stool in the place.
+     now what's behind you isn't sent at all. see-through things stay whole: their order matters */
+  build(scene, cell){
     const out = [];
     for(const [mat, geos] of this.byMat){
-      const merged = mergeGeometries(geos, false);
-      if(!merged) continue;
-      merged.computeBoundingSphere();
-      const m = new THREE.Mesh(merged, mat); m.matrixAutoUpdate = false; m.updateMatrix();
-      scene.add(m); out.push(m);
+      const lots = new Map(), split = cell && !mat.transparent && geos.reduce((n, g)=>n + g.index.count, 0) > 3600;   /* a handful of triangles isn't worth its own patches */
+      for(const g of geos){
+        let k = 'all';
+        if(split){ g.computeBoundingBox(); const b = g.boundingBox, w = Math.max(b.max.x - b.min.x, b.max.z - b.min.z); k = w > cell*1.6 ? 'long' + Math.round((b.min.x + b.max.x)/cell) + ',' + Math.round((b.min.z + b.max.z)/cell) : Math.floor((b.min.x + b.max.x)/2/cell) + ',' + Math.floor((b.min.z + b.max.z)/2/cell); }
+        const a = lots.get(k); if(a) a.push(g); else lots.set(k, [g]);
+      }
+      for(const lot of lots.values()){
+        const merged = mergeGeometries(lot, false);
+        if(!merged) continue;
+        merged.computeBoundingSphere();
+        const m = new THREE.Mesh(merged, mat); m.matrixAutoUpdate = false; m.updateMatrix();
+        scene.add(m); out.push(m);
+      }
       geos.forEach(g=>g.dispose());
     }
     this.byMat.clear();
@@ -49,6 +63,7 @@ export const G = {
   cyl: new THREE.CylinderGeometry(1, 1, 1, 24),
   cyl8: new THREE.CylinderGeometry(1, 1, 1, 10),
   sph: new THREE.SphereGeometry(1, 16, 12),
+  dot: new THREE.SphereGeometry(1, 8, 6),      /* bulbs and stars, a few pixels across */
   cone: new THREE.ConeGeometry(1, 1, 12),
   plane: new THREE.PlaneGeometry(1, 1),
   oct: new THREE.OctahedronGeometry(1, 0),
@@ -115,7 +130,7 @@ export function chandelier(scene, B, M, x, y, z, s, crystalMat, bulbMat){
     for(let i=0;i<n;i++){
       const a = i/n*Math.PI*2, cx = x + Math.cos(a)*r*s, cz = z + Math.sin(a)*r*s;
       B.add(G.oct, crystalMat, cx, y + h*s - 0.16*s, cz, 0.05*s, 0.11*s, 0.05*s);
-      if(i % 2 === 0) B.add(G.sph, bulbMat, cx, y + h*s + 0.07*s, cz, 0.045*s, 0.06*s, 0.045*s);
+      if(i % 2 === 0) B.add(G.dot, bulbMat, cx, y + h*s + 0.07*s, cz, 0.045*s, 0.06*s, 0.045*s);
     }
   });
   B.add(G.oct, crystalMat, x, y - 0.35*s, z, 0.12*s, 0.3*s, 0.12*s);

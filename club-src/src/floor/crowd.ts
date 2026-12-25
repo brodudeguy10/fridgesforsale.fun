@@ -85,7 +85,7 @@ export class Crowd {
   private aPos: THREE.InstancedBufferAttribute; private aAnim: THREE.InstancedBufferAttribute; private aC: THREE.InstancedBufferAttribute[];
   private geo: THREE.InstancedBufferGeometry; private lastBar = -1; private m4 = new THREE.Matrix4();
   target = 14;                                        // how many people want to be on the floor
-  private spawnT = 0;
+  private spawnT = 0; private sortT = 0;
 
   constructor(scene: THREE.Scene) {
     const tex = new THREE.CanvasTexture(buildAtlas());
@@ -184,6 +184,8 @@ export class Crowd {
     }
     // moves change on the bar line, like real people (sort of)
     const bar = Math.floor(f.beat / 4), newBar = bar !== this.lastBar; this.lastBar = bar;
+    // nearest first: whoever's behind somebody's puffer jacket doesn't get painted and then painted over
+    if ((this.sortT -= f.dt) <= 0) { this.sortT = 0.5; this.dancers.sort((a, b) => a.z - b.z); }
     let i = 0;
     for (const d of this.dancers) {
       if (d.state === 'gone') continue;

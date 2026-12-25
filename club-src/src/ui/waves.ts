@@ -15,29 +15,16 @@ export class WaveView {
   posAtX(clientX: number) { const r = this.c.getBoundingClientRect(); const fx = (clientX - r.left) / Math.max(1, r.width); return this.deck.heard + (fx - 0.5) * this.zoom; }
   resize() { this.dpr = Math.min(2, window.devicePixelRatio || 1); const r = this.c.getBoundingClientRect(); this.c.width = Math.max(10, Math.round(r.width * this.dpr)); this.c.height = Math.max(10, Math.round(r.height * this.dpr)); }
   draw() {
-    const { c, g, deck } = this; const W = c.width, H = c.height, mid = H / 2;
+    const { c, g, deck } = this; const W = c.width, H = c.height;
+    // nothing moved since the last picture: leave it up
+    const a0 = deck.a, sig = !a0 || !deck.buf ? 'empty' + W + H : [Math.round(deck.heard / this.zoom * W * 2), this.zoom, W, H, deck.cue, deck.hot.join(), deck.loop.on ? deck.loop.start + '_' + deck.loop.end : '', deck.bpm, deck.slipping ? Math.random() : '', this.mark ? this.mark.pos + this.mark.label : '', this.ghost].join('|');
+    if (sig === this.sig && a0 === this.sigA) return; this.sig = sig; this.sigA = a0;
     g.fillStyle = '#03060b'; g.fillRect(0, 0, W, H);
     const a = deck.a; if (!a || !deck.buf) { this.centre(); return; }
-    const pos = deck.heard, spp = this.zoom / W, rate = a.wave.rate, n = a.wave.low.length;
-    const L = a.wave.low, M = a.wave.mid, Hh = a.wave.high;
+    const pos = deck.heard, spp = this.zoom / W;
     // loop shading first, under everything
     if (deck.loop.on) { const x0 = W / 2 + (deck.loop.start - pos) / spp, x1 = W / 2 + (deck.loop.end - pos) / spp; g.fillStyle = 'rgba(255, 225, 74, 0.13)'; g.fillRect(x0, 0, x1 - x0, H); }
-    const cols = new Float32Array(W * 3);
-    for (let x = 0; x < W; x++) {
-      const t = pos + (x - W / 2) * spp; let b0 = Math.floor(t * rate), b1 = Math.floor((t + spp) * rate);
-      if (b1 < 0 || b0 >= n) continue; b0 = Math.max(0, b0); b1 = Math.min(n - 1, Math.max(b0, b1));
-      let l = 0, m = 0, hh = 0; for (let b = b0; b <= b1; b++) { if (L[b] > l) l = L[b]; if (M[b] > m) m = M[b]; if (Hh[b] > hh) hh = Hh[b]; }
-      cols[x * 3] = l; cols[x * 3 + 1] = m; cols[x * 3 + 2] = hh;
-    }
-    const half = Math.floor(W / 2);
-    const band = (k: number, col: string, scale: number) => {
-      for (const past of [true, false]) {
-        g.fillStyle = col; g.globalAlpha = past ? 0.42 : 1;
-        for (let x = past ? 0 : half; x < (past ? half : W); x++) { const v = cols[x * 3 + k]; if (!v) continue; const hgt = v / 255 * mid * scale; g.fillRect(x, mid - hgt, 1, hgt * 2); }
-      }
-      g.globalAlpha = 1;
-    };
-    band(0, LOW, 0.98); band(1, MID, 0.8); band(2, HIGH, 0.55);
+    this.strip(a, pos, W, H);
     // the grid
     if (deck.bpm) {
       const T = deck.beat, k0 = Math.ceil(deck.beatAt(pos - W / 2 * spp)), k1 = Math.floor(deck.beatAt(pos + W / 2 * spp));
@@ -80,13 +67,45 @@ export class WaveView {
     if (this.ghost > 0.5) { g.globalAlpha = 0.33; g.drawImage(this.c, this.ghost * this.dpr, 0); g.globalAlpha = 1; }
     this.centre();
   }
+  /* the record, painted once in lengths of 512 pixels and slid along under the needle. it used to be eight thousand
+     little rectangles a frame for the two decks. each length comes twice: as it'll look coming, and dimmed, gone by */
+  private sig = ''; private sigA: unknown = null; private tiles = new Map<number, [HTMLCanvasElement, HTMLCanvasElement]>(); private tilesFor: unknown = null; private tilesKey = '';
+  private strip(a: NonNullable<Deck['a']>, pos: number, W: number, H: number) {
+    const TW = 512, pps = W / this.zoom, key = `${W}|${H}|${this.zoom}`;
+    if (this.tilesFor !== a || this.tilesKey !== key) { this.tiles.clear(); this.tilesFor = a; this.tilesKey = key; }
+    const x0 = Math.round(W / 2 - pos * pps), half = Math.floor(W / 2), k0 = Math.max(0, Math.floor(-x0 / TW)), k1 = Math.floor((W - 1 - x0) / TW), last = Math.floor(a.wave.low.length / a.wave.rate * pps / TW);
+    for (let k = k0; k <= Math.min(k1, last); k++) {
+      let t = this.tiles.get(k); if (!t) { t = this.tile(a, k, TW, H, pps); this.tiles.set(k, t); }
+      const x = x0 + k * TW, cut = Math.max(0, Math.min(TW, half - x));
+      if (cut > 0) this.g.drawImage(t[1], 0, 0, cut, H, x, 0, cut, H);
+      if (cut < TW) this.g.drawImage(t[0], cut, 0, TW - cut, H, x + cut, 0, TW - cut, H);
+    }
+    if (this.tiles.size > 24) for (const k of this.tiles.keys()) if (k < k0 - 4 || k > k1 + 4) this.tiles.delete(k);
+  }
+  private tile(a: NonNullable<Deck['a']>, k: number, TW: number, H: number, pps: number): [HTMLCanvasElement, HTMLCanvasElement] {
+    const { rate } = a.wave, n = a.wave.low.length, mid = H / 2, out: HTMLCanvasElement[] = [];
+    for (const alpha of [1, 0.42]) {
+      const c = document.createElement('canvas'); c.width = TW; c.height = H; const g = c.getContext('2d')!; g.globalAlpha = alpha;
+      for (const [arr, col, scale] of [[a.wave.low, LOW, 0.98], [a.wave.mid, MID, 0.8], [a.wave.high, HIGH, 0.55]] as const) {
+        g.fillStyle = col; g.beginPath();
+        for (let x = 0; x < TW; x++) {
+          const t = (k * TW + x) / pps; let b0 = Math.floor(t * rate), b1 = Math.floor((t + 1 / pps) * rate); if (b0 >= n) break; b1 = Math.min(n - 1, Math.max(b0, b1));
+          let v = 0; for (let b = b0; b <= b1; b++) if (arr[b] > v) v = arr[b]; if (!v) continue;
+          const hgt = v / 255 * mid * scale; g.rect(x, mid - hgt, 1, hgt * 2);
+        }
+        g.fill();
+      }
+      out.push(c);
+    }
+    return out as [HTMLCanvasElement, HTMLCanvasElement];
+  }
   /** double vision, in px (the drinks set it) */
   ghost = 0;
   private centre() { const { g, c } = this; g.fillStyle = this.color; g.fillRect(c.width / 2 - 1, 0, 2 * this.dpr, c.height); }
 }
 
 export class Overview {
-  readonly c: HTMLCanvasElement; private g: CanvasRenderingContext2D; private img: HTMLCanvasElement | null = null; private builtFor: unknown = null;
+  readonly c: HTMLCanvasElement; private g: CanvasRenderingContext2D; private img: HTMLCanvasElement | null = null; private builtFor: unknown = null; private sig = ''; private sigA: unknown = null;
   constructor(c: HTMLCanvasElement, private deck: Deck, private color: string) {
     this.c = c; this.g = c.getContext('2d')!; this.resize();
     const seek = (e: PointerEvent) => { const r = c.getBoundingClientRect(); if (this.deck.buf) this.deck.seekFraction(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); };
@@ -105,9 +124,13 @@ export class Overview {
   }
   draw() {
     const { g, c, deck } = this, W = c.width, H = c.height;
+    if (deck.a && this.builtFor !== deck.a) this.sig = '';
+    const sig = deck.a && deck.buf ? [Math.round(deck.heard / deck.duration * W * 2), W, H, deck.cue, deck.hot.join(), deck.loop.on ? deck.loop.start + '_' + deck.loop.end : '', !!this.img].join('|') : 'empty' + W + H;
+    if (sig === this.sig && this.builtFor === this.sigA) return; this.sig = sig;
     g.clearRect(0, 0, W, H);
     if (!deck.a || !deck.buf) return;
-    if (!this.img || this.builtFor !== deck.a) this.build();
+    if (!this.img || this.builtFor !== deck.a) { this.build(); this.sig = ''; }
+    this.sigA = this.builtFor;
     g.drawImage(this.img!, 0, 0);
     const f = deck.heard / deck.duration;
     g.fillStyle = 'rgba(2,4,8,0.55)'; g.fillRect(0, 0, f * W, H);

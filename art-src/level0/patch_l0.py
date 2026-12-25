@@ -26,8 +26,8 @@ r(E0,"  float spot = smoothstep(0.80, 0.86, s3.g * 0.7 + s2.r * 0.3); alb *= 1.0
   float bk = smoothstep(0.60, 0.78, s1.g), bw = vP.z * 0.8 + (s2.r - 0.5) * 2.2; float bx = (fract(bw / 1.7) - 0.5) * 1.7; float rip = -bx * exp(-bx * bx * 95.0) * 7.5 * bk;
 """)
 r(E0,"  vec3 N = normalize(vec3(nt.x, nt.z * mix(1.0, 2.2, damp), nt.y));\n","  vec3 N = normalize(vec3(nt.x, nt.z * mix(1.0, 2.2, damp), nt.y + rip)); alb *= 1.0 - 0.10 * smoothstep(0.0, 0.25, abs(rip));\n")
-r(E0,"  /* scuffs at trolley height */","""  /* the paste has failed in places: the paper stands off the wall in long soft blisters, and where one has torn there's grey board behind it */
-  { vec2 q = vec2(along * 0.31, vP.y * 0.13) + Ng.xz * 0.7; float bl = smoothstep(0.58, 0.80, sm(q).g); if (bl > 0.0) { vec2 e = vec2(0.012, 0.0); vec2 w = vec2(along * 0.9, vP.y * 0.28) + Ng.zx; float h0 = sm(w).r, hx = sm(w + e.xy).r, hy = sm(w + e.yx).r; nt.xy += vec2(h0 - hx, h0 - hy) * 1.5 * bl; }
+r(E0,"  /* scuffs at trolley height */","""  /* the paste has failed in places: the paper has gone a little slack on the wall, only just enough to catch the light, and where one has torn there's grey board behind it */
+  { vec2 q = vec2(along * 0.31, vP.y * 0.13) + Ng.xz * 0.7; float bl = smoothstep(0.70, 0.95, sm(q).g); if (bl > 0.0) { vec2 e = vec2(0.02, 0.0); vec2 w = vec2(along * 0.34, vP.y * 0.09) + Ng.zx; float h0 = sm(w).r, hx = sm(w + e.xy).r, hy = sm(w + e.yx).r; nt.xy += vec2(h0 - hx, h0 - hy) * 0.32 * bl; }
     float tear = smoothstep(0.945, 0.957, sm(vec2(along * 0.115, vP.y * 0.17) + Ng.xz * 1.9).b * 0.8 + sm(vec2(along, vP.y) * 0.9).r * 0.2); float lip = smoothstep(0.930, 0.945, sm(vec2(along * 0.115, vP.y * 0.17) + Ng.xz * 1.9).b * 0.8 + sm(vec2(along, vP.y) * 0.9).r * 0.2) * (1.0 - tear);
     alb = mix(alb, vec3(0.52, 0.45, 0.30) * (0.8 + 0.4 * s2.r), tear); alb *= 1.0 + 0.22 * lip; nt.xy *= 1.0 - 0.7 * tear; orh.g = mix(orh.g, 0.92, tear); }
   /* hands, on the way round a corner */

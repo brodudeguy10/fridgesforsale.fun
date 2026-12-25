@@ -101,7 +101,7 @@ export function buildWorld(C){
   const domeRing = new THREE.Mesh(new THREE.TorusGeometry(7, 0.12, 8, 64), M.gold); domeRing.rotation.x = Math.PI/2; domeRing.position.set(0, HALL.h - 0.08, -1); scene.add(domeRing);
   /* little stars in the dome */
   const starM = new THREE.MeshBasicMaterial({ color:0xfff1c8, toneMapped:false });
-  for(let i=0;i<160;i++){ const a = Math.random()*Math.PI*2, e = Math.random()*Math.PI/2.2; const r = 6.95; B.add(G.sph, starM, Math.cos(a)*Math.cos(e)*r, HALL.h + Math.sin(e)*r*0.35 - 0.05, -1 + Math.sin(a)*Math.cos(e)*r, 0.025, 0.025, 0.025); }
+  for(let i=0;i<160;i++){ const a = Math.random()*Math.PI*2, e = Math.random()*Math.PI/2.2; const r = 6.95; B.add(G.dot, starM, Math.cos(a)*Math.cos(e)*r, HALL.h + Math.sin(e)*r*0.35 - 0.05, -1 + Math.sin(a)*Math.cos(e)*r, 0.025, 0.025, 0.025); }
 
   /* ---------- columns ---------- */
   [[-6, 13], [6, 13], [-15, 13], [15, 13], [-24, 13], [24, 13], [-6, -12], [6, -12], [-12, -12], [-12, 7], [12, 7], [12, -12]].forEach(([x, z])=>{ column(B, M, x, z, HALL.h); col.circle(x, z, 0.48, 'column'); });
@@ -131,8 +131,8 @@ export function buildWorld(C){
   chandelier(scene, B, M, -17, 4.6, 0, 1.2, crystalM, bulbM);
   chandelier(scene, B, M, 21, 3.4, -18, 0.9, crystalM, bulbM);
   /* wall sconces */
-  for(let x=-26; x<=26; x+=6.5){ B.add(G.box, M.gold, x, 2.6, 21.8, 0.18, 0.3, 0.08); B.add(G.sph, bulbM, x, 2.85, 21.7, 0.08, 0.1, 0.08); }
-  for(let z=-18; z<=18; z+=6){ if(z > 6 && z < 14) continue; B.add(G.sph, bulbM, -29.75, 2.85, z, 0.08, 0.1, 0.08); B.add(G.sph, bulbM, 29.75, 2.85, z, 0.08, 0.1, 0.08); B.add(G.box, M.gold, -29.8, 2.6, z, 0.08, 0.3, 0.18); B.add(G.box, M.gold, 29.8, 2.6, z, 0.08, 0.3, 0.18); }
+  for(let x=-26; x<=26; x+=6.5){ B.add(G.box, M.gold, x, 2.6, 21.8, 0.18, 0.3, 0.08); B.add(G.dot, bulbM, x, 2.85, 21.7, 0.08, 0.1, 0.08); }
+  for(let z=-18; z<=18; z+=6){ if(z > 6 && z < 14) continue; B.add(G.dot, bulbM, -29.75, 2.85, z, 0.08, 0.1, 0.08); B.add(G.dot, bulbM, 29.75, 2.85, z, 0.08, 0.1, 0.08); B.add(G.box, M.gold, -29.8, 2.6, z, 0.08, 0.3, 0.18); B.add(G.box, M.gold, 29.8, 2.6, z, 0.08, 0.3, 0.18); }
   /* cove lighting strips along the top of the walls */
   const cove = new THREE.MeshBasicMaterial({ color:0xff7ad0, toneMapped:false });
   B.add(G.box, cove, 0, HALL.h - 0.32, -21.82, 60, 0.03, 0.03); B.add(G.box, cove, 0, HALL.h - 0.32, 21.82, 60, 0.03, 0.03);
@@ -248,7 +248,7 @@ export function buildWorld(C){
   return W;
 }
 export function finishWorld(C){
-  C.world.static = C.world.batch.build(C.scene);
+  C.world.static = C.world.batch.build(C.scene, 30);
   C.collide.build();
 }
 export function surfaceAt(x, z){

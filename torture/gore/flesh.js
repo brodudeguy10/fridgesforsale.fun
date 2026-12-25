@@ -462,19 +462,30 @@ F.compose = function (g, p) {
      shadow inside where it stands up off the fat (the part's own outline isn't an edge: only openings get this) */
   if (!g.dusty && t.cut) { edge(top, t, t.mSkin, 'rgb(236,176,160)', 0.7, 0.55); edge(top, t, t.mFat, 'rgba(60,8,4,1)', 0.3, 0.5); }
   if (t.cloth && t.cut) edge(top, t, t.mCloth, 'rgba(235,230,220,1)', 0.35, 0.5);
-  t.dirty = false; t.lastPale = paleOf(g); t.lastComp = G.t;
+  t.dirty = false; t.lastPale = paleOf(g); t.lastComp = G.t; t.ver = (t.ver || 0) + 1;
 };
 /* once a frame: anything that changed, and the slow things (bruises turning, him going pale) now and then */
+let spent = 0;
+F.frame = () => { spent = 0; };
 F.tick = function (g) {
-  const pale = paleOf(g);
+  const pale = paleOf(g), dead = !g.alive, J = G.jan && G.jan.on; let did = 0;
+  /* how often a dead man's skin is gone over for what time is doing to it. it takes nine minutes: every few seconds is
+     far more than anyone can see, and with a dozen of them it was most of what the room was doing */
+  const every = J && dead ? 12 : 2.5, spr = J && dead ? 9 : 2;
   for (const p of g.list) {
     const t = p.tex; if (!t || p.gone) continue;
     const skinShows = !t.cloth || p.kind === 'chest';
     if (!t.dirty && skinShows && Math.abs(pale - t.lastPale) > 0.05) t.dirty = true;
     if (!t.dirty && t.bruises.length && G.t - t.lastComp > 1.5) t.dirty = true;
-    if (!t.dirty && !g.alive && !g.dusty && G.t - g.diedT < DECAY_T + 10 && G.t - t.lastComp > 2.5 + t.seed * 2) t.dirty = true;
-    if (t.dirty) F.compose(g, p);
+    if (!t.dirty && !g.alive && !g.dusty && G.t - g.diedT < DECAY_T + 10 && G.t - t.lastComp > every + t.seed * spr) t.dirty = true;
+    if (!t.dirty) continue;
+    /* so many milliseconds of painting a frame, the living first; what doesn't fit waits for the next one */
+    if (J && t.lastComp && (spent > (dead ? 2 : 5) || (g.rest && G.t - t.lastComp < 0.4))) continue;
+    const t0 = J ? performance.now() : 0;
+    F.compose(g, p); did++;
+    if (J) spent += performance.now() - t0;
   }
+  return did;
 };
 /* every half second, blood from his open places soaks into what he's wearing */
 F.bleedTick = function (g) {

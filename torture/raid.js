@@ -423,7 +423,7 @@
   function beginSpawns() { R0.spawnT = 0; R0.spawning = true; }
   function freeX(x0, from) {
     var taken = [];
-    for (var i = 0; i < G.guys.length; i++) { var g = G.guys[i]; if (g.cleared) continue; var c = BODY.com(g); if (Math.abs(c.y - (R.H - 60)) < 140) taken.push(c.x); }
+    for (var i = 0; i < G.guys.length; i++) { var g = G.guys[i]; if (g.cleared || (g.cop && !g.alive)) continue; /* the dead don't block the door: they step over them */ var c = BODY.com(g); if (Math.abs(c.y - (R.H - 60)) < 140) taken.push(c.x); }
     var tries = from === 'hole' ? [0, 30, -20, 55] : [0, -36, 36, -70, 70];
     for (var k = 0; k < tries.length; k++) { var x = clamp(x0 + tries[k], 40, W - 40), ok = true; for (var j = 0; j < taken.length; j++) if (Math.abs(taken[j] - x) < 34) { ok = false; break; } if (ok) return x; }
     return null;
@@ -644,7 +644,7 @@
   function openInterro(e, resume) {
     if (!e || R0.interro || TR.noInterro) return false;
     try { if (!resume) localStorage.setItem(CKEY, JSON.stringify({ v: 1, id: e.id })); } catch (er) { return false; }
-    var f = document.createElement('iframe'); f.id = 'tr-interro'; f.src = 'interro.html?v=4.4.0'; f.title = 'interview room 2'; f.allow = 'autoplay';
+    var f = document.createElement('iframe'); f.id = 'tr-interro'; f.src = 'interro.html?v=4.5.0'; f.title = 'interview room 2'; f.allow = 'autoplay';
     document.body.appendChild(f);
     var I = R0.interro = { f: f, e: e, ready: false };
     I.to = setTimeout(function () {

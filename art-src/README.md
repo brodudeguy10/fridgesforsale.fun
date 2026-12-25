@@ -29,6 +29,9 @@ The python and patch scripts hold the paths of the machine they ran on. Change t
 ## knobs
 
 - COLD START: SETTINGS > GRAPHICS has three looks. ps2 (the default) draws the new models and lights through the old console signal, hd shows them clean, classic is the original game. DETAIL picks the level. `?gfx=ps2`, `?gfx=hd` or `?gfx=classic` in the address forces one, `&hdq=0..3` forces the detail.
+- the torture room: `?janitor=0` turns off putting still bodies to rest, `?ernesto=0` gives the janitor the night off, `?ernesto=1` calls him in for a single body. `janitor.js` is the resting, `wardrobe.js` the cops' clothes, `ernesto.js` is Ernesto.
+- the backrooms: `?q=0` starts on the small picture, `?q=1` on the big one. a machine stuck under 40 fps for a couple of seconds switches to the small one by itself (`ease()` in `chunk-DzztkRuy.src.js`). `patch_l0b.py` is what the speed work changed.
+- the casino needs no building. settings > quality picks the look. on auto it renders fewer pixels when it drags, and goes straight to low if it's crawling (`adapt()` in `casino/core/engine.js`).
 - the floor in level 0: `const ys` in `chunk-DzztkRuy.src.js`. `odds: 5` is one in five, `gap: [15, 30]` is the metres between weak spots.
 
 ## tools

@@ -43,3 +43,13 @@ r("Yh.snapRes.value.set(this.w, this.fieldH), (Yh.focal.value = this.h / 2));","
 r("        i.setViewport(0, 0, window.innerWidth, window.innerHeight));\n    }\n  },\n  hg =","        i.setViewport(0, 0, window.innerWidth, window.innerHeight),\n        HD.on && HD.pace(this));\n    }\n  },\n  hg =")
 # no palette crunch on the new textures
 r("(hg.on = this.save.d.settings.clut),","(hg.on = !HD.on && this.save.d.settings.clut),")
+
+r("""        ((e.name = `brk_` + e.name), this.meshes.set(e.name.slice(4), e),""","""        ((e.name = `brk_` + e.name), HD.on && HD.pack(this, e, e.name.slice(4)), this.meshes.set(e.name.slice(4), e),""")
+# the hud is one big picture. it goes to the graphics card thirty times a second in the default look (a field each, the way the picture itself is woven), sixty in hd
+# no soft bodies in this game, so don't re-list every wall in town looking for bits of one 120 times a second
+r("""      ),
+        this.mapNewSoftBodies());
+    }""","""      ),
+        this.softBodies.len() && this.mapNewSoftBodies());
+    }""")
+r("            (this.hudTex.needsUpdate = !0),","            (HD.on && HD.crt && this.frame & 1 && this.hudTex.version > 1) || (this.hudTex.needsUpdate = !0),")

@@ -74,6 +74,7 @@ G.M.Events.on(G.engine, 'afterUpdate', () => {
   const fy = G.floorY ? G.floorY() : 1e9;
   for (let i = flaps.length - 1; i >= 0; i--) {
     const f = flaps[i], p = f.p;
+    if (f.g.rest && !f.hold) continue;
     if (!p || p.gone || p.removed || f.g.cleared) { flaps.splice(i, 1); continue; }
     const b = G.toWorld(p.body, f.lx, f.ly), n = f.n, seg = f.len / 2;
     /* the edge it hangs by goes where he goes; the rest swings after it */

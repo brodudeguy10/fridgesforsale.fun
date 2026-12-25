@@ -26,7 +26,20 @@ export class Jog {
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     c.addEventListener('wheel', e => { e.preventDefault(); if (!deck.playing) { deck.beatJump(Math.sign(e.deltaY) * (e.shiftKey ? 4 : 0.25)); } else { deck.setBend(-Math.sign(e.deltaY) * 0.04); window.setTimeout(() => deck.setBend(0), 120); } }, { passive: false });
   }
-  resize() { this.dpr = Math.min(2, window.devicePixelRatio || 1); this.c.width = 160 * this.dpr; this.c.height = 160 * this.dpr; }
+  /* the parts that never change, painted once: the ring with its glow (lit and unlit), and the grooves */
+  private still: { key: string; ring: HTMLCanvasElement[]; plate: HTMLCanvasElement } | null = null; private sig = '';
+  private parts(W: number) {
+    const { dpr } = this, key = W + this.color; if (this.still?.key === key) return this.still;
+    const R = W / 2, mk = (draw: (g: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); c.width = c.height = W; const g = c.getContext('2d')!; g.translate(R, R); draw(g); return c; };
+    const ring = [false, true].map(on => mk(g => { g.beginPath(); g.arc(0, 0, R - 2 * dpr, 0, Math.PI * 2); g.fillStyle = '#060a10'; g.fill(); g.lineWidth = 3 * dpr; g.strokeStyle = on ? this.color : 'rgba(150,205,255,0.25)'; g.shadowColor = this.color; g.shadowBlur = on ? 14 * dpr : 0; g.stroke(); }));
+    const plate = mk(g => {
+      const pr = R * 0.8, grd = g.createRadialGradient(0, 0, pr * 0.2, 0, 0, pr); grd.addColorStop(0, '#1a2533'); grd.addColorStop(1, '#0b1119');
+      g.beginPath(); g.arc(0, 0, pr, 0, Math.PI * 2); g.fillStyle = grd; g.fill(); g.strokeStyle = 'rgba(150,205,255,0.07)'; g.lineWidth = 1;
+      for (let r = pr * 0.45; r < pr; r += 3 * dpr) { g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); }
+    });
+    return this.still = { key, ring, plate };
+  }
+  resize() { this.sig = ''; this.dpr = Math.min(2, window.devicePixelRatio || 1); this.c.width = 160 * this.dpr; this.c.height = 160 * this.dpr; }
   frame() {
     const { deck } = this;
     if (this.grab?.mode === 'scratch' && performance.now() - this.lastMove > 30) deck.scratchIdle();
@@ -35,21 +48,19 @@ export class Jog {
   }
   private draw() {
     const { g, c, deck, dpr } = this, W = c.width, R = W / 2;
+    const playing = deck.playing || deck.scratching;
+    const sig = [deck.buf ? deck.heard.toFixed(3) : '', playing, deck.scratching, deck.track?.art, this.art?.complete, deck.track?.title].join('|'); if (sig === this.sig) return; this.sig = sig;
+    const still = this.parts(W);
     g.clearRect(0, 0, W, W); g.save(); g.translate(R, R);
     // the ring
-    const playing = deck.playing || deck.scratching;
-    g.beginPath(); g.arc(0, 0, R - 2 * dpr, 0, Math.PI * 2); g.fillStyle = '#060a10'; g.fill();
-    g.lineWidth = 3 * dpr; g.strokeStyle = playing ? this.color : 'rgba(150,205,255,0.25)'; g.shadowColor = this.color; g.shadowBlur = playing ? 14 * dpr : 0; g.stroke(); g.shadowBlur = 0;
+    g.drawImage(still.ring[playing ? 1 : 0], -R, -R);
     // beat dot on the rim
     if (deck.bpm && deck.buf) { const b = deck.beatAt(deck.heard), ph = b - Math.floor(b), bar = ((Math.floor(b) % 4) + 4) % 4; const an = -Math.PI / 2 + ph * Math.PI * 2;
       g.fillStyle = bar === 0 ? '#ffffff' : this.color; g.beginPath(); g.arc(Math.cos(an) * (R - 7 * dpr), Math.sin(an) * (R - 7 * dpr), (bar === 0 ? 4.5 : 3) * dpr, 0, Math.PI * 2); g.fill(); }
     // the platter, turning
     const rot = deck.buf ? (deck.heard / TURN) * Math.PI * 2 : 0; g.rotate(rot);
     const pr = R * 0.8;
-    const grd = g.createRadialGradient(0, 0, pr * 0.2, 0, 0, pr); grd.addColorStop(0, '#1a2533'); grd.addColorStop(1, '#0b1119');
-    g.beginPath(); g.arc(0, 0, pr, 0, Math.PI * 2); g.fillStyle = grd; g.fill();
-    g.strokeStyle = 'rgba(150,205,255,0.07)'; g.lineWidth = 1;
-    for (let r = pr * 0.45; r < pr; r += 3 * dpr) { g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); }
+    g.drawImage(still.plate, -R, -R);
     // the label: the cover if there is one
     const lr = pr * 0.4;
     g.beginPath(); g.arc(0, 0, lr, 0, Math.PI * 2); g.save(); g.clip();

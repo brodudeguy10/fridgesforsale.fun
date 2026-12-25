@@ -17438,13 +17438,9 @@ function Xg(r, e) {
     ? r.groupOrder - e.groupOrder
     : r.renderOrder !== e.renderOrder
       ? r.renderOrder - e.renderOrder
-      : r.material.id !== e.material.id
-        ? r.material.id - e.material.id
-        : r.materialVariant !== e.materialVariant
-          ? r.materialVariant - e.materialVariant
-          : r.z !== e.z
-            ? r.z - e.z
-            : r.id - e.id;
+      : r.z !== e.z
+        ? r.z - e.z
+        : r.id - e.id;
 }
 function bc(r, e) {
   return r.groupOrder !== e.groupOrder
@@ -21968,10 +21964,11 @@ vec3 irr(){ vec4 t = texture2D(uLm, vLm), t2 = texture2D(uLm2, vLm); return max(
 vec4 nearLights(vec3 P, vec3 Ng, vec3 N, vec3 V, float rough, float f0, vec3 E){
   float dg = 0.0, dn = 0.0; vec3 sp = vec3(0.0); float nv = max(dot(N, V), 0.02);
   for (int i = 0; i < NL; i++) {
-    vec3 Lv = uL[i].xyz - P; float d2 = max(dot(Lv, Lv), 0.06); float d = sqrt(d2); vec3 L = Lv / d;
+    vec3 Lv = uL[i].xyz - P; if (uL[i].w == 0.0 || Lv.y <= 0.0 || dot(Lv.xz, Lv.xz) >= 64.0) continue;   /* too far off, or behind the ceiling: adds nothing */
+    float d2 = max(dot(Lv, Lv), 0.06); float d = sqrt(d2); vec3 L = Lv / d;
     float ce = max(L.y, 0.0);
     float w = uL[i].w * ce * smoothstep(0.015, 0.16, ce) / d2 * (1.0 - smoothstep(6.0, 8.0, length(Lv.xz)));
-    float a = max(dot(Ng, L), 0.0), b = max(dot(N, L), 0.0); dg += w * a; dn += w * b;
+    float a = max(dot(Ng, L), 0.0), b = max(dot(N, L), 0.0); dg += w * a; dn += w * b; if (w * b <= 0.0) continue;
     /* ggx, with the lens treated as a sphere of its size: it widens the lobe so the highlight is a soft panel, not a point */
     float al = clamp(rough * rough + 0.28 / d, 0.02, 1.0), al0 = max(rough * rough, 0.02);
     vec3 Hh = normalize(L + V); float nh = max(dot(N, Hh), 0.0);
@@ -21998,6 +21995,7 @@ void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vN = normal
 uniform sampler2D uA, uN, uO; uniform vec4 uSink;
 void main(){
   FLAT(vec3(0.258, 0.203, 0.131))
+  { vec3 fq = vP - cameraPosition; if (dot(fq, fq) >= uFog.w * uFog.w) { gl_FragColor = vec4(uFog.rgb, 1.0); return; } }
   vec3 V = normalize(cameraPosition - vP); vec3 E = irr();
   vec2 uv = vP.xz / 0.3048;
   /* the floor stops applying (noclip0.ts): under your feet the pile swirls and runs like something poured, and darkens into nothing */
@@ -22041,6 +22039,7 @@ void main(){
 uniform sampler2D uA, uN, uO;
 void main(){
   FLAT(vec3(0.62, 0.50, 0.215))
+  { vec3 fq = vP - cameraPosition; if (dot(fq, fq) >= uFog.w * uFog.w) { gl_FragColor = vec4(uFog.rgb, 1.0); return; } }
   vec3 Ng = normalize(vN); vec3 V = normalize(cameraPosition - vP); vec3 E = irr();
   if (abs(Ng.y) > 0.5) {      /* the underside of a header: painted board, no paper */
     vec3 a = vec3(0.60, 0.53, 0.35) * (0.9 + 0.2 * sm(vP.xz * 0.9).g);
@@ -22056,7 +22055,7 @@ void main(){
   alb = mix(textureLod(uA, uv, 7.0).rgb, alb, 0.62); nt.xy *= 0.55;
   float seamD = min(df, 1.0 - df) * 0.5207;
   float seam = 1.0 - smoothstep(0.0006, 0.0022, seamD);
-  float lift = step(0.93, hash12(vec2(di, 4.0))) * smoothstep(0.012, 0.0, seamD) * smoothstep(0.3, 0.9, sm(vec2(di * 0.37, vP.y * 0.4)).r);
+  float lift = step(0.93, hash12(vec2(di, 4.0))) * smoothstep(0.012, 0.0, seamD); if (lift > 0.0) lift *= smoothstep(0.3, 0.9, sm(vec2(di * 0.37, vP.y * 0.4)).r);
   alb *= 1.0 - 0.30 * seam; nt.x += (df < 0.5 ? 1.0 : -1.0) * (seam * 0.25 + lift * 0.5);
   /* age. the paper has yellowed unevenly, browner toward the ceiling where warm air sat, grubby near the floor */
   vec3 s1 = sm(vec2(along, vP.y) * 0.045 + Ng.xz * 0.37), s2 = sm(vec2(along, vP.y) * 0.21 + 0.5);
@@ -22065,16 +22064,16 @@ void main(){
   alb *= mix(0.80, 1.0, smoothstep(0.08, 0.5, vP.y + (s2.r - 0.5) * 0.2));
   /* water. where the ceiling leaked the paper has a tide mark and brown runs under it */
   float leak = smoothstep(0.74, 0.80, sm(vec2(along * 0.031, Ng.x * 3.1 + Ng.z * 1.7 + floor(vP.z * 0.02) * 0.1)).b);
-  float run = smoothstep(0.52, 0.7, sm(vec2(along * 1.9, vP.y * 0.07)).g) * smoothstep(0.9, 2.6, vP.y + (s2.g - 0.5) * 0.8);
+  float run = 0.0; if (leak > 0.0) run = smoothstep(0.52, 0.7, sm(vec2(along * 1.9, vP.y * 0.07)).g) * smoothstep(0.9, 2.6, vP.y + (s2.g - 0.5) * 0.8);
   float wet = leak * run; alb *= mix(vec3(1.0), vec3(0.66, 0.55, 0.36), wet * 0.85);
-  /* the paste has failed in places: the paper stands off the wall in long soft blisters, and where one has torn there's grey board behind it */
-  { vec2 q = vec2(along * 0.31, vP.y * 0.13) + Ng.xz * 0.7; float bl = smoothstep(0.58, 0.80, sm(q).g); if (bl > 0.0) { vec2 e = vec2(0.012, 0.0); vec2 w = vec2(along * 0.9, vP.y * 0.28) + Ng.zx; float h0 = sm(w).r, hx = sm(w + e.xy).r, hy = sm(w + e.yx).r; nt.xy += vec2(h0 - hx, h0 - hy) * 1.5 * bl; }
-    float tear = smoothstep(0.945, 0.957, sm(vec2(along * 0.115, vP.y * 0.17) + Ng.xz * 1.9).b * 0.8 + sm(vec2(along, vP.y) * 0.9).r * 0.2); float lip = smoothstep(0.930, 0.945, sm(vec2(along * 0.115, vP.y * 0.17) + Ng.xz * 1.9).b * 0.8 + sm(vec2(along, vP.y) * 0.9).r * 0.2) * (1.0 - tear);
+  /* the paste has failed in places: the paper has gone a little slack on the wall, only just enough to catch the light, and where one has torn there's grey board behind it */
+  { vec2 q = vec2(along * 0.31, vP.y * 0.13) + Ng.xz * 0.7; float bl = smoothstep(0.70, 0.95, sm(q).g); if (bl > 0.0) { vec2 e = vec2(0.02, 0.0); vec2 w = vec2(along * 0.34, vP.y * 0.09) + Ng.zx; float h0 = sm(w).r, hx = sm(w + e.xy).r, hy = sm(w + e.yx).r; nt.xy += vec2(h0 - hx, h0 - hy) * 0.32 * bl; }
+    float tn = sm(vec2(along * 0.115, vP.y * 0.17) + Ng.xz * 1.9).b * 0.8; tn += tn > 0.72 ? sm(vec2(along, vP.y) * 0.9).r * 0.2 : 0.0; float tear = smoothstep(0.945, 0.957, tn); float lip = smoothstep(0.930, 0.945, tn) * (1.0 - tear);
     alb = mix(alb, vec3(0.52, 0.45, 0.30) * (0.8 + 0.4 * s2.r), tear); alb *= 1.0 + 0.22 * lip; nt.xy *= 1.0 - 0.7 * tear; orh.g = mix(orh.g, 0.92, tear); }
   /* hands, on the way round a corner */
-  { float hd = smoothstep(0.70, 0.86, sm(vec2(along * 0.23, 0.4) + Ng.xz).g) * smoothstep(0.32, 0.0, abs(vP.y - 1.18)) * (0.5 + 0.5 * sm(vec2(along, vP.y) * 1.7).b); alb *= mix(vec3(1.0), vec3(0.80, 0.77, 0.70), hd * 0.7); orh.g = mix(orh.g, 0.42, hd * 0.6); }
+  if (abs(vP.y - 1.18) < 0.32) { float hd = smoothstep(0.70, 0.86, sm(vec2(along * 0.23, 0.4) + Ng.xz).g) * smoothstep(0.32, 0.0, abs(vP.y - 1.18)) * (0.5 + 0.5 * sm(vec2(along, vP.y) * 1.7).b); alb *= mix(vec3(1.0), vec3(0.80, 0.77, 0.70), hd * 0.7); orh.g = mix(orh.g, 0.42, hd * 0.6); }
   /* scuffs at trolley height */
-  float scuff = smoothstep(0.83, 0.9, sm(vec2(along * 0.5, vP.y * 6.0 + 0.2)).r) * smoothstep(0.25, 0.1, abs(vP.y - 0.82)); alb *= 1.0 - 0.25 * scuff;
+  float scuff = smoothstep(0.25, 0.1, abs(vP.y - 0.82)); if (scuff > 0.0) scuff *= smoothstep(0.83, 0.9, sm(vec2(along * 0.5, vP.y * 6.0 + 0.2)).r); alb *= 1.0 - 0.25 * scuff;
   vec3 N = normalize(Tn * nt.x + vec3(0.0, 1.0, 0.0) * nt.y + Ng * nt.z);
   float rough = clamp(orh.g + 0.08 * wet + 0.1 * scuff, 0.2, 1.0);
   vec4 nl = nearLights(vP, Ng, N, V, rough, 0.04, E);
@@ -22087,6 +22086,7 @@ void main(){
 uniform sampler2D uA, uN, uO;
 void main(){
   FLAT(vec3(0.68, 0.63, 0.50))
+  { vec3 fq = vP - cameraPosition; if (dot(fq, fq) >= uFog.w * uFog.w) { gl_FragColor = vec4(uFog.rgb, 1.0); return; } }
   vec3 E = irr();
   vec2 g = (vP.xz - 0.3048) / 0.6096; vec2 cell = floor(g), f = fract(g);
   vec2 h = hash22(cell + 0.5);
@@ -22116,6 +22116,7 @@ void main(){
     `
 void main(){
   FLAT(vec3(0.68, 0.63, 0.50))
+  { vec3 fq = vP - cameraPosition; if (dot(fq, fq) >= uFog.w * uFog.w) { gl_FragColor = vec4(uFog.rgb, 1.0); return; } }
   vec3 E = irr();
   vec3 a = vec3(0.80, 0.795, 0.76) * (0.92 + 0.12 * hash12(floor(vP.xz / 0.6096))) * (0.9 + 0.2 * sm(vP.xz * 0.6).r);
   gl_FragColor = vec4(fogged(a * E / PI), 1.0);
@@ -22125,6 +22126,7 @@ void main(){
     `
 void main(){
   FLAT(vec3(0.62, 0.50, 0.215))
+  { vec3 fq = vP - cameraPosition; if (dot(fq, fq) >= uFog.w * uFog.w) { gl_FragColor = vec4(uFog.rgb, 1.0); return; } }
   vec3 Ng = normalize(vN); vec3 V = normalize(cameraPosition - vP); vec3 E = irr();
   vec3 a = vec3(0.40, 0.325, 0.185) * (0.85 + 0.3 * sm(vP.xz * 0.8 + vP.y).g);
   a *= 0.8 + 0.2 * smoothstep(0.0, 0.03, vP.y);         /* fluff and dirt where it meets the carpet */
@@ -22195,9 +22197,10 @@ void main(){
   vec3 N = normalize(vN), V = normalize(cameraPosition - vP); float nv = max(dot(N, V), 0.02);
   vec3 dif = vec3(0.0), sp = vec3(0.0);
   for (int i = 0; i < NL; i++) {
-    vec3 Lv = uL[i].xyz - vP; float d2 = max(dot(Lv, Lv), 0.06); float d = sqrt(d2); vec3 L = Lv / d; float ce = max(L.y, 0.0);
+    vec3 Lv = uL[i].xyz - vP; if (uL[i].w == 0.0 || Lv.y <= 0.0 || dot(Lv.xz, Lv.xz) >= 64.0) continue;
+    float d2 = max(dot(Lv, Lv), 0.06); float d = sqrt(d2); vec3 L = Lv / d; float ce = max(L.y, 0.0);
     float w = uL[i].w * ce * smoothstep(0.015, 0.16, ce) / d2 * 0.3025 * (1.0 - smoothstep(6.0, 8.0, length(Lv.xz)));
-    float b = max(dot(N, L), 0.0); dif += uLC[i] * w * b;
+    float b = max(dot(N, L), 0.0); if (w * b <= 0.0) continue; dif += uLC[i] * w * b;
     float al = clamp(uRough * uRough + 0.28 / d, 0.02, 1.0); vec3 Hh = normalize(L + V); float nh = max(dot(N, Hh), 0.0);
     float dd = nh * nh * (al * al - 1.0) + 1.0; float D = al * al / (PI * dd * dd) * max(uRough * uRough, 0.02) / al; float k = al * 0.5;
     float G = 1.0 / ((b * (1.0 - k) + k) * (nv * (1.0 - k) + k) * 4.0); float F = uF0 + (1.0 - uF0) * pow(1.0 - max(dot(Hh, V), 0.0), 5.0);
@@ -22361,28 +22364,29 @@ varying vec2 vUv; uniform sampler2D uTex;
 void main(){ vec3 c = vec3(0.0); for (int i = 0; i < 30; i++) c += texture2D(uTex, vec2(vUv.x, (float(i) + 0.5) / 30.0)).rgb; gl_FragColor = vec4(c / 30.0, 1.0); }`,
   Fv = `
 varying vec2 vUv; uniform sampler2D uScene, uExp, uBloom, uSmear;
-uniform float uFocus, uSkew, uZoom; uniform vec2 uMove; uniform vec3 uWB; uniform float uAspect, uAwb;
+uniform float uFocus, uSkew, uZoom; uniform vec2 uMove; uniform vec3 uWB; uniform float uAspect, uAwb, uHalf;   /* uHalf: which field this is. -1: the whole picture */
 vec2 distort(vec2 uv, float k){ vec2 d = uv - 0.5; d.x *= uAspect; float r2 = dot(d, d); d *= (1.0 + k * r2) / (1.0 + k * 0.39); d.x /= uAspect; return d + 0.5; }
 void main(){
-  float e = texture2D(uExp, vec2(0.5)).r;
-  vec2 uv = vUv; uv.x += (uv.y - 0.5) * uSkew;
+  vec4 ex = texture2D(uExp, vec2(0.5)); float e = ex.r;
+  vec2 uv = vUv; if (uHalf > -0.5) uv.y = (floor(vUv.y * 240.0) * 2.0 + uHalf + 0.5) / 480.0; uv.x += (uv.y - 0.5) * uSkew;
   vec2 d = uv - 0.5; d.x *= uAspect; float r2 = dot(d, d);
   float kb = mix(0.105, 0.02, uZoom);                             /* widest at the wide end, like every zoom of the era */
   /* soft everywhere, softer in the corners, softer still while it hunts */
   float rad = (0.30 + 1.1 * r2 + 3.2 * uFocus) / 720.0;
+  vec2 gu = distort(uv, kb), gx = dFdx(gu), gy = dFdy(gu) * (uHalf > -0.5 ? 0.5 : 1.0);   /* half as many lines: say how big a line really is, or it reads a blurrier copy */
   vec3 c = vec3(0.0);
   for (int i = 0; i < 6; i++) {
     float t = (float(i) + 0.5) / 6.0 - 0.5; float a = float(i) * 2.399 + 0.7; vec2 o = uMove * t + vec2(cos(a), sin(a) * 1.333) * rad * sqrt((float(i) + 0.5) / 6.0);
     /* red and blue come to a focus a little outside and inside green */
-    c.r += texture2D(uScene, distort(uv + o, kb * 1.018) + (uv - 0.5) * 0.0016).r;
-    c.g += texture2D(uScene, distort(uv + o, kb)).g;
-    c.b += texture2D(uScene, distort(uv + o, kb * 0.982) - (uv - 0.5) * 0.0016).b;
+    c.r += textureGrad(uScene, distort(uv + o, kb * 1.018) + (uv - 0.5) * 0.0016, gx, gy).r;
+    c.g += textureGrad(uScene, distort(uv + o, kb), gx, gy).g;
+    c.b += textureGrad(uScene, distort(uv + o, kb * 0.982) - (uv - 0.5) * 0.0016, gx, gy).b;
   }
   c /= 6.0;
-  vec2 uvd = distort(uv, kb);
+  vec2 uvd = gu;
   c = c * e + texture2D(uBloom, uvd).rgb * 0.085 + texture2D(uSmear, vec2(uvd.x, 0.5)).rgb * vec3(0.016, 0.017, 0.020);
   c *= 1.0 - 0.42 * r2 * (1.0 + 0.6 * r2);                        /* the corners get less light */
-  float awb = texture2D(uExp, vec2(0.5)).a * uAwb; c *= uWB * vec3(exp(-0.5 * awb), 1.0, exp(0.5 * awb));
+  float awb = ex.a * uAwb; c *= uWB * vec3(exp(-0.5 * awb), 1.0, exp(0.5 * awb));
   /* the sensor and the video amp: a knee above 80%, a hard clip, then gamma */
   c = mix(c, 0.8 + (c - 0.8) * 0.28, step(0.8, c)); c = clamp(c, 0.0, 1.0);
   float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 1.04);
@@ -22396,36 +22400,37 @@ uniform vec4 uFxA;   /* signal gone to black, signal gone to snow, colour gain, 
 uniform vec4 uFxB;   /* vertical slip (fraction of a frame), flagging at the top, colour bleed, video level */
 uniform vec4 uBand;  /* a crease in the tape: where it is (0 bottom .. 1 top), how tall, how bad */
 uniform vec4 uTear;  /* a strip that has slipped sideways: bottom, height, pixels */
-uniform float uDrop; /* extra dropouts */
+uniform float uHalf; uniform float uDrop; /* extra dropouts */
 vec3 yiq(vec3 c){ return vec3(dot(c, vec3(0.299, 0.587, 0.114)), dot(c, vec3(0.596, -0.274, -0.322)), dot(c, vec3(0.211, -0.523, 0.312))); }
 vec3 rgb(vec3 c){ return vec3(c.x + 0.956 * c.y + 0.621 * c.z, c.x - 0.272 * c.y - 0.647 * c.z, c.x - 1.106 * c.y + 1.703 * c.z); }
 float h1(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
 vec4 nz(vec2 p){ return texture2D(uNoise, p); }
 void main(){
-  float row = floor(vUv.y * uRes.y); float line = row;
-  vec3 prev = texture2D(uPrev, vUv).rgb;
+  vec2 tv = vUv; if (uHalf > 0.5) tv.y = (floor(vUv.y * uRes.y * 0.5) * 2.0 + uField + 0.5) / uRes.y;   /* one field: which line of the whole picture this is */
+  float row = floor(tv.y * uRes.y); float line = row;
+  vec3 prev = texture2D(uPrev, tv).rgb;
   /* this field only writes its own lines */
   if (mod(row + uField, 2.0) > 0.5) { gl_FragColor = vec4(mix(prev, vec3(0.03), uFxA.x), 1.0); return; }      /* the deck mutes both fields when the signal goes */
   float gain = texture2D(uExp, vec2(0.5)).g;
   float px = 1.0 / uRes.x; float fr = uFrame;
   /* timebase: every line starts a little early or late. worse near the head switch at the bottom, and during a tracking slip */
   float jit = (h1(line * 0.731 + fr * 1.37) - 0.5) * 0.55 + sin(line * 0.021 + fr * 0.17) * 0.25;
-  float fromBottom = vUv.y * uRes.y;                               /* rows up from the bottom edge */
+  float fromBottom = tv.y * uRes.y;                               /* rows up from the bottom edge */
   float hs = smoothstep(9.0, 3.0, fromBottom);
   jit += hs * (14.0 + 18.0 * h1(fr * 0.37 + line)) ;
-  float band = smoothstep(0.06, 0.0, abs(vUv.y - uTrack)) * uGlitch;
+  float band = smoothstep(0.06, 0.0, abs(tv.y - uTrack)) * uGlitch;
   jit += band * (h1(line * 3.1 + fr) - 0.3) * 46.0;
   /* things going wrong with the tape (src/events.ts decides when). each is a real fault:
      flagging: tape tension is off, so the top of the picture leans over. a tear: a strip of lines lands late.
      a crease: a fold in the tape passes the heads, and for those lines there's almost no signal.
      vertical slip: the deck loses vertical sync and the picture drops with the blanking bar across it. */
-  float fy = vUv.y;
+  float fy = tv.y;
   jit += pow(smoothstep(0.76, 1.0, fy), 1.4) * uFxB.y * (64.0 + 14.0 * sin(fr * 0.9 + line * 0.07));
   jit += step(uTear.x, fy) * step(fy, uTear.x + uTear.y) * uTear.z * (0.8 + 0.4 * h1(line * 0.37 + floor(fr * 0.5)));
   float cb = uBand.z * smoothstep(uBand.y, 0.0, abs(fy - uBand.x));
   jit += cb * (sin(line * 0.9 + fr * 2.1) * 26.0 + (h1(line * 7.7 + fr) - 0.5) * 60.0);
   float vy = fy + uFxB.x; float blank = clamp(step(1.0, vy) + step(vy, 0.0) + smoothstep(0.012, 0.0, abs(fract(vy + 0.5) - 0.5)) * step(0.0005, abs(uFxB.x)), 0.0, 1.0); vy = fract(vy);
-  vec2 uv = vec2(vUv.x + jit * px, vy);
+  vec2 uv = vec2(tv.x + jit * px, uHalf > 0.5 ? vUv.y : vy);
   /* luma: detail above about 3 MHz is gone, and the edge enhancer rings */
   float y0 = yiq(texture2D(uSig, uv).rgb).x;
   float y1 = yiq(texture2D(uSig, uv + vec2(px * 1.0, 0.0)).rgb).x + yiq(texture2D(uSig, uv - vec2(px * 1.0, 0.0)).rgb).x;
@@ -22437,26 +22442,29 @@ void main(){
   C /= ws; C *= uFxA.z * (1.0 - 0.85 * cb); { float cs = cos(uFxA.w), sn = sin(uFxA.w); C = vec2(C.x * cs - C.y * sn, C.x * sn + C.y * cs); }
   Y *= uFxB.w;
   /* noise. luma: fine, a little streaky along the line. chroma: big soft blotches that crawl */
-  vec2 np = vec2(vUv.x * 2.9 + h1(fr) * 7.0, line / 256.0 + h1(fr + 3.0) * 5.0);
+  vec2 np = vec2(tv.x * 2.9 + h1(fr) * 7.0, line / 256.0 + h1(fr + 3.0) * 5.0);
   float ny = (nz(np).r + nz(np * vec2(0.5, 1.0) + 0.31).g - 1.0);
   Y += ny * (0.020 + 0.060 * gain) * (0.6 + 0.8 * (1.0 - Y));
-  vec2 cp = vec2(vUv.x * 0.21 + h1(fr * 1.7) * 3.0, line / 256.0 * 0.5 + h1(fr * 0.9) * 9.0);
+  vec2 cp = vec2(tv.x * 0.21 + h1(fr * 1.7) * 3.0, line / 256.0 * 0.5 + h1(fr * 0.9) * 9.0);
   C += (nz(cp).ba - 0.5) * (0.030 + 0.075 * gain);
   /* a dropout: oxide missing from the tape. the deck fills it from the line above, not quite well enough */
   float dl = h1(line * 1.913 + floor(fr * 0.5) * 7.77);
-  if (dl > 0.99996 - 0.03 * band - uDrop - 0.3 * cb) { float x0 = h1(dl * 91.7), len = 0.04 + 0.2 * h1(dl * 13.1); float k = smoothstep(x0, x0 + 0.004, vUv.x) * smoothstep(x0 + len, x0 + len * 0.7, vUv.x); Y = mix(Y, 0.92, k * 0.75); C *= 1.0 - k; }
+  if (dl > 0.99996 - 0.03 * band - uDrop - 0.3 * cb) { float x0 = h1(dl * 91.7), len = 0.04 + 0.2 * h1(dl * 13.1); float k = smoothstep(x0, x0 + 0.004, tv.x) * smoothstep(x0 + len, x0 + len * 0.7, tv.x); Y = mix(Y, 0.92, k * 0.75); C *= 1.0 - k; }
   /* the head switch: the last lines are noise from the other head */
-  Y = mix(Y, nz(vec2(vUv.x * 0.7 + fr * 0.13, line * 0.37)).r * 0.75 + 0.1, hs * 0.55);
-  Y = mix(Y, nz(vec2(vUv.x * 1.3 + fr * 0.31, line * 0.11)).g, band * 0.5); C *= 1.0 - 0.7 * band;
+  Y = mix(Y, nz(vec2(tv.x * 0.7 + fr * 0.13, line * 0.37)).r * 0.75 + 0.1, hs * 0.55);
+  Y = mix(Y, nz(vec2(tv.x * 1.3 + fr * 0.31, line * 0.11)).g, band * 0.5); C *= 1.0 - 0.7 * band;
   /* no signal: snow where the heads read nothing, black where the deck mutes the picture */
-  float sn = clamp(uFxA.y + 0.8 * cb, 0.0, 1.0); float snow = nz(vec2(vUv.x * 1.7 + h1(fr * 1.3) * 9.0, line * 0.43 + h1(fr) * 3.0)).r; snow = snow * snow * 1.2;
+  float sn = clamp(uFxA.y + 0.8 * cb, 0.0, 1.0); float snow = nz(vec2(tv.x * 1.7 + h1(fr * 1.3) * 9.0, line * 0.43 + h1(fr) * 3.0)).r; snow = snow * snow * 1.2;
   Y = mix(Y, snow, sn); C *= 1.0 - sn;
-  float bk = clamp(uFxA.x + blank, 0.0, 1.0); Y = mix(Y, 0.03 + 0.03 * nz(vec2(vUv.x * 3.1 + fr * 0.7, line * 0.21)).g, bk); C *= 1.0 - bk;
+  float bk = clamp(uFxA.x + blank, 0.0, 1.0); Y = mix(Y, 0.03 + 0.03 * nz(vec2(tv.x * 3.1 + fr * 0.7, line * 0.21)).g, bk); C *= 1.0 - bk;
   vec3 c = clamp(rgb(vec3(Y, C)), 0.0, 1.0);
   /* the tube-era trick still in these decks: a little of the last frame's same line is left in */
   c = mix(c, prev, 0.14);
   gl_FragColor = vec4(c, 1.0);
 }`,
+  WV = `
+varying vec2 vUv; uniform sampler2D uTex, uPrev; uniform float uField;
+void main(){ gl_FragColor = vec4(mod(floor(vUv.y * 480.0) + uField, 2.0) > 0.5 ? texture2D(uPrev, vUv).rgb : texture2D(uTex, vec2(vUv.x, (floor(vUv.y * 240.0) + 0.5) / 240.0)).rgb, 1.0); }`,
   zv = `
 varying vec2 vUv; uniform sampler2D uTex; uniform vec2 uRes; uniform vec4 uRect; uniform float uFrame;
 float h1(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -22502,7 +22510,8 @@ void main(){ vec4 q = uIVP * vec4(vUv * 2.0 - 1.0, texture2D(uD, vUv).r * 2.0 - 
   gl_FragColor = vec4(s * uAir.x / 12.566, 1.0); }`,
   AIR_MX = `
 varying vec2 vUv; uniform sampler2D uTex, uA, uS; uniform vec4 uAir;
-void main(){ vec3 c = texture2D(uTex, vUv).rgb; float a = texture2D(uA, vUv).r; vec3 s = texture2D(uS, vUv).rgb; float l = dot(c, vec3(0.3, 0.6, 0.1)); gl_FragColor = vec4(c * mix(1.0, a, uAir.z * (1.0 - smoothstep(0.12, 0.5, l))) + s, 1.0); }`,
+void main(){ vec3 c = texture2D(uTex, vUv).rgb; float a = texture2D(uA, vUv).r; vec3 s = texture2D(uS, vUv).rgb; float l = dot(c, vec3(0.3, 0.6, 0.1)); if (!(l >= 0.0 && l < 6e4)) { c = vec3(0.0); l = 0.0; }   /* one bad pixel in a blue moon: don't let the exposure meter eat it */
+  gl_FragColor = vec4(c * mix(1.0, a, uAir.z * (1.0 - smoothstep(0.12, 0.5, l))) + s, 1.0); }`,
   MOTE_V = `
 #define NL 16
 uniform vec4 uL[NL]; uniform vec3 uLC[NL]; uniform float uTime, uPx, uGain; varying vec3 vC; varying float vA; attribute vec4 seed;
@@ -22536,6 +22545,8 @@ class kv {
     this.scene = new _n(this.SW, this.SH, { type: i, samples: n >= 1 ? 4 : 0, depthBuffer: !0, minFilter: ut, magFilter: ut, depthTexture: new ss(this.SW, this.SH) });
     const s = (o, l, c = Qt, h = ut) => new _n(o, l, { type: c, depthBuffer: !1, minFilter: h, magFilter: h, wrapS: Yt, wrapT: Yt });
     ((this.sig = s(this.W, this.H)),
+      (this.sigH = s(this.W, this.H / 2)),
+      (this.outH = s(this.W, this.H / 2)),
       (this.out = [s(this.W, this.H), s(this.W, this.H)]),
       (this.exp = [s(1, 1, i, vt), s(1, 1, i, vt)]),
       (this.bright = s(240, 180, i)),
@@ -22566,6 +22577,7 @@ class kv {
         uWB: { value: new z(1, 1, 1) },
         uAspect: { value: 4 / 3 },
         uAwb: { value: 0 },
+        uHalf: { value: -1 },
       })),
       (this.m.tape = a(Ov, {
         uSig: { value: this.sig.texture },
@@ -22581,8 +22593,10 @@ class kv {
         uBand: { value: new Ze(0, 0.05, 0, 0) },
         uTear: { value: new Ze(0, 0, 0, 0) },
         uDrop: { value: 0 },
+        uHalf: { value: 0 },
         uRes: { value: new Ue(this.W, this.H) },
       })),
+      (this.m.weave = a(WV, { uTex: { value: this.outH.texture }, uPrev: { value: null }, uField: { value: 0 } })),
       (this.m.show = a(zv, { uTex: { value: null }, uRes: { value: new Ue(this.W, this.H) }, uRect: { value: this.rect }, uFrame: { value: 0 } })),
       (this.m.raw = a(Bv, { uScene: { value: this.comp.texture }, uExp: { value: null }, uRect: { value: this.rect } })),
       (this.quad = new wt(new vi(2, 2), this.m.show)),
@@ -22683,7 +22697,8 @@ class kv {
       ((s.show.uniforms.uTex.value = this.out[this.flip].texture), (s.show.uniforms.uFrame.value = this.frame), this.pass(s.show, null), this.frame++);
       return;
     }
-    const c = s.lens.uniforms;
+    const half = !this.first && l.vshift === 0 && l.black === 0,
+      c = s.lens.uniforms;
     ((c.uExp.value = o.texture),
       (c.uFocus.value = n.focus),
       (c.uSkew.value = n.skew),
@@ -22691,7 +22706,8 @@ class kv {
       c.uMove.value.set(n.move[0], n.move[1]),
       c.uWB.value.set(n.wb[0], n.wb[1], n.wb[2]),
       (c.uAwb.value = this.awb),
-      this.pass(s.lens, this.sig));
+      (c.uHalf.value = half ? this.frame & 1 : -1),
+      this.pass(s.lens, half ? this.sigH : this.sig));
     const h = this.out[this.flip],
       u = this.out[1 - this.flip],
       f = s.tape.uniforms;
@@ -22706,7 +22722,10 @@ class kv {
       f.uBand.value.set(l.bandY, l.bandH, l.band, 0),
       f.uTear.value.set(l.tearY, l.tearH, l.tear, 0),
       (f.uDrop.value = l.drop),
-      this.pass(s.tape, u),
+      (f.uHalf.value = half ? 1 : 0),
+      (f.uSig.value = (half ? this.sigH : this.sig).texture),
+      this.pass(s.tape, half ? this.outH : u),
+      half && ((s.weave.uniforms.uPrev.value = h.texture), (s.weave.uniforms.uField.value = f.uField.value), this.pass(s.weave, u)),
       this.first &&
         ((f.uPrev.value = u.texture), (f.uField.value = 1), this.pass(s.tape, h), (f.uPrev.value = h.texture), (f.uField.value = 0), this.pass(s.tape, u)),
       (s.show.uniforms.uTex.value = u.texture),
@@ -22731,7 +22750,7 @@ class kv {
     return (this.r.readRenderTargetPixels(this.exp[this.flip], 0, 0, 1, 1, e), [0, 1, 2].map((t) => Ll.fromHalfFloat(e[t])));
   }
   dispose() {
-    for (const e of [this.scene, this.comp, ...this.airR, this.sig, ...this.out, ...this.exp, this.bright, this.blurA, this.smear]) e.dispose();
+    for (const e of [this.scene, this.comp, ...this.airR, this.sigH, this.outH, this.sig, ...this.out, ...this.exp, this.bright, this.blurA, this.smear]) e.dispose();
     for (const e in this.m) this.m[e].dispose();
     this.quad.geometry.dispose();
   }
@@ -25724,6 +25743,8 @@ async function P_(r) {
     { parts: a, doorFixed: La(h), doorLeaf: La(u), hinge: new z().setFromMatrixPosition(l.matrixWorld) }
   );
 }
+let ghostM = null;
+const ghost = (g, on) => { ghostM ||= new Vt({ vertexShader: "void main(){ gl_Position = projectionMatrix * viewMatrix * (modelMatrix * vec4(position, 1.0)); }", fragmentShader: "void main(){ gl_FragColor = vec4(0.0); }", colorWrite: !1, polygonOffset: !0, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }); const m = new wt(g, ghostM); m.matrixAutoUpdate = !1; m.renderOrder = -5; m.userData.ghost = !0; on.add(m); };
 const Nt = Et * ne,
   Xi = new Oe();
 class L_ {
@@ -25889,7 +25910,7 @@ class L_ {
         y.setIndex(new ht(x.idx, 1)),
         (y.boundingSphere = new xn(new z((e.cx + 0.5) * Nt, Tt / 2, (e.cz + 0.5) * Nt), Nt * 0.75)));
       const M = new wt(y, a[p]);
-      ((M.matrixAutoUpdate = !1), o.add(M), (l += x.idx.length / 3));
+      ((M.matrixAutoUpdate = !1), o.add(M), p === "wall" && ghost(y, o), (l += x.idx.length / 3));
     }
     const c = t.fx.length / 12;
     ((e.fixtures = []), (e.flickFix = null));
@@ -28031,6 +28052,7 @@ class K_ {
     const d = Math.max(20, Math.min(41, this.chunks.viewDist(i.x, i.z) - 1.5)),
       m = this.shared.uFog.value;
     m.w += (d - m.w) * Math.min(1, e * (d < m.w ? 5 : 0.6));
+    if (this.frames % 6 === 2) for (const w of this.chunks.map.values()) if (w.group) { const X = Math.max(w.cx * Nt - i.x, i.x - (w.cx + 1) * Nt, 0), Y = Math.max(w.cz * Nt - i.z, i.z - (w.cz + 1) * Nt, 0), on = m.w < 40.6 || X * X + Y * Y < (m.w + 0.6) * (m.w + 0.6); for (const E of w.group.children) E.isInstancedMesh || E.visible === on || (E.visible = on); }
     const _ = Math.floor(i.x / Uc),
       g = Math.floor(i.z / Uc);
     ((_ !== this.pcx || g !== this.pcz) && ((this.pcx = _), (this.pcz = g), this.shift()), !t && this.events && this.events.update(e), this.fl.clear());
@@ -28274,11 +28296,20 @@ class K_ {
       n = Math.min(2, devicePixelRatio || 1);
     (this.renderer.setPixelRatio(n), this.renderer.setSize(e, t, !1), this.post.layout(e, t));
   }
+  /* two and a bit seconds in a row under forty: this machine wants the smaller picture. the tape hides most of it */
+  ease(e) {
+    if (this.quality < 1 || this.frames < 24) return;
+    this.slowT = e > 0.0255 ? (this.slowT || 0) + e : Math.max(0, (this.slowT || 0) - e * 2);
+    if (this.slowT < 2.4) return;
+    const t = this.post, n = (this.post = new kv(this.renderer, this.mats.tex.noise, (this.quality = 0)));
+    ((n.fx = t.fx), (n.target = t.target), (n.awb = t.awb), (n.raw = t.raw), (n.frame = t.frame), t.dispose(), n.layout(innerWidth, innerHeight), console.info("level 0: small picture, for speed"));
+  }
   tick = (e) => {
     if (!this.active || this.manual || ((this.raf = requestAnimationFrame(this.tick)), (this.acc += e - this.last), (this.last = e), this.acc < 13.6)) return;
     this.acc = Math.max(-3, Math.min(20, this.acc - 1e3 / 60));
     const t = Math.min(0.05, Math.max(0.004, (e - this.lastFrame) / 1e3));
-    ((this.lastFrame = e), this.frame(t), this.leaving && this.leave());
+    const real = Math.min(0.5, (e - this.lastFrame) / 1e3);
+    ((this.lastFrame = e), this.frame(t), this.ease(real), this.leaving && this.leave());
   };
   leave() {
     const e = { seed: this.seed, seconds: this.t, metres: this.metres, fridge: this.fridgeFound, level: this.l1on ? 1 : 0 },
@@ -28413,6 +28444,7 @@ async function J_(r = {}) {
 }
 export {
   airMotes as airMotes,
+  ghost as ghost,
   Hs as B,
   Z_ as C,
   pn as D,

@@ -14,6 +14,11 @@ export class Backdrop {
   private W = 0; private H = 0; private flakes: Flake[] = []; private beams: Beam[] = [];
   private frostImg: HTMLCanvasElement | null = null; private frost = 0; private holding = false; private holdT = 0;
   private spec: Uint8Array<ArrayBuffer>; private last = performance.now(); private flash = 0; private lastBeat = -1;
+  /* the panels over it. snow behind one is behind four-fifths black: it isn't drawn, and the panels don't have to blur it.
+     (they used to blur the whole moving picture behind them, every one of them, every frame) */
+  private cover: [number, number, number, number][] = []; private coverT = 0;
+  private hidden(x: number, y: number) { for (const c of this.cover) if (x > c[0] && x < c[1] && y > c[2] && y < c[3]) return true; return false; }
+  private static INK = Array.from({ length: 41 }, (_, i) => `rgba(233,247,255,${i / 40})`);
   dark = 0;                                            // > 0: the lights are out (both decks braked at once)
   constructor(private c: HTMLCanvasElement, private fc: HTMLCanvasElement, private E: Engine) {
     this.g = c.getContext('2d', { alpha: false })!; this.fg = fc.getContext('2d')!;
@@ -66,13 +71,15 @@ export class Backdrop {
     const fl = g.createRadialGradient(W / 2, H * 1.05, 0, W / 2, H * 1.05, W * 0.6);
     fl.addColorStop(0, `rgba(79,209,255,${lights * (0.05 + lo * 0.35)})`); fl.addColorStop(1, 'rgba(79,209,255,0)'); g.fillStyle = fl; g.fillRect(0, 0, W, H);
     // snow
+    if ((this.coverT -= dt) < 0) { this.coverT = 0.7; const kx = W / innerWidth, ky = H / innerHeight; this.cover = [...document.querySelectorAll('.panel, #club')].map(e => e.getBoundingClientRect()).filter(r => r.width > 4 && r.height > 4).map(r => [r.left * kx, r.right * kx, r.top * ky, r.bottom * ky]); }
     const still = Math.min(1, fz * 1.6);
     for (const f of this.flakes) {
       const sp = (1 - still) * (live ? 1 + hi * 2 : 0.6);
       f.x += f.vx * dt * sp; f.y += f.vy * dt * sp; f.tw += dt * 3;
       if (f.y > H + 4) Object.assign(f, this.flake(false)); if (f.x < -4) f.x = W + 4; if (f.x > W + 4) f.x = -4;
+      if (this.hidden(f.x, f.y)) continue;
       const a = (0.25 + 0.45 * f.z) * (0.75 + 0.25 * Math.sin(f.tw)) * (1 + still * 0.8 + this.flash * 0.4 * f.z);
-      g.fillStyle = `rgba(233,247,255,${Math.min(1, a * (lights ? 1 : 0.25))})`; const r = 0.5 + f.z * 1.1; g.fillRect(f.x - r / 2, f.y - r / 2, r, r);
+      g.fillStyle = Backdrop.INK[Math.round(Math.min(1, a * (lights ? 1 : 0.25)) * 40)]; const r = 0.5 + f.z * 1.1; g.fillRect(f.x - r / 2, f.y - r / 2, r, r);
     }
     g.globalCompositeOperation = 'source-over';
     // frost creeps in while FREEZE is held, over about four beats, and melts fast when let go
@@ -83,7 +90,7 @@ export class Backdrop {
 
   private drawFrost() {
     const el = this.fc.parentElement as HTMLElement; const f = this.frost;
-    el.style.opacity = f > 0.002 ? '1' : '0';
+    const vis = f > 0.002 ? '1' : '0'; if (el.style.opacity !== vis) el.style.opacity = vis;
     if (f <= 0.002) return;
     if (!this.frostImg) this.frostImg = this.makeFrost();
     const { fg } = this, W = this.fc.width, H = this.fc.height;
