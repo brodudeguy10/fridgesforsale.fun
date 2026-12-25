@@ -1,0 +1,1 @@
+cd /home/claude/cs && python3 patch.py && npx esbuild src/game.js --minify --format=esm --target=es2022 --legal-comments=none --outfile=/tmp/game.min.js --log-level=error && cp /tmp/game.min.js /home/claude/site/racing/assets/index-CdltuG-S-fd2.js && ls -la /tmp/game.min.js | awk '{print $5}'
