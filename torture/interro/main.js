@@ -87,10 +87,11 @@
   function step() { M.Engine.update(engine, STEP); }
 
   /* ---------------- the frame, back to front */
+  var frameK = 1;   /* 60ths of a second since the last picture */
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.width, view.height);
     var sx = 0, sy = 0;
-    if (cam.shake > 0) { sx = (Math.random() - 0.5) * cam.shake; sy = (Math.random() - 0.5) * cam.shake; cam.shake *= 0.82; if (cam.shake < 0.05) cam.shake = 0; }
+    if (cam.shake > 0) { sx = (Math.random() - 0.5) * cam.shake; sy = (Math.random() - 0.5) * cam.shake; cam.shake *= Math.pow(0.82, frameK); if (cam.shake < 0.05) cam.shake = 0; }
     var k = cam.z * cam.dpr, ext = cam.floorK > 0.002 || T.flip.st !== 'up' ? room.EXT : 0;
     ctx.setTransform(k, 0, 0, k, (cam.ox + sx) * cam.dpr, (cam.oy + sy) * cam.dpr);
     if (cam.roll) { var cc = cam.toWorld(cam.cw / 2, UIT + cam.availH / 2); ctx.translate(cc.x, cc.y); ctx.rotate(cam.roll); ctx.scale(1 + Math.abs(cam.roll) * 0.6, 1 + Math.abs(cam.roll) * 0.6); ctx.translate(-cc.x, -cc.y); }
@@ -118,7 +119,7 @@
     ctx.restore();
     /* over the whole picture: red when their heads go, the edges dark */
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (redK > 0.01) { ctx.fillStyle = 'rgba(150,8,4,' + (redK * 0.45).toFixed(3) + ')'; ctx.fillRect(0, 0, view.width, view.height); redK *= 0.93; }
+    if (redK > 0.01) { ctx.fillStyle = 'rgba(150,8,4,' + (redK * 0.45).toFixed(3) + ')'; ctx.fillRect(0, 0, view.width, view.height); redK *= Math.pow(0.93, frameK); }
   }
   var redK = 0;
 
@@ -1009,7 +1010,7 @@
   var last = performance.now(), acc = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    var dt = now - last; last = now; if (dt > 250) dt = 250;
+    var dt = now - last; last = now; if (dt > 250) dt = 250; frameK = dt * 0.06;
     acc += dt; var n = 0;
     while (acc >= STEP && n < 3) { step(); acc -= STEP; n++; }
     if (n >= 3) acc = 0;
@@ -1029,7 +1030,7 @@
     idleTick();
     clockTick();
     smokeTick(h);
-    if (++doggN % 20 === 0) doggTick();
+    if ((doggN += dt) > 330) { doggN = 0; doggTick(); }
   }
   var doggN = 0;
   var lastSec = -1;

@@ -212,7 +212,9 @@ function paintScene(name, w, h){
   return c;
 }
 let bulbSwing = 0;
+let bgLast = 0, bulbDim = 0;
 function drawBg(now){
+  const K = Math.min(3, Math.max(0, (now - bgLast)/(1000/60))); bgLast = now;   /* 60ths since the last frame, so nothing speeds up on a fast monitor */
   const w = bgCv.width, h = bgCv.height;
   if(!bgCache) bgCache = paintScene(scene, w, h);
   bgx.drawImage(bgCache, 0, 0);
@@ -231,7 +233,8 @@ function drawBg(now){
     bg.addColorStop(0,'rgba(255,244,214,1)'); bg.addColorStop(0.3,'rgba(255,200,130,0.6)'); bg.addColorStop(1,'rgba(255,200,130,0)');
     bgx.fillStyle = bg; bgx.beginPath(); bgx.arc(bx, by + h*0.02, h*0.06, 0, 7); bgx.fill();
     /* ninety percent of the time the bulb is a bulb */
-    if(Math.random() < 0.006){ bgx.fillStyle = 'rgba(0,0,0,0.55)'; bgx.fillRect(0,0,w,h); }
+    if(Math.random() < 0.006*K) bulbDim = now + 40;
+    if(now < bulbDim){ bgx.fillStyle = 'rgba(0,0,0,0.55)'; bgx.fillRect(0,0,w,h); }
   }
   if(scene === 'corridor' && opts.redCorridor){
     const g = bgx.createRadialGradient(w/2, h*0.45, 2, w/2, h*0.45, h*0.4);
@@ -240,7 +243,7 @@ function drawBg(now){
   }
   if(parts.length){
     for(const p of parts){
-      p.y += p.v*0.016*(scene === 'corridor' ? 0.4 : 1); p.x += p.d + Math.sin(t + p.a)*0.0006;
+      p.y += p.v*0.016*K*(scene === 'corridor' ? 0.4 : 1); p.x += (p.d + Math.sin(t + p.a)*0.0006)*K;
       if(p.y > 1.02){ p.y = -0.02; p.x = Math.random(); }
       bgx.fillStyle = scene === 'corridor' ? 'rgba(255,220,180,0.25)' : 'rgba(220,235,255,0.5)';
       bgx.fillRect(p.x*w, p.y*h, p.s*(w/900), p.s*(w/900));
@@ -593,7 +596,7 @@ function siteDeath(fw){
   try{ document.getElementById('rouletteBtn').disabled = true; }catch(e){}
   const sc = document.getElementById('screenCrack'); if(sc) sc.style.visibility = 'visible';
   document.body.style.filter = 'grayscale(100%) sepia(60%) hue-rotate(-30deg) brightness(0.5)';
-  const bc = document.getElementById('bloodCanvas'); if(bc){ bc.style.display = 'block'; try{ startBloodAnimation(bc); }catch(e){} }
+  const bc = document.getElementById('bloodCanvas'); if(bc){ try{ bloodOnGlass(bc, 1500); }catch(e){} }
   setTimeout(()=>{ try{ playHeartbeat(); }catch(e){} }, 400);
   setTimeout(()=>{ const df = document.getElementById('deathFade'); if(df) df.style.opacity = '1'; }, 1500);
   const gn = document.getElementById('guyName'); if(gn){ gn.textContent = 'THE VENDOR'; gn.style.display = 'block'; gn.style.fontSize = '14px'; gn.style.left = (window.innerWidth/2-46)+'px'; gn.style.top = (window.innerHeight/2-10)+'px'; }

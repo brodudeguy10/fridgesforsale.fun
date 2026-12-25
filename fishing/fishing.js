@@ -82,7 +82,7 @@ function rr(c,x,y,w,h,r){ r = Math.min(r, w/2, h/2); c.beginPath(); c.moveTo(x+r
 function paintFish(c, f, W, H, sil){
   const a = f.art, sh = SHAPES[a.shape] || SHAPES.tall;
   const bw = W*sh[0], bh = H*sh[1], bx = W*0.56 - bw/2 + W*0.06, by = H/2 - bh/2, rad = Math.min(bw, bh)*sh[2];
-  const col = k=>sil ? '#151515' : a[k];
+  const col = k=>sil ? '#2b313c' : a[k];
   c.save();
   if(a.glow && !sil){ const g = c.createRadialGradient(bx + bw/2, H/2, 2, bx + bw/2, H/2, Math.max(bw, bh)); g.addColorStop(0, a.glow); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
   /* tail */
@@ -115,7 +115,7 @@ function paintFish(c, f, W, H, sil){
   }
   /* eye */
   const ex = bx + bw*0.8, ey = by + bh*(a.shape === 'eel' ? 0.4 : 0.26), er = Math.max(2.5, Math.min(bw, bh)*0.1);
-  c.fillStyle = sil ? '#2a2a2a' : '#fff'; c.beginPath(); c.arc(ex, ey, er, 0, 7); c.fill();
+  c.fillStyle = sil ? '#4a5262' : '#fff'; c.beginPath(); c.arc(ex, ey, er, 0, 7); c.fill();
   if(!sil){ c.fillStyle = a.eye; c.beginPath(); c.arc(ex + er*0.25, ey, er*0.55, 0, 7); c.fill(); }
   /* mouth */
   if(!sil){ c.strokeStyle = a.trim; c.lineWidth = Math.max(1, W*0.01); c.beginPath(); c.moveTo(bx + bw - 2, by + bh*0.55); c.lineTo(bx + bw - bw*0.1, by + bh*0.6); c.stroke(); }
@@ -455,7 +455,7 @@ function build(){
   cv.addEventListener('pointerdown', down);
   window.addEventListener('pointerup', ()=>{ if(opened) release(); });
   window.addEventListener('pointercancel', ()=>{ if(opened) release(); });
-  window.addEventListener('keydown', e=>{ if(!opened) return; if(e.code === 'Space'){ e.preventDefault(); e.stopPropagation(); if(!e.repeat) press(); } if(e.key === 'Escape') close(); }, true);
+  window.addEventListener('keydown', e=>{ if(!opened) return; if(e.code === 'Space'){ e.preventDefault(); e.stopPropagation(); if(!e.repeat) press(); } if(e.key === 'Escape'){ if(tab !== 'fish') setTab('fish'); else close(); } }, true);
   window.addEventListener('keyup', e=>{ if(!opened) return; if(e.code === 'Space'){ e.preventDefault(); release(); } }, true);
   root.querySelector('#fs-close').onclick = close;
   root.querySelector('#fs-loc').onchange = e=>{ const k = e.target.value; if(!locOK(k)){ e.target.value = S.loc; return; } S.loc = k; save(); G.state = 'idle'; G.fish = null; say(LOCS[k].name + '. ' + LOCS[k].blurb, 2.6); };
@@ -468,9 +468,11 @@ function build(){
 function renderHud(){
   if(!root) return;
   const ls = root.querySelector('#fs-loc');
-  ls.innerHTML = LOC_ORDER.map(k=>`<option value="${k}" ${k === S.loc ? 'selected' : ''} ${locOK(k) ? '' : 'disabled'}>${LOCS[k].name}${locOK(k) ? '' : ' (locked)'}</option>`).join('');
+  /* this runs every 15 seconds: only touch the menus when something in them changed, or it shuts one you have open */
+  const put = (el, h)=>{ if(el._h !== h){ el._h = h; el.innerHTML = h; } };
+  put(ls, LOC_ORDER.map(k=>`<option value="${k}" ${k === S.loc ? 'selected' : ''} ${locOK(k) ? '' : 'disabled'}>${LOCS[k].name}${locOK(k) ? '' : ' (locked)'}</option>`).join('')); ls.value = S.loc;
   const bs = root.querySelector('#fs-bait');
-  bs.innerHTML = BAIT_ORDER.filter(k=>k === 'none' || S.bait[k] > 0).map(k=>`<option value="${k}" ${k === S.curBait ? 'selected' : ''}>${BAIT[k].name}${k === 'none' ? '' : ' ×' + S.bait[k]}</option>`).join('');
+  put(bs, BAIT_ORDER.filter(k=>k === 'none' || S.bait[k] > 0).map(k=>`<option value="${k}" ${k === S.curBait ? 'selected' : ''}>${BAIT[k].name}${k === 'none' ? '' : ' ×' + S.bait[k]}</option>`).join('')); bs.value = S.curBait;
   root.querySelector('#fs-rod').textContent = S.rod ? RODS[S.rod].name : 'no rod';
   const d = new Date(), w = weather();
   root.querySelector('#fs-env').textContent = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0') + ' · ' + (S.loc === 'puddle' || S.loc === 'crisper' ? w : 'indoors, ' + w + ' outside') + ' · ' + moonName(moonPhase());
@@ -576,17 +578,21 @@ function updateButtons(){
   }
 }
 function open(){
+  if(opened) return;
   build(); opened = true; root.classList.add('on');
   document.documentElement.classList.add('overlay-open');
   try{ prevActive = gameActive; gameActive = true; }catch(e){}
+  if(window.HOLD_PAGE) HOLD_PAGE(true);
   resize(); renderHud(); setTab('fish');
   G.last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   clearInterval(open._h); open._h = setInterval(renderHud, 15000);
 }
 function close(){
+  if(!opened) return;
   opened = false; if(root) root.classList.remove('on');
   document.documentElement.classList.remove('overlay-open');
   try{ if(!prevActive) gameActive = false; }catch(e){}
+  if(window.HOLD_PAGE) HOLD_PAGE(false);
   cancelAnimationFrame(raf); clearInterval(open._h);
   G.state = 'idle'; G.reel = null; G.fish = null;
 }

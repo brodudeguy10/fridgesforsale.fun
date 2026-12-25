@@ -40,7 +40,7 @@ function build(){
     <div id="fx-idx">FRDX -</div>
     <div id="fx-clk">-</div>
     <div class="grow hm" id="fx-acs">-</div>
-    <button id="fx-close" title="back upstairs">X</button>
+    <button id="fx-close" title="back upstairs (esc)">X</button>
   </div>
   <div id="fx-alert"></div>
   <div id="fx-strip"></div>
@@ -202,6 +202,8 @@ function wire(){
   cv.addEventListener('pointermove', mv); cv.addEventListener('pointerdown', mv);
   cv.addEventListener('pointerleave', ()=>{ st.hover = null; drawChart(); });
   window.addEventListener('resize', ()=>{ if(st.open){ layout(); renderAll(true); } });
+  /* esc: out of the box you're typing in first, then back upstairs */
+  window.addEventListener('keydown', e=>{ if(e.key !== 'Escape' || !st.open) return; e.preventDefault(); e.stopPropagation(); const a = document.activeElement; if(a && root.contains(a) && /^(INPUT|SELECT)$/.test(a.tagName)) a.blur(); else if(!e.repeat) close(); }, true);
   layout();
   $('#fx-tfs').innerHTML = [[1,'10S'],[3,'30S'],[6,'1M'],[18,'3M']].map(([v,l])=>`<button data-tf="${v}">${l}</button>`).join('');
   $('#fx-helpb').innerHTML = HELP;
@@ -212,16 +214,20 @@ let hist = [], hi = -1;
 /* ---------- open / close ---------- */
 let prevActive = false;
 function open(){
+  if(st.open) return;
   build();
   st.open = true; root.classList.add('on');
   document.documentElement.classList.add('overlay-open');
   try{ prevActive = gameActive; gameActive = true; }catch(e){}
+  if(window.HOLD_PAGE) HOLD_PAGE(true);
   layout(); setSym(st.sym); renderAll(true);
 }
 function close(){
+  if(!st.open) return;
   st.open = false; root.classList.remove('on');
   document.documentElement.classList.remove('overlay-open');
   try{ if(!prevActive) gameActive = false; }catch(e){}
+  if(window.HOLD_PAGE) HOLD_PAGE(false);
   try{ document.activeElement && document.activeElement.blur(); }catch(e){}
 }
 M.ui = { open, close, go, setSym:s=>setSym(s) };
@@ -249,14 +255,14 @@ function runCmd(raw){
   const fn = { HELP:'help', GLOSS:'help', H:'help', DES:'des', GP:'gp', G:'gp', OMON:'opt', OPT:'opt', MBO:'l2', L2:'l2', TAS:'l2', PORT:'pos', POS:'pos', BLTR:'ord', ORD:'ord', FILLS:'fill', TOP:'news', N:'news', ACCT:'acct', MON:'wl', TKT:'tkt' };
   try{
     if(M.BYSYM[w[0]] && (w.length === 1 || w[1] === 'GO' || w[1] === 'EQUITY' || w[1] === '<EQUITY>')){ setSym(w[0]); msg(w[0] + ' ' + M.BYSYM[w[0]].name.toUpperCase()); if(w[2] && fn[w[2]]) go(fn[w[2]]); return; }
-    if(M.BYSYM[w[0]] && fn[w[1]]){ setSym(w[0]); go(fn[w[1]]); return; }
+    if(M.BYSYM[w[0]] && fn[w[1]]){ setSym(w[0]); go(fn[w[1]]); msg(w[0] + ' ' + M.BYSYM[w[0]].name.toUpperCase()); return; }
     if(w[0] === 'ACCT' && w[1]){ const r = M.setType(w[1] === 'MARGIN' ? 'margin' : 'cash'); msg(r.msg, !r.ok); return; }
     if(fn[w[0]] && w.length === 1){ go(fn[w[0]]); return; }
     if(w[0] === 'DEP' || w[0] === 'DEPOSIT'){ const r = M.deposit(+w[1]); msg(r.msg, !r.ok); return; }
     if(w[0] === 'WD' || w[0] === 'WITHDRAW'){ const r = M.withdraw(+w[1]); msg(r.msg, !r.ok); return; }
     if(w[0] === 'OPTLVL'){ const r = M.applyOptions(+w[1]); msg(r.msg, !r.ok); return; }
-    if(w[0] === 'LOTS'){ M.setLotMethod(w[1]); msg('TAX LOT RELIEF: ' + w[1]); return; }
-    if(w[0] === 'CXL'){ if(w[1] === 'ALL'){ M.cancelAll(); msg('ALL WORKING ORDERS CANCELED'); } else msg(M.cancel(+w[1]) ? 'CXL SENT #' + w[1] : 'NO WORKING ORDER #' + w[1], false); return; }
+    if(w[0] === 'LOTS'){ if(['FIFO','LIFO','HIFO'].indexOf(w[1]) < 0){ msg('LOTS FIFO | LIFO | HIFO', true); return; } M.setLotMethod(w[1]); msg('TAX LOT RELIEF: ' + w[1]); return; }
+    if(w[0] === 'CXL'){ if(w[1] === 'ALL'){ M.cancelAll(); msg('ALL WORKING ORDERS CANCELED'); } else { const ok = M.cancel(+w[1]); msg(ok ? 'CXL SENT #' + w[1] : 'NO WORKING ORDER #' + (w[1] || '?'), !ok); renderAll(true); } return; }
     if(w[0] === 'FLAT' || w[0] === 'FLATTEN'){ flatten(w[1] || st.sym); return; }
     if(w[0] === 'RESET'){ if(w[1] === 'CONFIRM'){ M.reset(); msg('ACCOUNT AND MARKET RESET. YOUR DEPOSITS ARE GONE.'); } else msg('RESET WIPES THE MARKET AND YOUR ACCOUNT. NOTHING IS REFUNDED. TYPE: RESET CONFIRM', true); return; }
     if(['BUY','SELL','SHORT','COVER','SS','BC'].indexOf(w[0]) >= 0){ stockCmd(w); return; }
@@ -267,8 +273,9 @@ function runCmd(raw){
 /* BUY 100 FRDG [MKT | LMT 41.2 | STP 40 | STPLMT 40 39.9 | TRAIL 0.5 | TRAIL% 2 | MOC | LOC 41] [DAY|GTC|IOC|FOK] [EXT] [TP 45] [SL 39] [ATTEST] */
 function stockCmd(w){
   const side = { SS:'SHORT', BC:'COVER' }[w[0]] || w[0];
-  const qty = +w[1], sym = w[2];
-  if(!M.BYSYM[sym]) throw 0;
+  const qty = /^\d+$/.test(w[1] || '') ? +w[1] : 0, sym = w[2];
+  if(sym && !M.BYSYM[sym]){ msg('UNKNOWN SYMBOL: ' + sym, true); return; }
+  if(!sym) throw 0;
   const o = { sym, side, qty, type:'MKT', tif:'DAY' };
   for(let i=3;i<w.length;i++){
     const k = w[i];

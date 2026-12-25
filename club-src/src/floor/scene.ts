@@ -297,6 +297,8 @@ export class Club implements FightStage {
   /* ------------------------------------------------------------ every frame */
   frame(s: FloorState) {
     const dt = Math.min(0.05, s.dt), t = s.t, fz = s.frozen;
+    // a chance per 60th of a second, however many frames the monitor draws in one
+    const often = (p: number) => Math.random() < 1 - Math.pow(1 - p, dt * 60);
     const beat = fz ? s.frozenBeat : s.beat, live = s.playing && isFinite(beat);
     const bph = live ? beat - Math.floor(beat) : 0, bi = live ? Math.floor(beat) : -1, barPos = live ? ((bi % 4) + 4) % 4 : 0;
     const kick = live ? Math.exp(-bph * 7) : 0;
@@ -333,7 +335,7 @@ export class Club implements FightStage {
     if (this.xmas) {
       this.xmas.update({ t, dt, beat, live, frozen: fz, section: s.section, hype: s.hype, low: s.low, meltdown: s.meltdown });
       if (!fz) {
-        if (Math.random() < 0.45) this.emitSnow(1, new THREE.Vector3((Math.random() - 0.5) * 20, 6.4, Math.random() * 17), new THREE.Vector3(0, -0.3, 0), 0.25, 14);
+        if (often(0.45)) this.emitSnow(1, new THREE.Vector3((Math.random() - 0.5) * 20, 6.4, Math.random() * 17), new THREE.Vector3(0, -0.3, 0), 0.25, 14);
         this.xsignT -= dt;
         if (this.xsignT <= 0 && this.signT <= 0 && !s.meltdown) { this.xsignT = 36 + Math.random() * 24; const m = ['MERRY XMAS', 'HO HO HO', 'FREEZEMAS', 'NAUGHTY', 'SNOW DAY']; this.sign(m[Math.floor(Math.random() * m.length)], 5); }
       }
@@ -398,7 +400,7 @@ export class Club implements FightStage {
     this.fog.color.setRGB(0.008 + mixCol.r * 0.012, 0.012 + mixCol.g * 0.012, 0.024 + mixCol.b * 0.016);
     this.scene.background = this.fog.color;
     // ---- snow: cannons, and while frozen it falls from the ceiling
-    if (fz && Math.random() < 0.6) this.emitSnow(3, new THREE.Vector3((Math.random() - 0.5) * 18, 6.3, 2 + Math.random() * 12), new THREE.Vector3(0, -0.4, 0), 0.3, 9);
+    if (fz && often(0.6)) this.emitSnow(3, new THREE.Vector3((Math.random() - 0.5) * 18, 6.3, 2 + Math.random() * 12), new THREE.Vector3(0, -0.4, 0), 0.3, 9);
     const sp = this.snow.geometry.getAttribute('position') as THREE.BufferAttribute, arr = sp.array as Float32Array, V = this.snowV, Lf = this.snowLife;
     const sdt = fz ? dt * 0.15 : dt;
     for (let i = 0; i < this.snowN; i++) {
@@ -413,8 +415,8 @@ export class Club implements FightStage {
     const amb = new THREE.Color(0.16, 0.18, 0.26).lerp(mixCol, 0.15).multiplyScalar(fz ? 1.5 : 1 + kick * 0.15);
     this.crowd.update({ bpm: s.bpm, beat: live ? s.beat : t * 0.9, frozen: fz, frozenBeat: s.frozenBeat, hype: s.hype, section: s.section, dt, cam: cam.position, lights: this.crowdLights, amb, flash: this.flash * 0.8, fog: this.fog.color, fogDensity: this.fog.density });
     this.drunkPass.uniforms.uAmt.value = s.double; this.drunkPass.uniforms.uT.value = t;
-    this.after.enabled = s.trails > 0.01; if (this.after.enabled) this.after.uniforms.damp.value = s.trails;
-    if (s.meltdown && !fz && Math.random() < 0.25) this.emitSnow(1, new THREE.Vector3(this.fridge.position.x + (Math.random() - 0.5) * 0.6, this.fridge.position.y - 0.7, this.fridge.position.z), new THREE.Vector3(0, -1.5, 0), 0.1, 3);
+    this.after.enabled = s.trails > 0.01; if (this.after.enabled) this.after.uniforms.damp.value = Math.pow(s.trails, dt * 60);   // the same smear at any refresh rate
+    if (s.meltdown && !fz && often(0.25)) this.emitSnow(1, new THREE.Vector3(this.fridge.position.x + (Math.random() - 0.5) * 0.6, this.fridge.position.y - 0.7, this.fridge.position.z), new THREE.Vector3(0, -1.5, 0), 0.1, 3);
     this.bloom.strength = (0.5 + 0.3 * s.hype + this.flash * 0.6 + (fz ? 0.12 : 0)) * (1 - 0.45 * this.fightK);
     this.renderer.toneMappingExposure = 0.95 + this.flash * 0.35;
     this.composer.render();

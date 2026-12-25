@@ -359,6 +359,6 @@ export function init(C){
     /* and works the room when you walk by */
     if(!cur && !C.seated){ const d = C.camera.position.distanceTo(grp.position); shoutT -= dt; if(d < 5.5 && shoutT <= 0){ shoutT = 22 + Math.random()*15; if(performance.now() > offendedUntil){ nicky.face.set('happy', 2); say(NICKY.shout, 3); } }
       if(d < 6){ const dx = C.camera.position.x - grp.position.x, dz = C.camera.position.z - grp.position.z; const want = Math.atan2(dx, dz) - A.ry; let dy = want - nicky.group.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); nicky.group.rotation.y += dy*Math.min(1, dt*3); } }
-    else if(cur) nicky.group.rotation.y *= 0.9;
+    else if(cur) nicky.group.rotation.y *= Math.pow(0.9, dt*60);
   } };
 }

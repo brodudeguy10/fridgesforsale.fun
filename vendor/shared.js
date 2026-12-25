@@ -132,14 +132,16 @@ V.buzz = function(pattern){
 V.pauseSite = function(){
   try{ gameActive = true; }catch(e){}
   try{ Render.stop(render); Runner.stop(matterRunner); }catch(e){}
-  try{ audio.pause(); }catch(e){}
+  try{ if(!audio.paused){ V._musicWasOn = true; audio.pause(); } }catch(e){}
   try{ document.body.style.transform = 'none'; }catch(e){}
   document.documentElement.classList.add('vendor-open');
 };
 V.resumeSite = function(){
   document.documentElement.classList.remove('vendor-open');
-  try{ Render.run(render); Runner.run(matterRunner, engine); }catch(e){}
+  try{ Render.stop(render); Runner.stop(matterRunner); Render.run(render); Runner.run(matterRunner, engine); }catch(e){}
   try{ gameActive = false; }catch(e){}
+  /* the other games give the music back. this one never did. */
+  if(V._musicWasOn){ V._musicWasOn = false; try{ audio.play().catch(()=>{}); }catch(e){} }
   V.updateBox();
 };
 

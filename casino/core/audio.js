@@ -60,7 +60,7 @@ export class Audio {
     /* { f, f2, type, a, d, g, t, dest, q, filt } */
     if(!this.ctx) return null;
     const c = this.ctx, t = (o.t || 0) + c.currentTime;
-    const osc = c.createOscillator(); osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(o.f, t);
+    const osc = c.createOscillator(); osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(Math.min(o.f, 20000), t);
     if(o.f2) osc.frequency.exponentialRampToValueAtTime(Math.max(1, o.f2), t + (o.glide || o.d || 0.2));
     if(o.det) osc.detune.value = o.det;
     const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(o.g || 0.2, t + (o.a || 0.005)); g.gain.exponentialRampToValueAtTime(0.0008, t + (o.a || 0.005) + (o.d || 0.3));
@@ -85,7 +85,7 @@ export class Audio {
     if(!this.ctx) return;
     const c = this.ctx, T = c.currentTime + (t || 0);
     const car = c.createOscillator(), mod = c.createOscillator(), mg = c.createGain(), og = c.createGain();
-    car.frequency.value = f; mod.frequency.value = f*3.5; mg.gain.setValueAtTime(f*2.2, T); mg.gain.exponentialRampToValueAtTime(f*0.1, T + (dur || 0.8));
+    car.frequency.value = Math.min(f, 20000); mod.frequency.value = Math.min(f*3.5, 20000); mg.gain.setValueAtTime(f*2.2, T); mg.gain.exponentialRampToValueAtTime(f*0.1, T + (dur || 0.8));
     mod.connect(mg); mg.connect(car.frequency);
     og.gain.setValueAtTime(0, T); og.gain.linearRampToValueAtTime(g || 0.12, T + 0.003); og.gain.exponentialRampToValueAtTime(0.0008, T + (dur || 0.8));
     car.connect(og); og.connect(dest || this.out(null, 0.4));

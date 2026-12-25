@@ -45,7 +45,7 @@ export class Fight {
   private attacks: Attack[] = []; private plannedBar = -1; private startBar = 0; private slotsUsed = new Set<number>();
   private pose = 'guard'; private poseT = 0; private lastDraw = ''; private flash = 0; private youFlash = 0; private punchAnim = 0; private punchHand = 0;
   private leanDir = 0; private duckT = 0; private finisher: { beat: number } | null = null; private armed = false; private koFreeze = 0;
-  private ownDrops: { x: number; y: number; v: number }[] = []; private texts: { t: string; c: string; life: number; y: number; side: number }[] = []; private counter = false;
+  private fdt = 1 / 60; private ownDrops: { x: number; y: number; v: number }[] = []; private texts: { t: string; c: string; life: number; y: number; side: number }[] = []; private counter = false;
   wins = 0;
   onEnd?: (r: 'won' | 'lost', style: Style) => void; pop?: (text: string, sub?: string, tone?: 'ice' | 'go' | 'bad' | 'dim' | 'hot', pts?: number) => void;
   sfx?: (kind: 'hit' | 'crit' | 'whiff' | 'block' | 'ouch' | 'ko') => void;
@@ -214,6 +214,7 @@ export class Fight {
 
   /* ------------------------------------------------ every frame */
   update(dt: number) {
+    this.fdt = dt;
     if (!this.active || !this.opp || !this.stage) return;
     // records change under the fight (the bartender never stops): keep time on one, re-anchor when it leaves
     const ck = this.pickClock();
@@ -313,8 +314,8 @@ export class Fight {
     }
     if (F.blackeye > 0) { const gr = g.createRadialGradient(w * 0.95, h * 0.5, h * 0.05, w * 0.95, h * 0.5, w * 0.45); gr.addColorStop(0, `rgba(10,0,15,${0.9 * F.blackeye})`); gr.addColorStop(1, 'rgba(10,0,15,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
     if (F.nose > 0.2) {                // it's dripping onto your hands
-      if (Math.random() < F.nose * 0.08) this.ownDrops.push({ x: w / 2 + (Math.random() - 0.5) * 60 * s, y: h * 0.62, v: 0 });
-      g.fillStyle = '#9e0a12'; for (const d of this.ownDrops) { d.v += 900 * s * 0.016; d.y += d.v * 0.016; g.beginPath(); g.ellipse(d.x, d.y, 3 * s, 5 * s, 0, 0, Math.PI * 2); g.fill(); }
+      if (Math.random() < F.nose * 4.8 * this.fdt) this.ownDrops.push({ x: w / 2 + (Math.random() - 0.5) * 60 * s, y: h * 0.62, v: 0 });
+      g.fillStyle = '#9e0a12'; for (const d of this.ownDrops) { d.v += 900 * s * this.fdt; d.y += d.v * this.fdt; g.beginPath(); g.ellipse(d.x, d.y, 3 * s, 5 * s, 0, 0, Math.PI * 2); g.fill(); }
       this.ownDrops = this.ownDrops.filter(d => d.y < h + 10);
     }
     if (this.koFreeze > 0) { g.fillStyle = `rgba(200,240,255,${0.25 * Math.min(1, this.koFreeze)})`; g.fillRect(0, 0, w, h); }

@@ -362,7 +362,7 @@
     var w = G.toWorld(p.body, firstStaple.l.x, firstStaple.l.y), P = T.pointer;
     ctx.save(); ctx.setLineDash([2, 2]); ctx.strokeStyle = 'rgba(232,210,122,0.7)'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(w.x, w.y); ctx.lineTo(P.x, P.y); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
   }
-  function frame(dt) { for (var i = flyNails.length - 1; i >= 0; i--) { var f = flyNails[i]; f.x += f.vx; f.y += f.vy; f.vy += 0.2; f.a += 0.3; if (f.y > R.H - 0.5) { f.y = R.H - 0.5; f.vy *= -0.3; f.vx *= 0.5; f.a = 0; } if (++f.t > 240) flyNails.splice(i, 1); } }
+  function frame(dt) { var K = dt * 60; for (var i = flyNails.length - 1; i >= 0; i--) { var f = flyNails[i]; f.x += f.vx * K; f.y += f.vy * K; f.vy += 0.2 * K; f.a += 0.3 * K; if (f.y > R.H - 0.5) { f.y = R.H - 0.5; f.vy *= -0.3; f.vx *= 0.5; f.a = 0; } if ((f.t += K) > 240) flyNails.splice(i, 1); } }
   T.mods.push({ id: 'spikes', preStep: function (sub) { preStep(sub); nailStep(sub); stapleStep(sub); }, postStep: postStep, frame: frame, drawFront: drawFront, drawOver: drawOver,
     reset: function () { while (spikes.length) removeSpike(spikes[0]); while (nails.length) removeNail(nails[0], false); while (staples.length) removeStaple(staples[0], false); flyNails.length = 0; firstStaple = null; press = {}; hits.length = 0; } });
   TR.nailApi = { count: function () { return nails.length; }, clear: function () { while (nails.length) removeNail(nails[0], false); }, add: addNail };

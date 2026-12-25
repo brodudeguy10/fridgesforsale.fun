@@ -279,6 +279,8 @@ document.addEventListener('keydown', e => {
   const n = parseInt(e.key, 10); if (n >= 1 && n <= TOOLS.length && !e.ctrlKey && !e.metaKey && !e.altKey) TL.set(TOOLS[n - 1].id);
   const k = e.key.toLowerCase();
   if (k === 'r' && tool === 'gun') reload();
+  /* the two their buttons have always promised */
+  if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { if (k === 'g' && !spawnBtn.disabled) spawnBtn.click(); if (k === 'x' && !morgueBtn.disabled) morgueBtn.click(); }
   typed = (typed + k).slice(-12);
   if (typed.endsWith('yeehaw')) { typed = ''; yeehaw(); }
 });

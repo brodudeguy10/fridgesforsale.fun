@@ -144,6 +144,8 @@ html.vendor-open, html.vendor-open body{ overflow:hidden !important; overscroll-
 #vbSettings .vbCheck{ justify-content:flex-start; }
 #vbSettings input[type=checkbox]{ accent-color:#a01810; width:18px; height:18px; }
 #vbPause .vbMenu{ align-items:center; }
+/* opened from the title screen, the title doesn't show through it */
+#vbTitle.on ~ #vbPause.on{ background:#050304; }
 #vbPauseSay{ text-align:center; min-height:24px; color:#c40000; margin-top:10px; font-size:16px; }
 #vbDeath{ background:#000; }
 #vbDeathTally{ display:block; margin-bottom:24px; }
@@ -151,7 +153,8 @@ html.vendor-open, html.vendor-open body{ overflow:hidden !important; overscroll-
 #vbDeathSub{ font-size:clamp(14px, 1.8vw, 18px); color:var(--vb-dim); margin-top:8px; min-height:24px; max-width:560px; }
 #vbDeathMenu{ opacity:0; transition:opacity .8s; pointer-events:none; }
 #vbDeathMenu.on{ opacity:1; pointer-events:auto; }
-#vbWin{ background:#f4efe2; color:#1a1612; }
+/* above the white-out, or the last words of the game are printed underneath it */
+#vbWin{ z-index:95; background:#f4efe2; color:#1a1612; }
 #vbWinLine{ font-size:clamp(26px, 4vw, 40px); letter-spacing:3px; }
 #vbWinSub{ font-size:clamp(14px, 1.8vw, 18px); margin-top:12px; color:#4a443a; max-width:560px; }
 #vbFreeze{ display:none; position:absolute; left:0; right:0; bottom:0; z-index:31; text-align:center; padding:60px 24px calc(9vh + var(--safe-b));

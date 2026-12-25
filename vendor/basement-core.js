@@ -1684,7 +1684,7 @@ function breakContainment(){
   const sc = document.getElementById('screenCrack'); if(sc) sc.style.visibility = 'visible';
   document.body.style.filter = 'grayscale(100%) sepia(60%) hue-rotate(-30deg) brightness(0.5)';
   const bc = document.getElementById('bloodCanvas');
-  if(bc){ bc.style.display = 'block'; try{ startBloodAnimation(bc); }catch(e){} }
+  if(bc){ try{ bloodOnGlass(bc, 1500); }catch(e){} }
   setTimeout(()=>{ try{ playHeartbeat(); }catch(e){} }, 400);
   setTimeout(()=>{ const df = document.getElementById('deathFade'); if(df) df.style.opacity = '1'; }, 1500);
   const gn = document.getElementById('guyName');
@@ -1752,6 +1752,7 @@ function kd(e){
     keys[k] = true;
   } else if(mode === 'pause' && (k === 'escape' || k === 'p')){ e.preventDefault(); resume(); }
   else if((mode === 'title' || mode === 'dead') && k === 'escape'){ e.preventDefault(); leave(); }
+  else if(mode === 'intro' && (k === 'enter' || k === ' ')){ const b = ui.vbIntro.querySelector('.vbBegin'); if(b){ e.preventDefault(); b.click(); } }
 }
 function ku(e){ keys[e.key.toLowerCase()] = false; }
 let dragLook = null;
@@ -1865,7 +1866,7 @@ function wireTouch(){
   tap(ui.vbBtnShake, shakeLight);
   tap(ui.vbBtnPause, ()=>{ if(mode === 'play') pause(); });
   /* stop the page under it from scrolling or zooming */
-  root.addEventListener('touchmove', e=>{ if(mode !== 'off') e.preventDefault(); }, opt);
+  root.addEventListener('touchmove', e=>{ if(mode !== 'off' && !(e.target.closest && e.target.closest('input,select'))) e.preventDefault(); }, opt);   /* not the sliders: that made them impossible to drag on a phone */
   root.addEventListener('gesturestart', e=>e.preventDefault());
   root.addEventListener('contextmenu', e=>e.preventDefault());
 }

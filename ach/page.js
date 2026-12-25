@@ -62,7 +62,7 @@ if (roach) roach.addEventListener('play', () => A.hit('just_a_bug'));
 
 /* ---------- the music player: every song, start to finish */
 const au = document.getElementById('audio');
-if (au) au.addEventListener('ended', () => safe(() => A.collect('songs', songs[current], songs.length, 'full_album')));
+if (au) au.addEventListener('ended', () => safe(() => au.dataset.skipped ? 0 : A.collect('songs', songs[current], songs.length, 'full_album')));
 
 /* ---------- FRDX: FULL SET, AFTER HOURS, BAGHOLDER (wrapping the market's public api, the engine stays as it is) */
 (function watchMarket(tries) {

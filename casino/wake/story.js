@@ -19,7 +19,7 @@ const yawTo = (fx, fz, tx, tz)=>Math.atan2(-(tx - fx), -(tz - fz));
 const snap = (W, x, z)=>{ const N = W.C.heist.nav, c = N.walk && N.nearest(x, z, 4); return c ? N.pos(c[0], c[1]) : [x, z]; };
 /* walk something that isn't crew (the defroster, a body being dragged) along the nav grid */
 const navFollow = (W, from, to, speed, tok, each)=>{ const N = W.C.heist.nav; const pth = (N.walk && N.path(from.x, from.z, to.x, to.z, 14000)) || [[to.x, to.z]]; let i = pth.length > 1 ? 1 : 0, t = 0;
-  return W.until(()=>{ t += 1/60; if(i >= pth.length || t > 14) return true; const w = pth[i], dx = w[0] - from.x, dz = w[1] - from.z, d = Math.hypot(dx, dz); if(d < 0.15){ i++; return false; } const s = Math.min(d, speed/60); from.x += dx/d*s; from.z += dz/d*s; if(each) each(Math.atan2(dx, dz)); return false; }, tok); };
+  return W.until(()=>{ t += W.fdt; if(i >= pth.length || t > 14) return true; const w = pth[i], dx = w[0] - from.x, dz = w[1] - from.z, d = Math.hypot(dx, dz); if(d < 0.15){ i++; return false; } const s = Math.min(d, speed*W.fdt); from.x += dx/d*s; from.z += dz/d*s; if(each) each(Math.atan2(dx, dz)); return false; }, tok); };
 
 /* where things happen */
 const PILE = { x:-6.8, z:-0.6 };
@@ -324,7 +324,7 @@ export const STORY = {
     W.showStill = true;
     W.checkpoint('pile', 'the pile', { body:'walk' });
     let nag = 0;
-    if(!await W.until(()=>{ nag += 1/60; if(nag > 9){ nag = 0; W.hank.say(pick(['the pile. get in the pile.', 'lie DOWN. with them.', 'they\'re coming. get down with the bodies.']), 2.4); } return W.body.prone && near(W, PILE.x, PILE.z, 2.2); }, tok)) return;
+    if(!await W.until(()=>{ nag += W.fdt; if(nag > 9){ nag = 0; W.hank.say(pick(['the pile. get in the pile.', 'lie DOWN. with them.', 'they\'re coming. get down with the bodies.']), 2.4); } return W.body.prone && near(W, PILE.x, PILE.z, 2.2); }, tok)) return;
     const k = W.spawnCrew({ x:-1.5, z:-9.6, yaw:Math.PI, name:'CHECKER', weapon:'pistol', state:'walk' });
     k.speed = 0.9; k.pitch = 0.42;
     if(!await W.wait(3.2, tok)) return;
@@ -803,7 +803,7 @@ async function alleyRide(W, tok){
   P.yaw = Math.PI;
   await W.until(()=>{
     if(!W.ok(tok)) return true;
-    const dt = 1/60; t += dt;
+    const dt = W.fdt; t += dt;
     speed = Math.min(5.2, speed + dt*2.4);
     z -= speed*dt;
     racer.group.position.set(7.9 + Math.sin(t*1.7)*0.6, 0, z); racer.inner.rotation.z = Math.sin(t*9)*0.05; racer.inner.position.y = Math.abs(Math.sin(t*12))*0.04;

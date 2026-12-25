@@ -135,7 +135,7 @@ export function init(C){
       /* refill empty seats now and then, bust the broke */
       seats.forEach(p=>{ if(p && p.npc && p.stack <= 0){ C.hud.toast(p.name + ' busted and walked off'); removeNPC(p); } });
       if(Math.random() < 0.5){ const empty = [1, 2, 3, 4, 5].filter(i=>!seats[i]); if(empty.length && seats.filter(Boolean).length < 6){ const p = seatNPC(pick(empty)); C.hud.toast(p.name + ' sat down'); } }
-      if(G.me.stack <= 0){ C.hud.say('DEALER', 'you\'re out of chips. buy back in at the cage.'); await C.tweens.sleep(1.5); standUp(); return; }
+      if(G.me.stack <= 0){ C.hud.say('DEALER', C.save.d.chips > 0 ? 'that was your whole stack. sit back down when you\'re ready to lose another one.' : 'you\'re out of chips. buy back in at the cage.'); await C.tweens.sleep(1.5); standUp(); return; }
       if(seats.filter(p=>p && p.stack > 0).length < 2){ await C.tweens.sleep(1); continue; }
       await hand();
       if(!G) return;

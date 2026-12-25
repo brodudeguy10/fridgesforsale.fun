@@ -14,6 +14,8 @@ const pick = a=>a[(Math.random()*a.length)|0];
 const clamp = (v, a, b)=>v < a ? a : v > b ? b : v;
 const fmt = n=>Math.round(n).toLocaleString('en-US');
 const M = ()=>window.Matter;
+/* where to draw a body: the page steps 60 times a second and fills in the frames between on fast monitors */
+const POSE = b=>window.VIEW_POSE ? window.VIEW_POSE(b) : { x:b.position.x, y:b.position.y, a:b.angle };
 
 const GUNS = {
   revolver:{ name:'COLD SHOULDER', mag:6, dmg:55, rof:0.34, pellets:1, spread:0.015, reload:1.6, auto:false, force:0.05, sound:'revolver' },
@@ -167,7 +169,7 @@ class Escape {
   loop(){
     if(!this.alive) return;
     this.raf = requestAnimationFrame(()=>this.loop());
-    const now = performance.now(); const dt = Math.min(0.05, (now - this.last)/1000); this.last = now;
+    const now = performance.now(); const dt = Math.min(0.05, (now - this.last)/1000); this.last = now; this.fdt = dt;
     this.t += dt; this.phaseT += dt;
     try{ this.step(dt); this.draw(); }catch(e){ console.error(e); }
   }
@@ -255,7 +257,7 @@ class Escape {
     let mx = 0; if(K.KeyA || K.ArrowLeft) mx -= 1; if(K.KeyD || K.ArrowRight) mx += 1;
     const gr = this.grounded(b);
     const want = mx*6.2;
-    Mt.Body.setVelocity(b, { x:b.velocity.x + (want - b.velocity.x)*(gr ? 0.35 : 0.12), y:b.velocity.y });
+    Mt.Body.setVelocity(b, { x:b.velocity.x + (want - b.velocity.x)*(1 - Math.pow(gr ? 0.65 : 0.88, dt*60)), y:b.velocity.y });
     if((K.Space || K.KeyW || K.ArrowUp) && gr && this.jumpCD <= 0){ Mt.Body.setVelocity(b, { x:b.velocity.x, y:-12.5 }); this.jumpCD = 0.35; this.sfx.burst(400, 1, 'lowpass', 0.005, 0.12, 0.3); }
     this.jumpCD = (this.jumpCD || 0) - dt;
     Mt.Body.setAngle(b, 0);
@@ -402,12 +404,12 @@ class Escape {
       if(c.frozen){ c.freeze -= dt*8; if(c.freeze < 40){ c.frozen = false; } continue; }
       if(c.freeze > 0) c.freeze -= dt*20;
       /* parachute until they land */
-      if(c.chute){ Mt.Body.setVelocity(b, { x:b.velocity.x*0.95, y:Math.min(b.velocity.y, 3.2) }); if(this.grounded(b, 20) && b.position.y > 0){ c.chute = false; } }
+      if(c.chute){ Mt.Body.setVelocity(b, { x:b.velocity.x*Math.pow(0.95, dt*60), y:Math.min(b.velocity.y, 3.2) }); if(this.grounded(b, 20) && b.position.y > 0){ c.chute = false; } }
       Mt.Body.setAngle(b, 0);
       const dx = p.x - b.position.x, dist = Math.abs(dx);
       c.facing = dx >= 0 ? 1 : -1;
       const want = dist > 380 ? c.facing*(c.type === 'swat' ? 1.6 : 2.6) : dist < 180 ? -c.facing*1.4 : 0;
-      if(!c.chute) Mt.Body.setVelocity(b, { x:b.velocity.x + (want - b.velocity.x)*0.2, y:b.velocity.y });
+      if(!c.chute) Mt.Body.setVelocity(b, { x:b.velocity.x + (want - b.velocity.x)*(1 - Math.pow(0.8, dt*60)), y:b.velocity.y });
       if(!c.chute && Math.random() < dt*0.4 && this.grounded(b, 20)) Mt.Body.setVelocity(b, { x:b.velocity.x, y:-9 });
       c.fireCD -= dt;
       if(c.type === 'swat' && c.fireCD < 0.5) c.peek = true; else c.peek = false;
@@ -433,7 +435,7 @@ class Escape {
       H.fireCD -= dt;
       if(H.fireCD <= 0){ H.fireCD = R(2, 3.2); for(let k=0;k<5;k++) setTimeout(()=>{ if(!this.heli || this.heli.hp <= 0 || this.done) return; const p = this.player.position; const a = Math.atan2(p.y - H.y, p.x - H.x); this.bullet(H.x, H.y + 20, a + R(-0.09, 0.09), 6, 0.02, false); this.sfx.gun('smg', (H.x/W() - 0.5)*1.4, true); }, k*90); }
     } else if(!H.falling){ H.falling = true; H.vy = 0; H.vr = R(-2, 2); H.r = 0; this.big('HELICOPTER DOWN', ''); this.sfx.boom(); }
-    if(H.falling){ H.vy += 600*dt; H.y += H.vy*dt; H.r += H.vr*dt; H.x += Math.sin(H.t*3)*40*dt; if(Math.random() < 0.6) this.parts.push({ x:H.x, y:H.y, vx:R(-1, 1), vy:R(-2, -0.5), life:1.5, col:'rgba(60,60,60,.5)', r:R(10, 22), grow:20, g:-0.02, mist:true });
+    if(H.falling){ H.vy += 600*dt; H.y += H.vy*dt; H.r += H.vr*dt; H.x += Math.sin(H.t*3)*40*dt; if(Math.random() < 1 - Math.pow(0.4, dt*60)) this.parts.push({ x:H.x, y:H.y, vx:R(-1, 1), vy:R(-2, -0.5), life:1.5, col:'rgba(60,60,60,.5)', r:R(10, 22), grow:20, g:-0.02, mist:true });
       if(H.y > Hh() - 40){ this.explode(H.x, Hh() - 40); this.heli = null; if(this.rotor){ this.rotor.stop(); this.rotor = null; } } }
   }
   explode(x, y){
@@ -503,7 +505,7 @@ class Escape {
     for(const s of this.shards){
       const b = s.body, age = this.t - s.born;
       g.save(); g.globalAlpha = age > 2.6 ? Math.max(0, 1 - (age - 2.6)/2) : 1;
-      g.translate(b.position.x, b.position.y); g.rotate(b.angle);
+      const vp = POSE(b); g.translate(vp.x, vp.y); g.rotate(vp.a);
       g.beginPath(); s.local.forEach((p, i)=>i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath();
       g.save(); g.clip(); if(this.imgOK) g.drawImage(this.img, -s.ox, -s.oy, w, h); else { g.fillStyle = 'rgba(40,20,50,.25)'; g.fill(); } g.fillStyle = 'rgba(200,230,255,.08)'; g.fill(); g.restore();
       g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1; g.stroke(); g.restore();
@@ -550,7 +552,7 @@ class Escape {
     g.shadowBlur = 0;
   }
   drawPlayer(g){
-    const b = this.player, p = b.position, f = this.facing, bob = Math.abs(Math.sin(this.walkT*0.08))*2;
+    const b = this.player, p = POSE(b), f = this.facing, bob = Math.abs(Math.sin(this.walkT*0.08))*2;
     g.save(); g.translate(p.x, p.y - bob);
     /* the bag on your back */
     g.fillStyle = '#2a2a2a'; g.beginPath(); g.ellipse(-f*26, 6, 15, 20, -f*0.3, 0, 7); g.fill(); g.fillStyle = '#7dff9a'; g.font = 'bold 14px Arial'; g.textAlign = 'center'; g.fillText('$', -f*26, 11);
@@ -564,8 +566,8 @@ class Escape {
     g.restore();
   }
   drawCop(g, c){
-    const b = c.body, p = b.position, w = c.type === 'swat' ? 62 : 52;
-    g.save(); g.translate(p.x, p.y); g.rotate(b.angle);
+    const b = c.body, p = POSE(b), w = c.type === 'swat' ? 62 : 52;
+    g.save(); g.translate(p.x, p.y); g.rotate(p.a);
     if(c.chute && c.alive){ g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-w/2, -45); g.lineTo(-40, -110); g.moveTo(w/2, -45); g.lineTo(40, -110); g.stroke(); g.fillStyle = '#e8e8e8'; g.beginPath(); g.ellipse(0, -110, 52, 20, 0, Math.PI, 0); g.fill(); g.fillStyle = '#1c2a4a'; g.font = 'bold 11px Arial'; g.textAlign = 'center'; g.fillText('POLICE', 0, -114); }
     this.fridge(g, 0, 0, w, 90, c.frozen ? '#bfeeff' : c.type === 'swat' ? '#15171a' : '#1c2a4a', { facing:c.facing, eye:c.type === 'swat' ? '#ff5a5a' : '#7ff3ff', angry:true, dead:!c.alive });
     if(c.alive){
@@ -583,7 +585,7 @@ class Escape {
   drawHeli(g, H){
     g.save(); g.translate(H.x, H.y); g.rotate(H.r || 0);
     /* the spotlight */
-    if(H.hp > 0){ const p = this.player.position; const gr = g.createLinearGradient(0, 0, p.x - H.x, p.y - H.y); gr.addColorStop(0, 'rgba(255,255,220,.25)'); gr.addColorStop(1, 'rgba(255,255,220,0)'); g.fillStyle = gr; const a = Math.atan2(p.y - H.y, p.x - H.x); g.save(); g.rotate(a); g.beginPath(); g.moveTo(0, 0); g.lineTo(900, -120); g.lineTo(900, 120); g.closePath(); g.fill(); g.restore(); }
+    if(H.hp > 0 && this.player){ const p = this.player.position; const gr = g.createLinearGradient(0, 0, p.x - H.x, p.y - H.y); gr.addColorStop(0, 'rgba(255,255,220,.25)'); gr.addColorStop(1, 'rgba(255,255,220,0)'); g.fillStyle = gr; const a = Math.atan2(p.y - H.y, p.x - H.x); g.save(); g.rotate(a); g.beginPath(); g.moveTo(0, 0); g.lineTo(900, -120); g.lineTo(900, 120); g.closePath(); g.fill(); g.restore(); }
     g.fillStyle = '#1c2a4a'; g.beginPath(); g.ellipse(0, 0, 60, 24, 0, 0, 7); g.fill();
     g.fillRect(40, -6, 70, 10); g.fillRect(104, -16, 8, 22);
     g.fillStyle = '#9ab8d0'; g.beginPath(); g.ellipse(-28, -4, 20, 13, 0, 0, 7); g.fill();
@@ -591,7 +593,7 @@ class Escape {
     g.strokeStyle = '#111'; g.lineWidth = 4; const s = Math.sin(this.t*40)*90; g.beginPath(); g.moveTo(-s, -30); g.lineTo(s, -30); g.stroke();
     g.fillRect(-2, -30, 4, 8);
     const on = Math.floor(this.t*5) % 2; g.fillStyle = on ? '#ff2020' : '#2050ff'; g.beginPath(); g.arc(0, 24, 4, 0, 7); g.fill();
-    if(H.hp > 0 && H.hp < 200 && Math.random() < 0.3) this.parts.push({ x:H.x + R(-20, 20), y:H.y - 10, vx:R(-1, 1), vy:-1, life:1.2, col:'rgba(70,70,70,.5)', r:8, grow:16, g:-0.02, mist:true });
+    if(H.hp > 0 && H.hp < 200 && Math.random() < 1 - Math.pow(0.7, this.fdt*60)) this.parts.push({ x:H.x + R(-20, 20), y:H.y - 10, vx:R(-1, 1), vy:-1, life:1.2, col:'rgba(70,70,70,.5)', r:8, grow:16, g:-0.02, mist:true });
     g.restore();
   }
   drawVan(g, x, h){
@@ -623,7 +625,7 @@ class Escape {
     const mx = this.mouse.x, my = this.mouse.y;
     g.strokeStyle = this.killmark > 0 ? '#ff3030' : this.hitmark > 0 ? '#ffd56a' : '#fff'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(mx - 12, my); g.lineTo(mx - 4, my); g.moveTo(mx + 4, my); g.lineTo(mx + 12, my); g.moveTo(mx, my - 12); g.lineTo(mx, my - 4); g.moveTo(mx, my + 4); g.lineTo(mx, my + 12); g.stroke();
-    if(this.bigT > 0){ this.bigT -= 1/60; g.globalAlpha = Math.min(1, this.bigT); g.font = '700 ' + Math.min(70, w/11) + 'px Oswald, Arial'; g.fillStyle = '#ffd56a'; g.shadowColor = '#000'; g.shadowBlur = 8; g.fillText(this.bigTxt, w/2, h*0.38); g.font = '500 18px Oswald, Arial'; g.fillStyle = '#fff'; g.fillText(this.bigSub || '', w/2, h*0.38 + 34); g.shadowBlur = 0; g.globalAlpha = 1; }
+    if(this.bigT > 0){ this.bigT -= this.fdt; g.globalAlpha = Math.min(1, this.bigT); g.font = '700 ' + Math.min(70, w/11) + 'px Oswald, Arial'; g.fillStyle = '#ffd56a'; g.shadowColor = '#000'; g.shadowBlur = 8; g.fillText(this.bigTxt, w/2, h*0.38); g.font = '500 18px Oswald, Arial'; g.fillStyle = '#fff'; g.fillText(this.bigSub || '', w/2, h*0.38 + 34); g.shadowBlur = 0; g.globalAlpha = 1; }
   }
   big(t, s){ this.bigTxt = t; this.bigSub = s; this.bigT = 3; }
   /* ---------- the ways out ---------- */

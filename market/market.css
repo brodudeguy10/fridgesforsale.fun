@@ -39,7 +39,7 @@
 @keyframes fxblink{ 50%{ background:#7a0000; } }
 
 /* grid */
-#fx-grid{ flex:1; min-height:0; display:grid; grid-template-columns:300px minmax(0,1fr) 300px; grid-template-rows:minmax(0,1fr) 290px;
+#fx-grid{ flex:1; min-height:0; display:grid; grid-template-columns:clamp(300px,26vw,360px) minmax(0,1fr) 300px; grid-template-rows:minmax(0,1fr) 290px;
   grid-template-areas:"wl gp l2" "wl bot tkt"; gap:1px; background:var(--ln); }
 #frdx .pn{ background:var(--pn); min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
 #frdx .pn > h3{ margin:0; font-size:10px; font-weight:bold; letter-spacing:1px; color:#000; background:#c77a14; padding:2px 6px; display:flex; gap:8px; align-items:center; flex:0 0 auto; }

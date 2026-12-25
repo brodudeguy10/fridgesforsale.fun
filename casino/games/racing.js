@@ -79,7 +79,11 @@ export function init(C){
     C.world.interact.push({ pos:new THREE.Vector3(tm.x, 1.1, tm.z - 0.35), r:2.2, text:()=>race ? 'a race is running' : 'bet on the next race', enabled:()=>!race, use:()=>sit(tm) });
   });
   function sit(tm){
-    const cam = new THREE.Vector3(tm.x, 1.45, tm.z + 0.25), look = new THREE.Vector3(A.x, A.y - 0.4, A.z);
+    /* from the terminal itself the board is a wall seen edge on, and the finish line was the part you couldn't see. so the
+       camera goes back and to the middle, far enough that the whole track fits above the betting slip */
+    const tan = Math.tan(C.camera.fov*Math.PI/360), asp = Math.max(0.8, C.camera.aspect);
+    const d = Math.max(A.w*0.56/(tan*asp), A.h*0.9/tan), cz = Math.min(A.z + d, A.z + 11);
+    const cam = new THREE.Vector3(A.x + (tm.x - A.x)*0.1, A.y + 0.1, cz), look = new THREE.Vector3(A.x, A.y - (cz - A.z)*tan*0.34, A.z);
     C.player.pos.set(tm.x, 0, tm.z + 0.3); C.player.yaw = 0;
     cur = { sel:-1, bet:50, tm };
     C.sit(cam, look, exit);
@@ -89,7 +93,7 @@ export function init(C){
   function ui(msg){
     if(!cur) return;
     const p = C.hud.panel(`<div class="fp-ptitle">INSIDE TRACK<span class="sp"></span><small>win bets · odds shown are what you get paid</small><button data-a="exit" ${race ? 'disabled' : ''}>STAND UP</button></div>
-      <div class="rc-grid">${racers.map((r, i)=>`<button class="rc-horse ${cur.sel === i ? 'sel' : ''}" data-h="${i}" ${race ? 'disabled' : ''}><i style="background:${r.col}"></i>${i + 1}. ${r.name}<small>${fmtOdds(r.odds)} · form ${r.form}</small></button>`).join('')}</div>
+      <div class="rc-grid">${racers.map((r, i)=>`<button class="rc-horse ${cur.sel === i ? 'sel' : ''}" data-h="${i}" ${race ? 'disabled' : ''}><i style="background:${r.col}"></i>${i + 1}. ${r.name}<small>${fmtOdds(r.odds)}</small><small>form ${r.form}</small></button>`).join('')}</div>
       <div class="fp-row"><button data-b="-">−</button><div class="fp-slotbox"><small>BET</small><b>${C.fmt(cur.bet)}</b></div><button data-b="+">+</button><button data-b="max">MAX</button>
       <button class="fp-gold" data-a="go" ${cur.sel < 0 || race ? 'disabled' : ''}>START THE RACE</button></div>
       <div class="fp-row fp-dim" id="rc-msg">${msg || (cur.sel >= 0 ? 'pays ' + C.fmt(Math.floor(cur.bet*racers[cur.sel].odds)) + ' plus your bet back' : 'pick a fridge')}</div>`, 'fp-rcpanel');

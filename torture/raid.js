@@ -644,7 +644,7 @@
   function openInterro(e, resume) {
     if (!e || R0.interro || TR.noInterro) return false;
     try { if (!resume) localStorage.setItem(CKEY, JSON.stringify({ v: 1, id: e.id })); } catch (er) { return false; }
-    var f = document.createElement('iframe'); f.id = 'tr-interro'; f.src = 'interro.html?v=4.3.0'; f.title = 'interview room 2'; f.allow = 'autoplay';
+    var f = document.createElement('iframe'); f.id = 'tr-interro'; f.src = 'interro.html?v=4.4.0'; f.title = 'interview room 2'; f.allow = 'autoplay';
     document.body.appendChild(f);
     var I = R0.interro = { f: f, e: e, ready: false };
     I.to = setTimeout(function () {
@@ -752,7 +752,7 @@
     if (TR.cam) TR.cam.tilt = R0.tilt;
     gasTick(dt);
     /* smoke drifting */
-    for (i = R0.smoke.length - 1; i >= 0; i--) { var s = R0.smoke[i]; s.t += dt * 60; s.x += s.vx; s.y += s.vy; s.vx *= 0.995; s.r += 0.015; if (s.t > s.life) R0.smoke.splice(i, 1); }
+    for (i = R0.smoke.length - 1; i >= 0; i--) { var s = R0.smoke[i]; var sk = dt * 60; s.t += sk; s.x += s.vx * sk; s.y += s.vy * sk; s.vx *= Math.pow(0.995, sk); s.r += 0.015 * sk; if (s.t > s.life) R0.smoke.splice(i, 1); }
     /* everybody in the room down: the next lot, and bigger */
     if (!YOU.down && !R0.arresting) {
       var fighting = C.fighting().length + R0.ins.length + (R0.queue ? R0.queue.length : 0);

@@ -111,10 +111,11 @@
     if (TR.tools && !clean) TR.tools.drawOver(c);
     c.restore();
   }
+  var frameK = 1;   /* 60ths of a second since the last picture: the shake dies down at one speed on every monitor */
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.width, view.height);
     var sx = 0, sy = 0;
-    if (cam.shake > 0) { sx = (Math.random() - 0.5) * cam.shake; sy = (Math.random() - 0.5) * cam.shake; cam.shake *= 0.8; if (cam.shake < 0.05) cam.shake = 0; }
+    if (cam.shake > 0) { sx = (Math.random() - 0.5) * cam.shake; sy = (Math.random() - 0.5) * cam.shake; cam.shake *= Math.pow(0.8, frameK); if (cam.shake < 0.05) cam.shake = 0; }
     var k = cam.z * cam.dpr;
     if (cam.tilt) {
       /* going down: the picture tips over and drops toward the floor */
@@ -173,7 +174,7 @@
   var last = performance.now(), acc = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    var dt = now - last; last = now; if (dt > 250) dt = 250;
+    var dt = now - last; last = now; if (dt > 250) dt = 250; frameK = dt * 0.06;
     var xr = G.recap && G.recap.isOpen && G.recap.isOpen(), running = !TR.paused && !xr && !TR.frozen;
     if (running) {
       acc += dt; var n = 0;

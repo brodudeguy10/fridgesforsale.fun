@@ -89,7 +89,7 @@ class Body {
     } else if(this.mode === 'limp' && P.mode === 'walk'){
       /* a limp: one leg is slower, the camera dips on it */
       const ph = P.bob; P.swayRoll = Math.sin(ph)*0.03*P.walkAmt; P.swayY = -Math.max(0, Math.sin(ph))*0.07*P.walkAmt;
-    } else { P.swayRoll *= 0.9; P.swayY *= 0.9; }
+    } else { const sk = Math.pow(0.9, dt*60); P.swayRoll *= sk; P.swayY *= sk; }
   }
   reset(){ const P = this.C.player; P.bodyMul = 1; P.bodyNoRun = false; P.bobMul = 1; P.eyeTarget = null; P.skipCol = null; P.quietSteps = false; P.pitchMin = -1.35; P.pitchMax = 1.35; P.swayRoll = 0; P.swayY = 0; P.swayX = 0; this.hands.visible = false; this.prone = false; this.forced = null; this.mode = 'walk'; }
 }
@@ -236,7 +236,7 @@ function buildHud(C){
 export class Wake {
   constructor(C){
     this.C = C; this.name = 'wake';
-    this.active = false; this.tok = 0; this.waiters = []; this.scoped = []; this.flags = {};
+    this.active = false; this.tok = 0; this.fdt = 1/60; this.waiters = []; this.scoped = []; this.flags = {};
     this.fx = new WakeFX(C); this.mood = new Mood(C);
     this.body = new Body(C, this); this.crew = new Crew(C, this); this.people = new People(C, this);
     this.hank = new Hank(C, this); this.cams = new Cams(C, this);
@@ -423,7 +423,7 @@ export class Wake {
   }
   update(dt, t){
     const C = this.C;
-    this.t += dt;
+    this.t += dt; this.fdt = dt;   /* the waiters run once a frame, so anything they move goes by this */
     /* the wallet doesn't matter tonight */
     if(this._topHid !== this.active){ this._topHid = this.active; const top = C.hud.$('#fp-top'); if(top) top.style.visibility = this.active ? 'hidden' : ''; if(this.ui && this.ui.el) this.ui.el.style.display = this.active ? '' : 'none'; }
     /* typed anywhere: coldopen. for whoever is testing this */

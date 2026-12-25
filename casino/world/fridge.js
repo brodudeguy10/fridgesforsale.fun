@@ -37,7 +37,7 @@ export class Face {
     if(this.moodT > 0){ this.moodT -= dt; if(this.moodT <= 0) this.mood = 'neutral'; }
     if(Math.random() < dt*0.4){ this.lookT.x = (Math.random() - 0.5)*1.2; this.lookT.y = (Math.random() - 0.5)*0.6; }
     this.look.x += (this.lookT.x - this.look.x)*Math.min(1, dt*6); this.look.y += (this.lookT.y - this.look.y)*Math.min(1, dt*6);
-    if(this.talking > 0){ this.talking -= dt; this.talk = 0.3 + Math.abs(Math.sin(this.acc*18))*0.7*(Math.sin(this.acc*5) > -0.6 ? 1 : 0.1); } else this.talk *= 0.8;
+    if(this.talking > 0){ this.talking -= dt; this.talk = 0.3 + Math.abs(Math.sin(this.acc*18))*0.7*(Math.sin(this.acc*5) > -0.6 ? 1 : 0.1); } else this.talk *= Math.pow(0.8, dt*60);
     /* redraw (and re-upload) only when something you could see changed */
     if(near && this.acc > 1/14){ this.acc = 0; if(this.key() !== this._k) this.draw(); }
   }

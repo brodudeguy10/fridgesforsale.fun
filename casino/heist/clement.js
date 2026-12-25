@@ -239,7 +239,7 @@ export class Clement {
     if(this.wantYaw !== undefined) F.group.rotation.y += angDiff(this.wantYaw, F.group.rotation.y)*Math.min(1, dt*6);
     if(this.mode !== 'idle' && this.mode !== 'down' && this.mode !== 'gone') animateFridge(F, t, moving, {});
     if(this.flinch > 0){ F.inner.rotation.x = -this.flinch*0.15; }
-    else if(this.mode !== 'down') F.inner.rotation.x *= 0.85;
+    else if(this.mode !== 'down') F.inner.rotation.x *= Math.pow(0.85, dt*60);
     if(this.mode !== 'idle' && this.mode !== 'gone') C.collide.resolve(p, 0.4);
     /* phase three: falling apart */
     if(this.phase >= 3 && this.mode === 'fight'){ if(Math.random() < dt*4) C.gore.sparks(p.clone().setY(1.2), 3, { speed:3 }); if(F.door) F.door.rotation.y = -0.9 + Math.sin(t*5)*0.15; }

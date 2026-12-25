@@ -127,7 +127,8 @@
       /* the chain throws what's on it */
       saw.blood = Math.max(0, saw.blood - dt * 0.04 * saw.thr);
     }
-    for (var i = saw.smoke.length - 1; i >= 0; i--) { var s = saw.smoke[i]; s.x += s.vx; s.y += s.vy; s.vx *= 0.98; s.vy *= 0.98; s.r += 0.05; if (++s.t > s.life) saw.smoke.splice(i, 1); }
+    var K = dt * 60, dk = Math.pow(0.98, K);
+    for (var i = saw.smoke.length - 1; i >= 0; i--) { var s = saw.smoke[i]; s.x += s.vx * K; s.y += s.vy * K; s.vx *= dk; s.vy *= dk; s.r += 0.05 * K; if ((s.t += K) > s.life) saw.smoke.splice(i, 1); }
     if (saw.smoke.length > 80) saw.smoke.splice(0, saw.smoke.length - 80);
     if (TR.sfx && TR.sfx.saw) TR.sfx.saw.set(saw.state === 'run' ? saw.thr : 0, saw.load, saw.body ? saw.body.position.x : P.x);
   }

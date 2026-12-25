@@ -184,7 +184,7 @@ function frame() {
   const nowT = performance.now(), dt = Math.min(0.1, (nowT - lastT) / 1000); lastT = nowT;
   // the crossfader rides while an arrow is held
   const dx = (held.has('ArrowRight') ? 1 : 0) - (held.has('ArrowLeft') ? 1 : 0);
-  if (dx && !floor.melted) booth.xf.set(booth.xf.value + dx * 0.028);
+  if (dx && !floor.melted) booth.xf.set(booth.xf.value + dx * 1.68 * dt);
   booth.tick(); bd.frame(); bag.tick(); if (inside) floor.frame(dt);
   // the beat fx ride the master tempo: the same leading deck the pads quantize to
   { const m = E.leader(); if (m && m.bpm) E.master.fx.follow(m.effBpm); }

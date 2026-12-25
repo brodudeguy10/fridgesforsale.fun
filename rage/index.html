@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Rage Room · fridges for sale</title>
+  <script>
+    /* if the physics engine ever does fall over, it can't get back up: every frame after that fails and the room just sits
+       there. everything you've wrecked is saved as you go, so start the room again instead (not more than once a minute) */
+    addEventListener('error', function (e) {
+      if (!/unreachable|recursive use of an object|memory access out of bounds/.test(String(e.message))) return;
+      try { var t = +sessionStorage.getItem('rr_restart') || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem('rr_restart', Date.now()); } catch (x) { return; }
+      setTimeout(function () { location.reload(); }, 300);
+    });
+  </script>
   <script type="module" crossorigin src="./assets/index-DPy9sEGb.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-sOV_S3IZ.css">
 </head>

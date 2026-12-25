@@ -517,6 +517,7 @@
         if (t >= fz) {
           if (!s.scr) { s.scr = 1; sfx('scratch'); }
           ctx.fillStyle = 'rgba(160,20,10,0.22)'; ctx.fillRect(0, 0, W, H);
+          if (!m) { ctx.fillStyle = '#0a0f1e'; ctx.fillRect(0, 0, W, H); }   /* no tape: the title doesn't sit on top of NO SIGNAL */
           text(reel.nick ? '"' + reel.nick + '"' : 'CASE ' + reel.id, W / 2, H / 2 - 30, 82, '#fff', { stroke: 10 });
           text('ARREST #' + (reel.n || 1), W / 2, H / 2 + 46, 34, '#ffd21f', { stroke: 6 });
         }

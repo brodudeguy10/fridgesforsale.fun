@@ -22,7 +22,7 @@
 (function () {
   var here = (document.currentScript && document.currentScript.src) || 'extras/guygore.js';
   var base = here.replace(/guygore\.js(\?.*)?$/, 'gore/');
-  var v = '?v=3.0.0';
+  var v = '?v=3.1.0';
   var files = ['core', 'anatomy', 'body', 'brain', 'damage', 'flesh', 'blood', 'gibs', 'audio', 'tools', 'render', 'recap', 'main'];
   var boot = 'window.__G3 && window.__G3.boot && window.__G3.boot();';
   if (document.readyState === 'loading') {

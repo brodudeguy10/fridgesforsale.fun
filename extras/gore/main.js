@@ -142,7 +142,10 @@ function addContact(p, other, nx, ny, pt, imp, tim, pr) {
 }
 
 /* ------------------------------------------------------------ drawing: after the page has drawn its fridges */
+let promptN = 0;
 M.Events.on(G.render, 'afterRender', () => {
+  /* he gets knocked about while he waits: the [click me] goes with him */
+  if (++promptN % 6 === 0) { const h = G.homeGuy(); if (h && !h.awake && h.alive) prompt(h); }
   if (G.draw) try { G.draw(G.render.context); } catch (e) { G.err('draw', e); }
   else debugDraw(G.render.context);
 });

@@ -100,6 +100,8 @@
 /* death and the end of the night */
 #hh-card{ position:absolute; inset:0; display:none; overflow-y:auto; overscroll-behavior:contain; background:rgba(4,8,12,.55); pointer-events:auto; }
 #hh-card.on{ display:flex; }
+/* whoever was mid sentence doesn't talk over the card */
+#fridgepalace:has(#hh-card.on) #fp-say{ opacity:0; }
 #hh-card .in{ text-align:center; max-width:560px; padding:20px; margin:auto; }
 #hh-card h1{ font-size:min(13vw,17vh,96px); margin:0; letter-spacing:8px; color:#bff3ff; }
 #hh-card h1.red{ color:#ff3a2a; }

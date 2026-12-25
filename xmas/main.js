@@ -114,7 +114,7 @@
     if (!tex || !tex.naturalWidth || !tex.complete) return b.vertices;
     const w = tex.naturalWidth * (sp.xScale || 1), h = tex.naturalHeight * (sp.yScale || 1), ox = sp.xOffset != null ? sp.xOffset : 0.5, oy = sp.yOffset != null ? sp.yOffset : 0.5;
     const [u0, v0, u1, v1] = opaque(tex), l = -ox * w, t = -oy * h;
-    const c = Math.cos(b.angle), s = Math.sin(b.angle), px = b.position.x, py = b.position.y;
+    const P = window.VIEW_POSE ? VIEW_POSE(b) : { x: b.position.x, y: b.position.y, a: b.angle }, c = Math.cos(P.a), s = Math.sin(P.a), px = P.x, py = P.y;
     return [[l + u0 * w, t + v0 * h], [l + u1 * w, t + v0 * h], [l + u1 * w, t + v1 * h], [l + u0 * w, t + v1 * h]].map(([x, y]) => ({ x: px + x * c - y * s, y: py + x * s + y * c }));
   }
   /* ------------------------------------------------------------ */

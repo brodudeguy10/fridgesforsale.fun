@@ -166,7 +166,7 @@ export class Defroster {
       if(Math.random() < dt*12) C.gore.mistPuff(p.clone().setY(R(0.5, 1.9)), '#e8f4ff', 2, { size:0.6, speed:1.2, grav:-1.2 });
       return;
     }
-    F.inner.rotation.x *= 0.9;
+    F.inner.rotation.x *= Math.pow(0.9, dt*60);
     if(this.state === 'stalk' || this.state === 'hunt'){
       const dx = cam.x - p.x, dz = cam.z - p.z, dist = Math.hypot(dx, dz);
       /* has it been seen? */

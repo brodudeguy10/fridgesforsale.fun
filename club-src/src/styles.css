@@ -291,6 +291,8 @@ tr.trk.sel td { background: rgba(138, 230, 255, 0.13); }
 #booth.v-split #crates { display: flex; flex-wrap: nowrap; gap: 4px; padding: 5px 6px; overflow: hidden; }
 #booth.v-split .crate { padding: 4px 8px; white-space: nowrap; flex: 0 0 auto; font-size: 10px; }
 #booth.v-split .crate small { display: none; }
+/* all five fit in the half-width bag: + ADD FILES was hanging off the edge */
+#booth.v-split .crate { padding: 4px 6px; letter-spacing: 0.7px; } #booth.v-split #addfiles { padding: 4px 6px; letter-spacing: 0.5px; font-size: 10px; white-space: nowrap; flex: 0 0 auto; }
 #booth.v-split #addfiles { margin: 0 0 0 auto; padding: 4px 8px; flex: 0 0 auto; font-size: 9px; }
 #booth.v-split #list th:nth-child(4), #booth.v-split #list td:nth-child(4), #booth.v-split #list th:nth-child(7), #booth.v-split #list td:nth-child(7) { display: none; }
 #booth.v-split #pads.show { grid-template-columns: 1fr; padding: 6px; } #booth.v-split #padside { display: none; }

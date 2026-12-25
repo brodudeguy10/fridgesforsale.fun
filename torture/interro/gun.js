@@ -623,7 +623,7 @@
     var s = S();
     var h = Math.min(dt, 0.05);
     for (var i = GN.fx.length - 1; i >= 0; i--) { var f = GN.fx[i]; f.t += h; if (f.k === 'smoke') { f.x += f.vx * h; f.y += f.vy * h; f.r += h * 6; } if (f.t > f.life) GN.fx.splice(i, 1); }
-    for (i = GN.bits.length - 1; i >= 0; i--) { var b = GN.bits[i]; if (b.rest) continue; b.vy += 0.12; b.x += b.vx; b.y += b.vy; b.a += b.va; if (b.y > (b.mirror ? room.BACK : T.yF + 8)) { b.y = b.mirror ? room.BACK : T.yF + 8; b.vy *= -0.2; b.vx *= 0.5; if (Math.abs(b.vy) < 0.3) b.rest = true; } }
+    for (i = GN.bits.length - 1; i >= 0; i--) { var b = GN.bits[i]; if (b.rest) continue; b.vy += 7.2 * h; b.x += b.vx * h * 60; b.y += b.vy * h * 60; b.a += b.va * h * 60; if (b.y > (b.mirror ? room.BACK : T.yF + 8)) { b.y = b.mirror ? room.BACK : T.yF + 8; b.vy *= -0.2; b.vx *= 0.5; if (Math.abs(b.vy) < 0.3) b.rest = true; } }
     HN.recoil = Math.max(0, (HN.recoil || 0) - h * 4);
     if (!s || s.done || !s.gun || !s.gun.out) return;
     var aimed = D.get(s.gun.aim); if (aimed && aimed.g && aimed.g.alive) HN.aimAt = aimPoint(aimed);

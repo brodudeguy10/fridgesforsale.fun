@@ -202,11 +202,11 @@
   var idle = 0, knocked = 0;
   ['pointerdown', 'keydown', 'wheel'].forEach(function (ev) { window.addEventListener(ev, function () { idle = 0; }, { passive: true }); });
   room.tick = function (dt) {
-    var h = Math.min(dt, 0.05);
+    var h = Math.min(dt, 0.05), K = h * 60;   /* K: how many 60ths went by, so glass falls the same on every monitor */
     if (lamp.state === 'ok') {
       lamp.nextFlick -= h;
       if (lamp.nextFlick <= 0) { lamp.flickT = rnd(0.25, 1.1); lamp.nextFlick = 9 + Math.random() * 22; }
-      if (lamp.flickT > 0) { lamp.flickT -= h; lamp.lvl = Math.random() < 0.55 ? rnd(0.25, 0.75) : 1; if (Math.random() < 0.2 && TR.sfx) TR.sfx.tick(); if (lamp.flickT <= 0) lamp.lvl = 1; }
+      if (lamp.flickT > 0) { lamp.flickT -= h; lamp.buzz = (lamp.buzz || 0) + K; if (lamp.buzz >= 1) { lamp.buzz %= 1; lamp.lvl = Math.random() < 0.55 ? rnd(0.25, 0.75) : 1; if (Math.random() < 0.2 && TR.sfx) TR.sfx.tick(); } if (lamp.flickT <= 0) lamp.lvl = 1; }
       else lamp.lvl += (1 - lamp.lvl) * Math.min(1, h * 8);
     } else {
       /* what's left of the tube spits now and then */
@@ -215,13 +215,13 @@
     }
     for (var i = glass.length - 1; i >= 0; i--) {
       var g = glass[i]; if (g.rest) continue;
-      g.vy += 0.18; g.x += g.vx; g.y += g.vy; g.a += g.va;
+      g.vy += 0.18 * K; g.x += g.vx * K; g.y += g.vy * K; g.a += g.va * K;
       if (g.y >= H - 0.5) { g.y = H - 0.5 - Math.random() * 6; g.rest = true; if (Math.random() < 0.3 && TR.sfx) TR.sfx.play('glass', { x: g.x, gain: 0.08, rate: 1.6 }); }
       if (g.x < 1 || g.x > W - 1) g.vx *= -0.5;
     }
     if (glass.length > 120) glass.splice(0, glass.length - 120);
-    for (i = sparkL.length - 1; i >= 0; i--) { var s = sparkL[i]; s.vy += 0.22; s.x += s.vx; s.y += s.vy; if (s.y > H - 0.5) { s.y = H - 0.5; s.vy *= -0.35; s.vx *= 0.6; } if (--s.life <= 0) sparkL.splice(i, 1); }
-    for (i = 0; i < motes.length; i++) { var m = motes[i]; m.ph += h; m.x += m.vx + Math.sin(m.ph * 0.7) * 0.02; m.y += m.vy + Math.cos(m.ph * 0.5) * 0.015; if (m.x < W * 0.1) m.x = W * 0.9; if (m.x > W * 0.9) m.x = W * 0.1; if (m.y < 10) m.y = H - 10; if (m.y > H) m.y = 12; }
+    for (i = sparkL.length - 1; i >= 0; i--) { var s = sparkL[i]; s.vy += 0.22 * K; s.x += s.vx * K; s.y += s.vy * K; if (s.y > H - 0.5) { s.y = H - 0.5; s.vy *= -0.35; s.vx *= 0.6; } if ((s.life -= K) <= 0) sparkL.splice(i, 1); }
+    for (i = 0; i < motes.length; i++) { var m = motes[i]; m.ph += h; m.x += (m.vx + Math.sin(m.ph * 0.7) * 0.02) * K; m.y += (m.vy + Math.cos(m.ph * 0.5) * 0.015) * K; if (m.x < W * 0.1) m.x = W * 0.9; if (m.x > W * 0.9) m.x = W * 0.1; if (m.y < 10) m.y = H - 10; if (m.y > H) m.y = 12; }
     /* left alone long enough, someone comes to the door. he hears it too */
     idle += h; knocked -= h;
     if (idle > 150 && knocked <= 0) {

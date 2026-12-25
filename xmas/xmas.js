@@ -181,19 +181,20 @@
       if (o.ledges && t - ledgeT > 0.5) { ledgeT = t; ledges(); }
       const active = Math.round(N * clamp(W8.storm, 0, 1.6) / 1.6 * 1.6);
       const md = t - M.t < 0.12 ? 1 : 0;
+      const slow = Math.pow(0.94, dt * 60);
       const sw = W8.swirl; if (sw) { sw.life -= dt; if (sw.life <= 0) W8.swirl = null; }
       for (let i = 0; i < F.length; i++) {
         const f = F[i];
         if (!f.c && i >= active) { if (f.y > -20) { f.y += f.vy * dt * 60; if (f.y > H + 20) f.y = -999; } continue; }
         if (f.y < -900) { spawn(f, true); }
         const zf = lerp(0.35, 1, f.z);
-        f.vx += (W8.wind * zf * 1.25 - f.vx) * 0.04;
+        f.vx += (W8.wind * zf * 1.25 - f.vx) * (1 - Math.pow(0.96, dt * 60));
         const sway = Math.sin(t * f.sf + f.ph) * f.sw * zf;
         let ex = 0, ey = 0;
         if (e > 0.05) { ex = noise(t * 3 + f.ph * 9, 7) * e * 2.2 * zf; ey = -e * e * 1.1 * zf * (f.y > H * 0.45 ? 1 : 0.3); }
         if (sw) { const dx = f.x - sw.x, dy = f.y - sw.y, d = Math.hypot(dx, dy); if (d < 320 && d > 1) { const p = (1 - d / 320) * 3.2 * sw.k * sw.life; ex += -dy / d * p; ey += dx / d * p; } }
         if (md) { const dx = f.x - M.x, dy = f.y - M.y, d2 = dx * dx + dy * dy; if (d2 < 9000) { const p = (1 - Math.sqrt(d2) / 95) * 0.16 * zf; f.kx += M.vx * p; f.ky += M.vy * p; } }
-        f.kx *= 0.94; f.ky *= 0.94;
+        f.kx *= slow; f.ky *= slow;
         f.x += (f.vx + sway * 0.35 + f.kx + ex) * dt * 60;
         f.y += (f.vy * (1 + W8.bliz * 0.6) + f.ky + ey) * dt * 60;
         f.rot += f.spin * dt * 60;

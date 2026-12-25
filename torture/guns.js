@@ -171,7 +171,8 @@
   function frame(dt) {
     tick(dt);
     kick *= Math.pow(0.0008, dt); if (kick < 0.01) kick = 0;
-    if (G.t - lastShot > 0.28) bloom *= 0.85;
+    var K = dt * 60;   /* 60ths of a second gone by: the same speed on every monitor */
+    if (G.t - lastShot > 0.28) bloom *= Math.pow(0.85, K);
     for (var q = ejectQ.length - 1; q >= 0; q--) if (G.t >= ejectQ[q].t) { spawnCasing(ejectQ[q].kind); ejectQ.splice(q, 1); }
     var P = T.pointer;
     if (T.cur && T.cur.id === 'rifle' && !TR.paused) {
@@ -181,9 +182,9 @@
       if (v === 'burst' && burst > 0 && G.t >= burstNext) { if (fire('rifle', P.x, P.y)) { burst--; burstNext = G.t + 0.075; } else burst = 0; }
     } else burst = 0;
     for (var i = fx.length - 1; i >= 0; i--) {
-      var f = fx[i]; f.t++;
-      if (f.k === 'dust' || f.k === 'smoke') { f.x += f.vx; f.y += f.vy; f.vx *= 0.96; f.vy *= 0.96; f.r += 0.04; }
-      if (f.k === 'chip') { f.x += f.vx; f.y += f.vy; f.vy += 0.2; if (f.y > R.H - 0.4) { f.y = R.H - 0.4; f.vy *= -0.3; f.vx *= 0.5; } }
+      var f = fx[i]; f.t += K;
+      if (f.k === 'dust' || f.k === 'smoke') { var d6 = Math.pow(0.96, K); f.x += f.vx * K; f.y += f.vy * K; f.vx *= d6; f.vy *= d6; f.r += 0.04 * K; }
+      if (f.k === 'chip') { f.x += f.vx * K; f.y += f.vy * K; f.vy += 0.2 * K; if (f.y > R.H - 0.4) { f.y = R.H - 0.4; f.vy *= -0.3; f.vx *= 0.5; } }
       if (f.t > f.life) fx.splice(i, 1);
     }
   }

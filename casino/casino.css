@@ -207,6 +207,10 @@
 
 /* with a game panel open the subtitles move to the top, out from behind it */
 #fp-hud:has(#fp-panel.on) #fp-say{ bottom:auto; top:calc(64px + env(safe-area-inset-top, 0px)); }
+/* somebody's talking up there: the little notices wait underneath instead of on top of the words */
+#fp-hud:has(#fp-panel.on) #fp-say.on{ background:radial-gradient(ellipse at center, rgba(6,4,8,.78) 0%, rgba(6,4,8,.5) 60%, rgba(6,4,8,0) 100%); padding:4px 0; }
+#fp-toasts{ transition:top .25s; }
+#fp-hud:has(#fp-panel.on):has(#fp-say.on) #fp-toasts{ top:calc(122px + env(safe-area-inset-top, 0px)); }
 
 /* ---------- scratch-o-matic ---------- */
 #fp-modal.fp-scratchm .fp-card{ width:min(720px, 100%); }

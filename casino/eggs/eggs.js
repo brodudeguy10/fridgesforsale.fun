@@ -198,7 +198,9 @@ export function init(C){
         C._cctvT = 0;
         const r = C.engine.renderer, prev = r.getRenderTarget();
         const f = cams[Math.floor(t*4) % cams.length];
-        r.setRenderTarget(f.rt); r.render(scene, f.cam); r.setRenderTarget(prev);
+        /* the monitor showing this camera can't be in its own picture: the graphics card won't read a texture it's drawing into */
+        const own = screens.filter(q=>q.f === f); own.forEach(q=>q.sc.visible = false);
+        r.setRenderTarget(f.rt); r.render(scene, f.cam); r.setRenderTarget(prev); own.forEach(q=>q.sc.visible = true);
         /* the basement feed */
         const m = vm(); bg.fillStyle = '#050505'; bg.fillRect(0, 0, 256, 160);
         for(let i=0;i<500;i++){ const v = Math.random()*90; bg.fillStyle = `rgb(${v},${v},${v})`; bg.fillRect(Math.random()*256, Math.random()*160, 2, 2); }

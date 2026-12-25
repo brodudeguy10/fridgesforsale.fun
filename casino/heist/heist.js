@@ -78,7 +78,7 @@ class Heist {
     this.hp = 100; this.maxHp = 100; this.bandages = 1; this.healT = 0;
     this.loot = { floor:0, cage:0, tables:0, slots:0, vault:0, gold:0 }; this.weight = 0; this.bagTaken = 0;
     this.alarm = false; this.objs = []; this.objTitle = '';
-    this.waiters = []; this.waves = [];
+    this.waiters = []; this.waves = []; this.fdt = 1/60;
     this.mode = 'story'; this.diff = 1; this.lootMul = 1; this.fearMul = 1;
     this.navDirty = true; this.t = 0;
     this.stats = { start:0, kills:0, civ:0, shots:0 };
@@ -497,11 +497,11 @@ class Heist {
     let talkT = 8;
     await this.until(()=>{
       waves.forEach(([p, list], i)=>{ if(!fired[i] && V.progress >= p){ fired[i] = true; this.queue(list); } });
-      talkT -= 1/30;
+      talkT -= 2*this.fdt;
       if(talkT <= 0 && cl){ talkT = R(14, 22); cl.say(pick(LINES.drill), 3); }
       if(V.jammed && !this._jamSaid){ this._jamSaid = true; cl && cl.say(pick(LINES.jam), 3); C.hh.big('THE DRILL JAMMED', 'go kick it', 'red', 1800); }
       if(!V.jammed) this._jamSaid = false;
-      if(Math.random() < 0.1) this.refreshObj();
+      if(Math.random() < 6*this.fdt) this.refreshObj();
       return V.state === 'open';
     }, tok);
     if(!this.ok(tok)) return;
@@ -600,7 +600,7 @@ class Heist {
     this.queue([{ type:'cop', from:'front' }, { type:'cop', from:'front' }, { type:'guard', from:'staff', gap:2 }]);
     let waveT = 22;
     this.bossObj(1);
-    await this.until(()=>{ waveT -= 1/30; if(waveT <= 0){ waveT = 24; if(C.enemies.count() < 4) this.queue([{ type:pick(['cop', 'copShotgun', 'guard']), from:pick(['front', 'staff']) }, { type:pick(['cop', 'rusher']), from:pick(['front', 'restroomM']) }]); } this.bossBar(); return cl.hp <= cl.maxHp*0.66; }, tok);
+    await this.until(()=>{ waveT -= 2*this.fdt; if(waveT <= 0){ waveT = 24; if(C.enemies.count() < 4) this.queue([{ type:pick(['cop', 'copShotgun', 'guard']), from:pick(['front', 'staff']) }, { type:pick(['cop', 'rusher']), from:pick(['front', 'restroomM']) }]); } this.bossBar(); return cl.hp <= cl.maxHp*0.66; }, tok);
     if(!this.ok(tok)) return;
     this.run('boss2', true);
   }
@@ -625,7 +625,7 @@ class Heist {
     this.queue([{ type:'guard', from:'staff' }, { type:'guard', from:'staff' }, { type:'swat', from:'front', gap:2 }, { type:'swat', from:'front' }]);
     let camT = 6;
     await this.until(()=>{
-      camT -= 1/30;
+      camT -= 2*this.fdt;
       if(camT <= 0){ camT = R(11, 16); const p = C.player.pos; const zone = p.z > 13 ? (p.x > 11 ? 'cage' : 'lobby') : p.x < -12 && p.z < -14 ? 'staff' : p.x < -8 ? 'slots' : p.x > 12 && p.z < -14 ? 'club' : p.x > 8 ? 'tables' : 'floor'; C.hud.say('CLEMENT', '(PA) ' + LINES.boss2cam[zone], 3.5); C.audio.heist.voice(LINES.boss2cam[zone], true); }
       /* keep him around the security room */
       if(cl.cover && (cl.cover[0] > -12.5 || cl.cover[1] > -14.2)){ cl.cover = null; cl.coverT = 0; }
@@ -651,7 +651,7 @@ class Heist {
     cl.setMode('fight'); cl.vulnerable = true; cl.fightAt = [R(-1.5, 1.5), 15.6]; cl.speed = 1.6;
     this.queue([{ type:'cop', from:'front' }, { type:'cop', from:'front', gap:3 }]);
     let moveT = 5;
-    await this.until(()=>{ moveT -= 1/30; if(moveT <= 0){ moveT = R(4, 7); cl.fightAt = [R(-2, 2), R(14.6, 16.6)]; cl.path = null; } this.bossBar(); return cl.hp <= 0; }, tok);
+    await this.until(()=>{ moveT -= 2*this.fdt; if(moveT <= 0){ moveT = R(4, 7); cl.fightAt = [R(-2, 2), R(14.6, 16.6)]; cl.path = null; } this.bossBar(); return cl.hp <= 0; }, tok);
     if(!this.ok(tok)) return;
     this.run('down', true);
   }
@@ -670,7 +670,7 @@ class Heist {
     const vend = this.vendorOK();
     let t = 0, said = 1;
     await this.until(()=>{
-      t += 1/30;
+      t += 2*this.fdt;
       this.finI.pos.copy(cl.pos).setY(0.6);
       if(t > said*6 && said < 3){ said++; cl.say(pick(LINES.down), 4); }
       if(vend && t > 9 && !this.flag('finish')){ this.fire('vendor'); return true; }
@@ -822,6 +822,7 @@ class Heist {
     if(this.warm.length){ this.warm.forEach(e=>{ C.scene.remove(e.F.group); C.combat.remove(e.target); const i = C.enemies.list.indexOf(e); if(i >= 0) C.enemies.list.splice(i, 1); }); this.warm = []; (this.warmMeshes || []).forEach(m=>C.scene.remove(m)); }
     if(this.godT > 0) this.godT -= dt;
     if(this.navDirty && this.isLoud()){ this.navBuild(); }
+    this.fdt = dt;   /* the waiters below run once a frame: their clocks go by real time, not by how fast the monitor is */
     for(let i=this.waiters.length - 1; i>=0; i--){ const w = this.waiters[i]; if(w.tok !== this.tok){ this.waiters.splice(i, 1); w.res(false); continue; } let r = false; try{ r = w.fn(); }catch(e){ console.error(e); } if(r){ this.waiters.splice(i, 1); w.res(true); } }
     if(this.clement && this.clement.mode !== 'gone') this.clement.update(dt, t);
     if(this.heat) this.heat.update(dt, t);

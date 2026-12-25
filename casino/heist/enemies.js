@@ -426,7 +426,7 @@ export class Enemies {
       if(F.shield){ const want = e.shieldUp && e.peekT <= 0 ? 0 : 1.1; F.shield.rotation.y += (want - F.shield.rotation.y)*Math.min(1, dt*8); F.shield.position.x = -0.05 - F.shield.rotation.y*0.3; }
       animateFridge(F, t + e.seed, moving, {});
       if(e.flinch > 0){ F.inner.rotation.x = -e.flinch*0.18; F.inner.rotation.z += Math.sin(t*40)*e.flinch*0.05; }
-      else F.inner.rotation.x *= 0.8;
+      else F.inner.rotation.x *= Math.pow(0.8, dt*60);
       if(e.gun && e.gun.userData.flashT > 0){ e.gun.userData.flashT -= dt; if(e.gun.userData.flashT <= 0) e.gun.userData.flash.visible = false; }
     }
   }

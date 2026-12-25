@@ -128,8 +128,8 @@ FV.body = function(x, y, opt){
   const M = window.Matter;
   let b;
   if(v.key === 'std'){
-    const imgs = ['fridge1.png','fridge2.png','fridge3.png'];
-    b = M.Bodies.rectangle(x, y, 100, 150, { restitution: opt.restitution || 0.6, friction:0.2, render:{ sprite:{ texture: imgs[(Math.random()*3)|0], xScale:0.35, yScale:0.35 } } });
+    const pic = ['fridge1.png','fridge2.webp','fridge3.png'][(Math.random()*3)|0], k = pic === 'fridge2.webp' ? 0.7 : 0.35;
+    b = M.Bodies.rectangle(x, y, 100, 150, { restitution: opt.restitution || 0.6, friction:0.2, render:{ sprite:{ texture: pic, xScale:k, yScale:k } } });
   } else {
     b = M.Bodies.rectangle(x, y, v.w, v.h, {
       restitution: v.rest || opt.restitution || 0.55, friction: v.fric === undefined ? 0.2 : v.fric, density: v.dens || 0.001,

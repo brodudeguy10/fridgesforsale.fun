@@ -31,9 +31,9 @@
     @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
     #economyBox { position: fixed; top: 130px; left: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 5px; width: 160px; font-family: monospace; }
-    /* short desktop windows: the column scrolls instead of sliding under the music player */
+    /* short desktop windows: the column moves up into the empty corner so every game fits. shorter than that and it scrolls */
     @media (min-width: 881px) and (pointer: fine), (min-width: 881px) and (pointer: none) {
-      #economyBox { max-height: max(140px, calc(100vh - 345px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+      #economyBox { --eco-top: clamp(20px, calc(100vh - 640px), 130px); top: var(--eco-top); max-height: max(140px, calc(100vh - 215px - var(--eco-top))); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
       #economyBox > * { flex-shrink: 0; }
     }
     #fridgeCounter { background: #ddd; color: black; font-family: monospace; font-size: 14px; padding: 5px; text-align: center; }
@@ -52,8 +52,12 @@
 
     #musicPlayer { position: fixed; bottom: 10px; left: 10px; z-index: 10000; width: 340px; background: rgba(0,0,0,0.75); color: white; padding: 10px; border: 1px solid #333; }
     .text-layer { position: relative; z-index: 10005; text-shadow: 2px 2px 4px black, -1px -1px 4px black, 0px 0px 8px black; pointer-events: none; }
-    #controls button { margin: 3px; cursor: pointer; position: relative; z-index: 10005; }
+    #controls { display: flex; align-items: center; }
+    #controls button { flex: none; margin: 3px; cursor: pointer; position: relative; z-index: 10005; }
 
+    #songBar { position: relative; z-index: 10005; flex: 1 1 90px; min-width: 60px; height: 19px; margin: 3px 0 3px 4px; box-sizing: border-box; background: rgba(255,255,255,0.07); border: 1px solid #333; cursor: pointer; overflow: hidden; }
+    #songBar i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform: scaleX(0); transform-origin: left; background: linear-gradient(180deg,#a00000,#5a0000); }
+    #songBar span { position: absolute; inset: 0; font: 10px/17px monospace; color: #ddd; text-align: right; padding-right: 5px; text-shadow: 1px 1px 1px #000; pointer-events: none; }
     #viz { width: 320px; height: 80px; background: black; display: block; margin-top: 10px; transform-origin: bottom center; transition: transform 0.05s, filter 0.05s; position: relative; z-index: 10001; }
     #vizGlow { position: fixed; bottom: 0; left: 0; width: 100%; height: 140px; pointer-events: none; background: radial-gradient(circle, rgba(200,0,0,0.35), transparent); filter: blur(20px); opacity: 0.5; transition: opacity 0.1s; }
     #paintCanvas { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 9998; pointer-events: none; }
@@ -149,7 +153,7 @@
 <audio id="sfx-revolver" src="revolver.mp3" preload="none"></audio>
 <audio id="sfx-shatter" src="glassshatter.mp3" preload="none"></audio>
 <audio id="sfx-flesh" src="bullethitflesh.mp3" preload="none"></audio>
-<video id="cockroachVid" src="COCKROACH.webm" playsinline preload="auto"></video>
+<video id="cockroachVid" src="COCKROACH.webm" playsinline preload="none"></video>
 
 <div id="deathFlash"></div>
 <div id="tunnelVision"></div>
@@ -180,7 +184,7 @@
   <div id="shopMenu">
     <b>SHOP</b><br><br>
     Autoclicker (50F)<br>
-    <button onclick="buyAutoclicker()">Buy</button><br><br>
+    <button id="buyAutoclicker1" onclick="buyAutoclicker()">Buy</button><br><br>
     Autoclicker II (1000F)<br>
     <button id="buyAutoclicker2" onclick="buyAutoclicker2()">Buy</button><br><br>
     Fishing Rod (100F)<br>
@@ -216,15 +220,15 @@
   <div class="text-layer" style="font-weight:bold; margin-bottom:5px;">LISTEN TO THIS TRACK, BIATCH!</div>
   <div id="nowPlaying" class="text-layer">now playing: loading...</div>
   <audio id="audio"></audio>
-  <div id="controls"><button onclick="prevSong()">prev</button><button onclick="togglePlay()">play/pause</button><button onclick="nextSong()">next</button></div>
+  <div id="controls"><button onclick="prevSong()">prev</button><button onclick="togglePlay()">play/pause</button><button onclick="nextSong()">next</button><div id="songBar" title="click to skip around"><i></i><span></span></div></div>
   <canvas id="viz"></canvas>
 </div>
 <div id="vizGlow"></div>
 
 <script>
-/* ===== SCREEN CRACK & BSOD CACHE-BUSTING ===== */
-(function() { const d=document.getElementById('screenCrack'); const img=new Image(); img.onload=function(){ d.style.backgroundImage=`url(${img.src})`; }; img.src='screencrack.png?t='+Date.now(); })();
-(function() { const d=document.getElementById('bsodOverlay'); const img=new Image(); img.onload=function(){ d.style.backgroundImage=`url(${img.src})`; }; img.src='BSOD.png?t='+Date.now(); })();
+/* ===== SCREEN CRACK & BSOD, READY BEFORE THEY'RE NEEDED ===== */
+(function() { const d=document.getElementById('screenCrack'); const img=new Image(); img.onload=function(){ d.style.backgroundImage=`url(${img.src})`; }; img.src='screencrack.png'; })();
+(function() { const d=document.getElementById('bsodOverlay'); const img=new Image(); img.onload=function(){ d.style.backgroundImage=`url(${img.src})`; }; img.src='BSOD.png'; })();
 
 /* ===== GLOBAL AUDIO CONTEXT ===== */
 let audioCtx = null;
@@ -240,7 +244,7 @@ function toggleShop() { const s=document.getElementById("shopMenu"); s.style.dis
 function buyAutoclicker() {
   if (fridgesOwned>=50) {
     const removed = spawnedFridges.splice(-50); removed.forEach(f => Matter.World.remove(world, f));
-    fridgesOwned -= 50; updateCounter(); setInterval(spawnFridge,1000); event.target.disabled = true;
+    fridgesOwned -= 50; updateCounter(); setInterval(spawnFridge,1000); const bt = document.getElementById('buyAutoclicker1'); bt.disabled = true; bt.innerText = 'Bought';
   } else alert("NOT ENOUGH FRIDGES. YOU NEED 50.");
 }
 function buyAutoclicker2() {
@@ -268,13 +272,64 @@ Render.run(render);
 const matterRunner = Runner.create();
 Runner.run(matterRunner, engine);
 
-const ground = Bodies.rectangle(window.innerWidth/2, window.innerHeight+50, window.innerWidth, 100, { isStatic:true, label:'wall' });
-const leftWall = Bodies.rectangle(-25, window.innerHeight/2, 50, window.innerHeight*2, { isStatic:true, label:'wall' });
-const rightWall = Bodies.rectangle(window.innerWidth+25, window.innerHeight/2, 50, window.innerHeight*2, { isStatic:true, label:'wall' });
-const ceiling = Bodies.rectangle(window.innerWidth/2, -100, window.innerWidth, 100, { isStatic:true, label:'wall' });
+/* the room. the walls are a lot thicker than they look and the floor runs well past both of them: at 50px thick, the
+   cannon on a 1440p screen put every single fridge straight through the far wall and out of the page, and the floor
+   kept the width the window had when the page loaded */
+const WALL = 2000;
+const wallSpots = (W, H) => ({ ground: { x: W/2, y: H + WALL/2 }, ceiling: { x: W/2, y: -50 - WALL/2 }, leftWall: { x: -WALL/2, y: H/2 }, rightWall: { x: W + WALL/2, y: H/2 } });
+const w0 = wallSpots(window.innerWidth, window.innerHeight);
+const ground = Bodies.rectangle(w0.ground.x, w0.ground.y, 16000, WALL, { isStatic:true, label:'wall' });
+const leftWall = Bodies.rectangle(w0.leftWall.x, w0.leftWall.y, WALL, 12000, { isStatic:true, label:'wall' });
+const rightWall = Bodies.rectangle(w0.rightWall.x, w0.rightWall.y, WALL, 12000, { isStatic:true, label:'wall' });
+const ceiling = Bodies.rectangle(w0.ceiling.x, w0.ceiling.y, 16000, WALL, { isStatic:true, label:'wall' });
 World.add(world, [ground, leftWall, rightWall, ceiling]);
 
-const fridgeImages = ["fridge1.png","fridge2.png","fridge3.png"];
+/* ===== ONE SPEED ON EVERY MONITOR =====
+   matter's runner never takes a step shorter than a 60th of a second, and takes one per screen refresh. so on a 144hz
+   monitor the whole page ran 2.4 times too fast, and on a 300hz one, 5 times. on a fast screen it now steps 60 times a
+   second and the frames in between draw everything part of the way there, so it's the right speed and still smooth.
+   60hz screens and slow machines go through matter's own runner exactly like before. */
+if (physicsOK) (function () {
+  const STEP = 1000/60, tick = Runner.tick;
+  let last = 0, acc = 0, k = 1;
+  const every = f => { const l = Matter.Composite.allBodies(world); for (let i = 0; i < l.length; i++) if (!l[i].isStatic) f(l[i]); };
+  Events.on(engine, 'beforeUpdate', () => { putBack(); if (k < 1) every(b => { const p = b.__was || (b.__was = {}); p.x = b.position.x; p.y = b.position.y; p.a = b.angle; p.t = engine.timing.timestamp; }); });
+  Runner.tick = function (runner, eng, time) {
+    if (runner !== matterRunner) return tick.call(Runner, runner, eng, time);
+    const dt = time - last; last = time;
+    if (!(dt > 0) || dt > 200 || dt >= STEP*0.9) { acc = 0; k = 1; return tick.call(Runner, runner, eng, time); }
+    acc += dt; k = 0.5;
+    if (acc >= STEP) {
+      acc = Math.min(acc - STEP, STEP);
+      runner.isFixed = true; runner.delta = STEP; runner.timePrev = time;
+      try { tick.call(Runner, runner, eng, time); } finally { runner.isFixed = false; }
+    }
+    k = Math.min(0.999, acc/STEP);
+  };
+  /* only the drawing sees the in-between positions. they go back before anything else can read them. */
+  let moved = [];
+  window.VIEW_POSE = b => (k < 1 && b.__pose && b.__pose.n === frameNo) ? b.__pose : { x: b.position.x, y: b.position.y, a: b.angle };
+  let frameNo = 0;
+  Events.on(render, 'beforeRender', () => {
+    frameNo++; if (k >= 1) return;
+    const now = engine.timing.timestamp, step = engine.timing.lastDelta || STEP;
+    every(b => {
+      const p = b.__was; if (!p || p.t < now - step*1.5) return;
+      const dx = b.position.x - p.x, dy = b.position.y - p.y; if (dx*dx + dy*dy > 40000) return;
+      const v = b.__pose || (b.__pose = {}); v.n = frameNo; v.x = p.x + dx*k; v.y = p.y + dy*k; v.a = p.a + (b.angle - p.a)*k;
+      moved.push(b, b.position.x, b.position.y, b.angle);
+      b.position.x = v.x; b.position.y = v.y; b.angle = v.a;
+    });
+  });
+  const putBack = () => { for (let i = 0; i < moved.length; i += 4) { const b = moved[i]; b.position.x = moved[i+1]; b.position.y = moved[i+2]; b.angle = moved[i+3]; } moved.length = 0; };
+  /* has to be the last thing listening, after everyone who draws */
+  window.addEventListener('load', () => Events.on(render, 'afterRender', putBack));
+})();
+
+/* the big one was a 2500 pixel, 1.4 mb picture drawn at a third of its size. same fridge, same size on screen, a tenth of
+   the download and a quarter of the pixels to shrink every frame */
+const fridgeImages = ["fridge1.png","fridge2.webp","fridge3.png"];
+const fridgePic = img => { const k = img === "fridge2.webp" ? 0.7 : 0.35; return { texture: img, xScale: k, yScale: k }; };
 /* a hard ceiling. matter.js does not care how funny the joke is, it will
    choke at a few hundred bodies and take the tab with it. oldest goes first. */
 const FRIDGE_LIMIT = (navigator.maxTouchPoints > 0 || window.innerWidth < 880) ? 55 : 150;
@@ -284,13 +339,23 @@ function trimFridges(){
     try{ Matter.World.remove(world, old); }catch(e){}
   }
 }
+/* the autoclickers keep earning while you're in another game or another tab, but nothing on the page is moving then:
+   sixty fridges piled up on one spot and blew apart when you got back. they wait here and drop in one at a time. */
+const waitingFridges = [];
+const pageAsleep = () => document.hidden || gameActive || window.__pageHold > 0;
+setInterval(() => {
+  if(!waitingFridges.length || pageAsleep()) return;
+  const fridge = FV.body(Math.random()*window.innerWidth, 50, { restitution:0.6, variant:waitingFridges.shift(), noMarket:true });
+  World.add(world, fridge); spawnedFridges.push(fridge); trimFridges();
+}, 160);
 function spawnFridge() {
   if(!physicsOK) return;
   fridgesOwned++; updateCounter();
+  if(window.FV && pageAsleep()) { const v = FV.roll(); try{ if(window.MKT && MKT.onSpawn) MKT.onSpawn(v.sym); }catch(e){} if(waitingFridges.length < 40) waitingFridges.push(v); return; }
   const img = fridgeImages[Math.floor(Math.random()*fridgeImages.length)];
   /* some of them come out wrong. those ones are listed on the exchange. */
   const fridge = window.FV ? FV.body(Math.random()*window.innerWidth, 50, { restitution:0.6 })
-                           : Bodies.rectangle(Math.random()*window.innerWidth, 50, 100, 150, { restitution:0.6, friction:0.2, render: { sprite: { texture: img, xScale:0.35, yScale:0.35 } } });
+                           : Bodies.rectangle(Math.random()*window.innerWidth, 50, 100, 150, { restitution:0.6, friction:0.2, render: { sprite: fridgePic(img) } });
   World.add(world, fridge); spawnedFridges.push(fridge); trimFridges();
 }
 const mouse = Mouse.create(render.canvas);
@@ -305,12 +370,11 @@ window.addEventListener('resize', () => {
     const W = window.innerWidth, H = window.innerHeight;
     render.canvas.width = W; render.canvas.height = H;
     render.options.width = W; render.options.height = H;
-    /* the ground used to move on its own and the other three stayed at
-       load-time coordinates, which is how fridges escaped sideways. */
-    Matter.Body.setPosition(ground,    { x: W/2,  y: H+50 });
-    Matter.Body.setPosition(ceiling,   { x: W/2,  y: -100 });
-    Matter.Body.setPosition(leftWall,  { x: -25,  y: H/2  });
-    Matter.Body.setPosition(rightWall, { x: W+25, y: H/2  });
+    const at = wallSpots(W, H);
+    Matter.Body.setPosition(ground, at.ground); Matter.Body.setPosition(ceiling, at.ceiling);
+    Matter.Body.setPosition(leftWall, at.leftWall); Matter.Body.setPosition(rightWall, at.rightWall);
+    /* a smaller window can leave fridges buried in a wall or under the floor: bring them back in from the top */
+    spawnedFridges.forEach(b => { if (b.position.x < 0 || b.position.x > W || b.position.y > H) { Matter.Body.setPosition(b, { x: Math.max(110, Math.min(W - 110, b.position.x)), y: Math.min(b.position.y, H - 120) }); Matter.Body.setVelocity(b, { x: 0, y: 0 }); } });
     /* the guy waiting in the corner follows the corner: extras/guygore.js does that now */
   }, 120);
 });
@@ -321,7 +385,7 @@ function fireFridgeCannon() {
   const img = fridgeImages[Math.floor(Math.random()*fridgeImages.length)];
   const startX = 0, startY = window.innerHeight * 0.5 + (Math.random()-0.5)*200;
   const cannonFridge = window.FV ? FV.body(startX, startY, { restitution:0.4 })
-                                 : Bodies.rectangle(startX, startY, 100, 150, { restitution:0.4, friction:0.1, render: { sprite: { texture: img, xScale:0.35, yScale:0.35 } } });
+                                 : Bodies.rectangle(startX, startY, 100, 150, { restitution:0.4, friction:0.1, render: { sprite: fridgePic(img) } });
   const forceMagnitude = 0.08 * (window.innerWidth / 20);
   const massK = (cannonFridge.mass || 15)/15; /* odd-sized fridges fly like the normal ones */
   Matter.Body.applyForce(cannonFridge, cannonFridge.position, { x: forceMagnitude*massK, y: (Math.random()-0.5)*0.03*massK });
@@ -345,11 +409,23 @@ function initAudio() {
 }
 const songs = ["Intentional Manslaughter - Dying Fetus.mp3","INTERCRANIAL LACERATION - SCENE SLUTZ SAWN IN HALF - 02 IF THATS YO BITCH THEN WHY SHE ROTTING IN MY BASEMENT (FT. PSYCHOJAVA).mp3","I Got Your Fucking Kid Bitch - Fornicator.mp3","Feedbacker - Boris.mp3"];
 let current=0;
-function loadSong(i) { current = (i+songs.length)%songs.length; audio.src = songs[current]; nowPlaying.textContent = "now playing: "+songs[current]; audio.playbackRate=1; }
+function loadSong(i) { current = (i+songs.length)%songs.length; audio.src = songs[current]; nowPlaying.textContent = "now playing: "+songs[current]; audio.playbackRate=1; delete audio.dataset.skipped; }
 function togglePlay() { initAudio(); if(audioCtx&&audioCtx.state==="suspended") audioCtx.resume(); if(audio.paused) audio.play().catch(()=>{}); else audio.pause(); }
 function nextSong() { initAudio(); if(audioCtx&&audioCtx.state==="suspended") audioCtx.resume(); loadSong(current+1); audio.play().catch(()=>{}); }
 function prevSong() { initAudio(); if(audioCtx&&audioCtx.state==="suspended") audioCtx.resume(); loadSong(current-1); audio.play().catch(()=>{}); }
 loadSong(0);
+/* one track after another, round and round */
+audio.addEventListener("ended", () => { setTimeout(() => { if(audio.ended && !isDead) nextSong(); }, 400); });
+/* where you are in it. one of these is 44 minutes long. */
+const songBar = document.getElementById("songBar"), songFill = songBar.firstElementChild, songClock = songBar.lastElementChild;
+const mmss = t => Math.floor(t/60) + ":" + String(Math.floor(t%60)).padStart(2,"0");
+function drawSongBar() { const d = audio.duration; if(!(d > 0) || !isFinite(d)) { songFill.style.transform = "scaleX(0)"; songClock.textContent = ""; return; } songFill.style.transform = "scaleX(" + (audio.currentTime/d) + ")"; songClock.textContent = mmss(audio.currentTime) + " / " + mmss(d); }
+["timeupdate","loadedmetadata","seeked","emptied"].forEach(n => audio.addEventListener(n, drawSongBar));
+let songDrag = false;
+function songSeek(e) { const r = songBar.getBoundingClientRect(), d = audio.duration; if(!(d > 0)) return; const t = Math.max(0, Math.min(1, (e.clientX - r.left)/r.width))*(d - 0.25); if(t > audio.currentTime + 1) audio.dataset.skipped = "1"; audio.currentTime = t; drawSongBar(); }
+songBar.addEventListener("pointerdown", e => { songDrag = true; try{ songBar.setPointerCapture(e.pointerId); }catch(err){} songSeek(e); });
+songBar.addEventListener("pointermove", e => { if(songDrag) songSeek(e); });
+["pointerup","pointercancel"].forEach(n => songBar.addEventListener(n, () => { songDrag = false; }));
 
 /* ===== HEARTBEAT ===== */
 function playHeartbeat() {
@@ -401,7 +477,7 @@ function playRoulette() {
     setTimeout(()=>{
       document.getElementById("sfx-shatter").play().catch(()=>{}); document.getElementById("sfx-flesh").play().catch(()=>{});
       document.getElementById("screenCrack").style.visibility="visible";
-      const bloodCanvas=document.getElementById("bloodCanvas"); bloodCanvas.style.display="block"; startBloodAnimation(bloodCanvas);
+      const bloodCanvas=document.getElementById("bloodCanvas"); bloodOnGlass(bloodCanvas, 4850);
       setTimeout(()=>{ addTearDrop(); },600);
       setTimeout(()=>{ secondaryBloodBurst(); },150);
       setTimeout(()=>{ document.getElementById("tunnelVision").style.opacity="1"; document.getElementById("deathBlur").style.opacity="1"; },450);
@@ -415,7 +491,7 @@ function playRoulette() {
           masterGain.gain.setValueAtTime(masterGain.gain.value,audioCtx.currentTime);
           masterGain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+4);
           let smoothPitch=audio.playbackRate;
-          const dropInterval=setInterval(()=>{ smoothPitch-=0.015; if(smoothPitch>0.05) audio.playbackRate=smoothPitch; else { clearInterval(dropInterval); audio.pause(); } },50);
+          const dropInterval=setInterval(()=>{ smoothPitch-=0.015; if(smoothPitch>0.07) audio.playbackRate=smoothPitch; else { clearInterval(dropInterval); audio.pause(); } },50);
         }
         if(audioCtx) {
           const tO=audioCtx.createOscillator(),tG=audioCtx.createGain();
@@ -441,7 +517,7 @@ function addTearDrop() {
 }
 
 /* ===== BLOOD SYSTEM (death) ===== */
-let bloodAnimationId=null, particles=[], settledStains=[], dripsGlobal=[], edgeDrips=[], poolLevel=0;
+let bloodLast=0, bloodT0=0, bloodAnimationId=null, particles=[], settledStains=[], dripsGlobal=[], edgeDrips=[], poolLevel=0;
 function burstParticles(cx,cy,count,minSpeed,maxSpeed,minSize,maxSize) {
   for(let i=0;i<count;i++) {
     const angle=Math.random()*Math.PI*2, speed=minSpeed+Math.random()*(maxSpeed-minSpeed);
@@ -449,10 +525,16 @@ function burstParticles(cx,cy,count,minSpeed,maxSpeed,minSize,maxSize) {
     particles.push({ x:cx,y:cy, vx,vy, life:8+Math.random()*25, maxLife:8+Math.random()*25, size:minSize+Math.random()*(maxSize-minSize), color:`rgba(${40+Math.floor(Math.random()*60)},${Math.floor(Math.random()*10)},${Math.floor(Math.random()*10)},${0.6+Math.random()*0.4})`, trail:[] });
   }
 }
+/* on the glass, not in the page: inside the page it loses all its colour with everything else half a second later, and nobody ever saw it run */
+function bloodOnGlass(canvas, fadeAt) {
+  canvas.style.display="block"; document.documentElement.appendChild(canvas); startBloodAnimation(canvas);
+  setTimeout(()=>{ canvas.style.transition="opacity 12s ease-in"; canvas.style.opacity="0"; document.body.style.pointerEvents="none"; }, fadeAt);
+}
 function startBloodAnimation(canvas) {
   canvas.width=window.innerWidth; canvas.height=window.innerHeight;
   const ctx=canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height);
   particles=[]; settledStains=[]; dripsGlobal=[]; edgeDrips=[]; poolLevel=0;
+  bloodT0=performance.now();
   burstParticles(canvas.width/2,canvas.height/2,400,4,15,1,8);
   if(bloodAnimationId) cancelAnimationFrame(bloodAnimationId);
   bloodAnimationId=requestAnimationFrame(animateBlood);
@@ -461,6 +543,9 @@ function secondaryBloodBurst() { burstParticles(window.innerWidth/2,window.inner
 function animateBlood(timestamp) {
   const canvas=document.getElementById('bloodCanvas');
   if(canvas.style.display==='none') return;
+  /* it moves at 60 a second on any monitor */
+  if(timestamp-bloodLast<14) { bloodAnimationId=requestAnimationFrame(animateBlood); return; }
+  bloodLast=timestamp;
   const ctx=canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height);
   for(let i=particles.length-1;i>=0;i--) {
     const p=particles[i]; p.x+=p.vx; p.y+=p.vy; p.vx*=0.93; p.vy*=0.93+0.02; p.life--;
@@ -491,6 +576,8 @@ function animateBlood(timestamp) {
     ctx.beginPath(); ctx.moveTo(drip.sx,drip.sy); ctx.lineTo(drip.ex,drip.ey); ctx.strokeStyle=drip.color; ctx.lineWidth=drip.thickness; ctx.stroke();
     if(drip.ey>=canvas.height) { drip.alive=false; poolLevel+=0.15; }
   }
+  /* the screen has faded to black over this: nothing left to see, so stop drawing it */
+  if(bloodT0 && performance.now()-bloodT0>19000) return;
   poolLevel=Math.min(poolLevel,60);
   if(poolLevel>0) { ctx.fillStyle=`rgba(50,0,0,${0.6+poolLevel/200})`; ctx.fillRect(0,canvas.height-poolLevel,canvas.width,poolLevel); }
   bloodAnimationId=requestAnimationFrame(animateBlood);
@@ -560,7 +647,13 @@ let isEraserMode = false;
 eraserBtn.onclick = () => { isEraserMode = !isEraserMode; eraserBtn.style.background = isEraserMode ? 'white' : ''; eraserBtn.style.color = isEraserMode ? 'black' : ''; };
 window.clearCanvas = () => { pCtx.clearRect(0,0,pCanvas.width,pCanvas.height); };
 const renderCanvas = render.canvas;
-renderCanvas.addEventListener('mousedown', (e) => { if (!drawToggle.checked) return; if (mouseConstraint.constraint.bodyB) return; drawingActive = true; pCtx.beginPath(); pCtx.moveTo(e.clientX, e.clientY); });
+/* a click is a dot, not nothing */
+function startStroke(x, y) {
+  drawingActive = true; pCtx.beginPath(); pCtx.moveTo(x, y); pCtx.lineWidth = sizeSlider.value; pCtx.lineCap = "round"; pCtx.lineJoin = "round";
+  pCtx.globalCompositeOperation = isEraserMode ? "destination-out" : "source-over"; pCtx.strokeStyle = isEraserMode ? "rgba(0,0,0,1)" : colorPicker.value;
+  pCtx.lineTo(x + 0.01, y); pCtx.stroke();
+}
+renderCanvas.addEventListener('mousedown', (e) => { if (!drawToggle.checked) return; if (mouseConstraint.constraint.bodyB) return; startStroke(e.clientX, e.clientY); });
 renderCanvas.addEventListener('mousemove', (e) => {
   if (!drawingActive || !drawToggle.checked) return;
   if (mouseConstraint.constraint.bodyB) { drawingActive = false; return; }
@@ -576,7 +669,7 @@ renderCanvas.addEventListener('touchstart', (e) => {
   const t = e.touches[0]; if (!t) return;
   setTimeout(() => {
     if (mouseConstraint.constraint.bodyB) return;
-    drawingActive = true; pCtx.beginPath(); pCtx.moveTo(t.clientX, t.clientY);
+    startStroke(t.clientX, t.clientY);
   }, 0);
 }, { passive: true });
 renderCanvas.addEventListener('touchmove', (e) => {
@@ -595,6 +688,8 @@ renderCanvas.addEventListener('mouseout', () => { drawingActive = false; });
 /* ===== COCKROACH ===== */
 const roachVid = document.getElementById('cockroachVid');
 let roachActive = false;
+/* 3.6 MB of roach: it waits until the page itself is up before it starts loading */
+window.addEventListener('load', () => setTimeout(() => { roachVid.preload = 'auto'; }, 3000));
 setInterval(() => { if (gameActive) return; if (!isDead && !roachActive && Math.random() < 0.01) { roachActive = true; roachVid.style.display = "block"; roachVid.play().catch(()=>{ roachVid.style.display = "none"; roachActive = false; }); } }, 1000);
 roachVid.onended = () => { roachVid.style.display = "none"; roachActive = false; };
 
@@ -607,7 +702,10 @@ document.addEventListener('keydown', (e) => {
   else { konamiProgress = (e.key === KONAMI_SEQUENCE[0]) ? 1 : 0; }
 });
 function triggerGundham() {
-  audio.pause(); Render.stop(render); document.body.innerHTML = '';
+  audio.pause(); Render.stop(render); Runner.stop(matterRunner);
+  /* everything goes, including whatever was still on a timer (the autoclickers kept clicking a page that wasn't there) */
+  gameActive = true; for (let id = setTimeout(() => {}, 0); id > 0; id--) { clearInterval(id); }
+  document.body.innerHTML = '';
   document.body.style.cssText = 'margin:0; background:#000; display:flex; align-items:center; justify-content:center; width:100vw; height:100vh; overflow:hidden;';
   const img = document.createElement('img'); img.src = 'gundlex.gif'; img.style.cssText = 'max-width:100vw; max-height:100vh; object-fit:contain;';
   document.body.appendChild(img);
@@ -659,17 +757,21 @@ let bsodActive = false;
 function triggerBSOD() {
   if (bsodActive) return;
   bsodActive = true;
-  try { if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen(); } else if (document.documentElement.webkitRequestFullscreen) { document.documentElement.webkitRequestFullscreen(); } } catch(e) {}
-  const allChildren = document.body.children;
-  for (let i = 0; i < allChildren.length; i++) { if (allChildren[i].id !== 'bsodOverlay') allChildren[i].style.display = 'none'; }
+  const wasFull = !!document.fullscreenElement;
+  try { const r = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen; const pr = r && r.call(document.documentElement); if (pr && pr.catch) pr.catch(() => {}); } catch(e) {}
+  /* everything goes away, and everything comes back exactly how it was: some of these were hidden on purpose */
+  const hid = [...document.body.children].filter(c => c.id !== 'bsodOverlay').map(c => [c, c.style.display]);
+  hid.forEach(h => { h[0].style.display = 'none'; });
+  const musicOn = audio && !audio.paused;
   document.getElementById('bsodOverlay').style.display = 'block';
   if (audio) audio.pause();
   Runner.stop(matterRunner);
   setTimeout(() => {
     document.getElementById('bsodOverlay').style.display = 'none';
-    for (let i = 0; i < allChildren.length; i++) allChildren[i].style.display = '';
-    if (document.fullscreenElement) document.exitFullscreen();
+    hid.forEach(h => { h[0].style.display = h[1]; });
+    if (document.fullscreenElement && !wasFull) document.exitFullscreen().catch(() => {});
     Runner.run(matterRunner, engine);
+    if (musicOn) audio.play().catch(() => {});
     bsodActive = false; bsodQueued = false;
   }, 5000);
 }
@@ -678,7 +780,7 @@ document.addEventListener('click', (e) => { if (gameActive) return; if (bsodQueu
 document.addEventListener('keydown', (e) => { if (gameActive) return; if (bsodQueued && !bsodActive) { e.preventDefault(); e.stopPropagation(); triggerBSOD(); } }, true);
 let bsodSequence = 0;
 document.addEventListener('keydown', (e) => {
-  if (gameActive) return;
+  if (gameActive || !e.key || (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return;
   const keys = ['b','s','o','d'];
   if (e.key.toLowerCase() === keys[bsodSequence]) { bsodSequence++; if (bsodSequence === keys.length) { bsodSequence = 0; bsodQueued = false; triggerBSOD(); } }
   else { bsodSequence = (e.key.toLowerCase() === 'b') ? 1 : 0; }
@@ -713,10 +815,14 @@ const vizCanvas = document.getElementById("viz");
 const vizCtx = vizCanvas.getContext("2d");
 vizCanvas.width = 320; vizCanvas.height = 80;
 const dataArray = new Uint8Array(32);
+let shaking = false;
+let kickT = 0;
 function drawVisualizer() {
   /* this used to run a full rAF loop with canvas work and matter body
      lookups forever, even with nothing playing and the tab in the background. */
   if (document.hidden || gameActive || !analyser || (audio.paused && ragdollBloodParticles.length === 0)) {
+    /* stopping mid-shake used to leave the page (and any game opened over it) a few pixels off */
+    if (shaking) { shaking = false; document.body.style.transform = 'none'; vizCanvas.style.transform = 'none'; vizCanvas.style.filter = 'none'; }
     requestAnimationFrame(drawVisualizer);
     return;
   }
@@ -741,13 +847,16 @@ function drawVisualizer() {
     vizCanvas.style.transform = "none"; vizCanvas.style.filter = "none"; document.getElementById("vizGlow").style.opacity = "0.3";
   }
   if (peak > 230 && !isDead && !gameActive) {
+    shaking = true;
     document.body.style.transform = `translate(${Math.random()*6-3}px, ${Math.random()*6-3}px)`;
-    spawnedFridges.forEach(f => {
+    /* the kicks land 60 times a second, whatever the monitor does */
+    const kickNow = performance.now(), kick = kickNow - kickT > 15; if (kick) kickT = kickNow;
+    if (kick) spawnedFridges.forEach(f => {
       let yForce = (Math.random()*3+1); if (Math.random()>0.95) yForce=25;
       Matter.Body.setVelocity(f, { x: f.velocity.x + (Math.random()-0.5)*4, y: f.velocity.y - yForce });
       Matter.Body.setAngularVelocity(f, f.angularVelocity + (Math.random()-0.5)*0.4);
     });
-    if (guyActivated) {
+    if (kick && guyActivated) {
       ragdollParts.forEach(part => {
         const yForce = (Math.random()*3+1);
         Matter.Body.setVelocity(part, { x: part.velocity.x + (Math.random()-0.5)*4, y: part.velocity.y - yForce });
@@ -757,6 +866,7 @@ function drawVisualizer() {
     musicFlash.style.opacity = '1';
     setTimeout(() => { musicFlash.style.opacity = '0'; }, 150);
   } else if (!isDead && !gameActive) {
+    shaking = false;
     document.body.style.transform = "none";
   }
 }
@@ -804,6 +914,14 @@ driedBloodCanvas.width = window.innerWidth; driedBloodCanvas.height = window.inn
 <script src="vendor/xmas-vn.js"></script>
 <script src="fishing/xmas-fish.js"></script>
 <script>
+/* something opaque is over the whole page (the market, the pond): stop simulating and drawing what's underneath.
+   the game buttons keep their own copy of this on the same counter. */
+window.HOLD_PAGE = function(on){
+  window.__pageHold = Math.max(0, (window.__pageHold || 0) + (on ? 1 : -1));
+  if(!physicsOK) return;
+  if(on && window.__pageHold === 1){ Render.stop(render); Runner.stop(matterRunner); }
+  if(!on && window.__pageHold === 0){ Runner.stop(matterRunner); Runner.run(matterRunner, engine); Render.stop(render); Render.run(render); }
+};
 /* one place that touches the fridge count for the market and the pond.
    spending removes the newest bodies, same as the autoclickers do. */
 window.FRIDGE_BANK = {
